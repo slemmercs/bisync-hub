@@ -21,7 +21,7 @@ Decompose the largest, multi-responsibility files identified in the architecture
   - **Scope**: `useProfileCliPreview.ts`, `ProfileEncryptionBanner.vue`, `ProfileCliPreviewPanel.vue`, `ProfileFormTab.vue`
   - **Verification**: `cd dashboard/frontend && npm run test -- ProfileFormTab && npm run build`
 
-- [ ] Task 5: Decompose `stores/remotes.ts` (558 LOC)
+- [x] Task 5: Decompose `stores/remotes.ts` (558 LOC)
   - **Scope**: `stores/remoteAuth.ts`, `stores/remoteWrappers.ts`, `stores/remotes.ts`, updated callers/tests
   - **Verification**: `cd dashboard/frontend && npm run test && npm run build`
 
@@ -40,3 +40,4 @@ Decompose the largest, multi-responsibility files identified in the architecture
 - 2026-12-30: Completed Task 2 (`ConflictItemsTab.vue` extraction; 15/15 `ConflictReviewModal` tests + build passed).
 - 2026-12-30: Completed Task 3 (`DeletionsReviewTab.vue` + `ResyncBaselineTab.vue` extraction; `ConflictReviewModal.vue` down to 833 LOC; 15/15 tests + build passed).
 - 2026-12-30: Completed Task 4 (`useProfileCliPreview.ts`, `ProfileEncryptionBanner.vue`, `ProfileCliPreviewPanel.vue` extracted from `ProfileFormTab.vue`; test + build passed).
+- 2026-12-30: Completed Task 5 (`stores/remoteAuth.ts` + `stores/remoteWrappers.ts` extracted; `stores/remotes.ts` down to 319 LOC with full API compatibility; 35/35 test files, 192/192 tests + build passed).
