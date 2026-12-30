@@ -2,15 +2,14 @@ package mcp
 
 import (
 	"context"
-	"errors"
 	"fmt"
-	"os"
 	"strings"
 	"time"
 
 	"github.com/mark3labs/mcp-go/mcp"
 	"github.com/slemmercs/rclone-bisync/internal/engine/review"
 	"github.com/slemmercs/rclone-bisync/internal/models"
+	"github.com/slemmercs/rclone-bisync/internal/services"
 )
 
 func (s *Server) registerBackupTools() {
@@ -71,22 +70,15 @@ func (s *Server) handleRestoreReviewBackup(ctx context.Context, req mcp.CallTool
 
 	relPath, err := req.RequireString("rel_path")
 	relPath = strings.TrimSpace(relPath)
-	if err != nil || relPath == "" || strings.ContainsAny(relPath, "\\\x00") {
-		return mcp.NewToolResultError("invalid or missing rel_path"), nil
-	}
-	if strings.Contains(strings.ToUpper(relPath), "RCLONE_TEST") {
-		return mcp.NewToolResultError("refusing to restore RCLONE_TEST canary file"), nil
+	if err != nil || review.IsUnsafeBackupRelPath(relPath) {
+		return mcp.NewToolResultError("invalid or forbidden rel_path"), nil
 	}
 
 	targetPath := strings.TrimSpace(req.GetString("target_path", ""))
-	if strings.ContainsAny(targetPath, "\\\x00") {
-		return mcp.NewToolResultError("invalid target_path"), nil
-	}
-	if strings.Contains(strings.ToUpper(targetPath), "RCLONE_TEST") {
-		return mcp.NewToolResultError("refusing to overwrite RCLONE_TEST canary file"), nil
-	}
 	if targetPath == "" {
 		targetPath = relPath
+	} else if review.IsUnsafeBackupRelPath(targetPath) {
+		return mcp.NewToolResultError("invalid or forbidden target_path"), nil
 	}
 
 	touchModTime := req.GetBool("touch_mod_time", false)
@@ -130,16 +122,7 @@ func (s *Server) handleRestoreReviewBackup(ctx context.Context, req mcp.CallTool
 		MirrorToBothSides: mirrorBoth,
 	})
 	if err != nil {
-		msg := err.Error()
-		switch {
-		case errors.Is(err, os.ErrNotExist):
-			msg = "backup file not found"
-		case errors.Is(err, os.ErrPermission):
-			msg = "backup access denied"
-		case errors.Is(err, context.DeadlineExceeded):
-			msg = "backup restore timed out"
-		}
-		return mcp.NewToolResultError(fmt.Sprintf("failed to restore review backup: %s", msg)), nil
+		return mcp.NewToolResultError(fmt.Sprintf("failed to restore review backup: %s", services.SanitizeBackupError(err))), nil
 	}
 
 	return jsonResult(resp)

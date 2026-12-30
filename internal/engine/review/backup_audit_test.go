@@ -41,7 +41,7 @@ func (c *cyclicMockRemoteClient) Mkdir(_ context.Context, _, _ string) (bool, er
 
 func TestIsUnsafeBackupRelPath_RejectsBackslashAndNul(t *testing.T) {
 	for _, bad := range []string{`..\secret`, `a\b\c`, "file\x00.txt", "../escape", "/abs", "RCLONE_TEST"} {
-		if !isUnsafeBackupRelPath(bad) {
+		if !IsUnsafeBackupRelPath(bad) {
 			t.Errorf("expected %q to be rejected as unsafe", bad)
 		}
 	}

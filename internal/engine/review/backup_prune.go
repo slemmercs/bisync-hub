@@ -229,7 +229,7 @@ func remoteDirSizeAndModTime(ctx context.Context, client RemoteListingClient, re
 				subPath = relPath + "/" + e.Name
 			}
 			subSlash := filepath.ToSlash(subPath)
-			if !strings.HasPrefix(subSlash, relPath+"/") || strings.ContainsAny(subSlash, "\\\x00") || strings.Contains(subSlash, "/../") || strings.Contains(strings.ToUpper(subSlash), "RCLONE_TEST") {
+			if !strings.HasPrefix(subSlash, relPath+"/") || IsUnsafeBackupRelPath(subSlash) {
 				continue
 			}
 			subSize, subMod := remoteDirSizeAndModTime(ctx, client, remoteFs, subSlash, depth+1)

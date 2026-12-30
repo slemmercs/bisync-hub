@@ -30,7 +30,9 @@ const (
 	maxBackupWalkItems = 5000
 )
 
-func isUnsafeBackupRelPath(rel string) bool {
+// IsUnsafeBackupRelPath reports whether rel is empty, absolute, contains backslashes,
+// NUL bytes, parent traversal segments, or references the RCLONE_TEST canary file.
+func IsUnsafeBackupRelPath(rel string) bool {
 	if rel == "" || strings.ContainsAny(rel, "\\\x00") {
 		return true
 	}
@@ -78,7 +80,7 @@ func ListLocalBackups(backupsDir string) ([]models.ReviewBackupItem, int64, erro
 				return nil
 			}
 			relSlash := filepath.ToSlash(rel)
-			if isUnsafeBackupRelPath(relSlash) {
+			if IsUnsafeBackupRelPath(relSlash) {
 				return nil
 			}
 			size := fi.Size()
@@ -125,7 +127,7 @@ func walkRemoteBackupItems(ctx context.Context, client RemoteListingClient, remo
 			continue
 		}
 		relSlash := strings.TrimPrefix(fullSlash, sessionPrefix+"/")
-		if isUnsafeBackupRelPath(relSlash) {
+		if IsUnsafeBackupRelPath(relSlash) {
 			continue
 		}
 		if e.IsDir {

@@ -2,6 +2,7 @@ package services
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -13,6 +14,21 @@ import (
 	"github.com/slemmercs/rclone-bisync/internal/engine/review"
 	"github.com/slemmercs/rclone-bisync/internal/models"
 )
+
+// SanitizeBackupError maps low-level filesystem/context errors to client-safe messages
+// without exposing host paths.
+func SanitizeBackupError(err error) string {
+	switch {
+	case errors.Is(err, os.ErrNotExist):
+		return "backup file not found"
+	case errors.Is(err, os.ErrPermission):
+		return "backup access denied"
+	case errors.Is(err, context.DeadlineExceeded):
+		return "backup restore timed out"
+	default:
+		return err.Error()
+	}
+}
 
 func (s *ReviewService) resolveBackupPathsAndPolicy(profileID string) (localPath, remotePath, conflictResolve string) {
 	conflictResolve = "newer"
@@ -87,24 +103,18 @@ func (s *ReviewService) RestoreBackup(ctx context.Context, profileID, actor stri
 		return nil, fmt.Errorf("invalid side %q: must be 'local' or 'remote'", req.Side)
 	}
 	rawRel := strings.TrimSpace(req.RelPath)
-	if strings.ContainsAny(rawRel, "\\\x00") {
-		return nil, fmt.Errorf("invalid rel_path: forbidden character in %q", req.RelPath)
+	if review.IsUnsafeBackupRelPath(rawRel) {
+		return nil, fmt.Errorf("invalid rel_path: %q", req.RelPath)
 	}
 	relPath := filepath.ToSlash(rawRel)
-	if relPath == "" {
-		return nil, fmt.Errorf("rel_path is required")
-	}
-	if strings.Contains(strings.ToUpper(relPath), "RCLONE_TEST") {
-		return nil, fmt.Errorf("refusing to restore canary file: %s", relPath)
-	}
 
 	rawTarget := strings.TrimSpace(req.TargetPath)
-	if strings.ContainsAny(rawTarget, "\\\x00") {
-		return nil, fmt.Errorf("invalid target_path: forbidden character in %q", req.TargetPath)
-	}
-	targetRel := filepath.ToSlash(rawTarget)
-	if targetRel == "" {
-		targetRel = relPath
+	targetRel := relPath
+	if rawTarget != "" {
+		if review.IsUnsafeBackupRelPath(rawTarget) {
+			return nil, fmt.Errorf("invalid target_path: %q", req.TargetPath)
+		}
+		targetRel = filepath.ToSlash(rawTarget)
 	}
 
 	localPath, remotePath, conflictResolve := s.resolveBackupPathsAndPolicy(profileID)
