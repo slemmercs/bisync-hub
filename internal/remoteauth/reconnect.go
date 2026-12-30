@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"os/exec"
@@ -14,6 +15,13 @@ import (
 
 	"github.com/slemmercs/rclone-bisync/internal/core/notifier"
 	"github.com/slemmercs/rclone-bisync/internal/models"
+)
+
+var (
+	// ErrInvalidToken indicates a malformed or empty OAuth token JSON payload.
+	ErrInvalidToken = errors.New("invalid OAuth token JSON")
+	// ErrClientNotConfigured indicates the Rclone RC client is nil.
+	ErrClientNotConfigured = errors.New("rclone client not configured")
 )
 
 // isHeadlessFn allows tests to override headless detection deterministically.
@@ -169,19 +177,18 @@ func (s *RemoteAuthService) SubmitToken(ctx context.Context, remoteName, rawToke
 
 	trimmed := strings.TrimSpace(rawToken)
 	if trimmed == "" {
-		err := fmt.Errorf("token JSON cannot be empty")
+		err := fmt.Errorf("%w: token JSON cannot be empty", ErrInvalidToken)
 		return models.ReconnectResponse{Status: "error", Remote: cleanName, Error: err.Error()}, err
 	}
 
 	var parsed map[string]any
-	if err := json.Unmarshal([]byte(trimmed), &parsed); err != nil || len(parsed) == 0 {
-		err := fmt.Errorf("invalid OAuth token JSON: paste the complete JSON object output by 'rclone authorize'")
+	if err := json.Unmarshal([]byte(trimmed), &parsed); err != nil || len(parsed) == 0 || !hasOAuthTokenField(parsed) {
+		err := fmt.Errorf("%w: paste the complete JSON object output by 'rclone authorize' containing access_token or refresh_token", ErrInvalidToken)
 		return models.ReconnectResponse{Status: "error", Remote: cleanName, Error: err.Error()}, err
 	}
 
 	if s.Client == nil {
-		err := fmt.Errorf("rclone client not configured")
-		return models.ReconnectResponse{Status: "error", Remote: cleanName, Error: err.Error()}, err
+		return models.ReconnectResponse{Status: "error", Remote: cleanName, Error: ErrClientNotConfigured.Error()}, ErrClientNotConfigured
 	}
 
 	if err := s.Client.UpdateRemoteConfig(ctx, cleanName, map[string]string{"token": trimmed}); err != nil {
@@ -197,6 +204,16 @@ func (s *RemoteAuthService) SubmitToken(ctx context.Context, remoteName, rawToke
 		Remote: cleanName,
 		Msg:    fmt.Sprintf("OAuth token updated for remote '%s'.", cleanName),
 	}, nil
+}
+
+func hasOAuthTokenField(parsed map[string]any) bool {
+	if at, ok := parsed["access_token"].(string); ok && strings.TrimSpace(at) != "" {
+		return true
+	}
+	if rt, ok := parsed["refresh_token"].(string); ok && strings.TrimSpace(rt) != "" {
+		return true
+	}
+	return false
 }
 
 // CancelReconnect cancels any ongoing reconnect runner for a specific remote and releases its lock.

@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"strings"
 	"syscall"
+	"time"
 
 	"github.com/slemmercs/rclone-bisync/internal/core/notifier"
 	"github.com/slemmercs/rclone-bisync/internal/core/state"
@@ -21,6 +22,7 @@ var (
 		return err == nil
 	}
 	selfExecutableFn = os.Executable
+	syncStopGrace    = 5 * time.Second
 )
 
 // HandleAction executes system actions (start_sync, stop_sync, force_resync, etc.).
@@ -191,6 +193,20 @@ func (s *SyncService) resolveSyncBinary() string {
 }
 
 func (s *SyncService) runBisyncDirect(extraArgs []string, unitName, origin string) error {
+	s.syncMu.Lock()
+	if s.activeSyncStarting || s.activeSyncCmd != nil {
+		s.syncMu.Unlock()
+		return fmt.Errorf("direct sync already in progress")
+	}
+	s.activeSyncStarting = true
+	s.syncMu.Unlock()
+
+	clearStarting := func() {
+		s.syncMu.Lock()
+		s.activeSyncStarting = false
+		s.syncMu.Unlock()
+	}
+
 	binPath := s.resolveSyncBinary()
 	args := []string{"sync", fmt.Sprintf("--origin=%s", origin)}
 	if len(extraArgs) > 0 {
@@ -226,10 +242,12 @@ func (s *SyncService) runBisyncDirect(extraArgs []string, unitName, origin strin
 		if logFile != nil {
 			_ = logFile.Close()
 		}
+		clearStarting()
 		return fmt.Errorf("failed to start direct sync process: %w", err)
 	}
 
 	s.syncMu.Lock()
+	s.activeSyncStarting = false
 	s.activeSyncCmd = cmd
 	s.activeSyncUnit = unitName
 	s.syncMu.Unlock()
@@ -265,6 +283,19 @@ func (s *SyncService) stopActiveDirectSync() bool {
 	if err := syscall.Kill(-pid, syscall.SIGTERM); err != nil {
 		return false
 	}
+	// Escalate to SIGKILL if this exact process group is still alive after syncStopGrace.
+	grace := syncStopGrace
+	go func() {
+		timer := time.NewTimer(grace)
+		defer timer.Stop()
+		<-timer.C
+		s.syncMu.Lock()
+		stillActive := s.activeSyncCmd == cmd
+		s.syncMu.Unlock()
+		if stillActive && syscall.Kill(-pid, 0) == nil {
+			_ = syscall.Kill(-pid, syscall.SIGKILL)
+		}
+	}()
 	return true
 }
 

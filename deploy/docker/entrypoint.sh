@@ -272,11 +272,14 @@ wait_for_rcd() {
         fi
         sleep 0.5
     done
-    return 0
+    echo "WARN: rclone rcd did not respond to /rc/noop within 15s." >&2
+    return 1
 }
 
 if ! wait_for_rcd; then
-    exit 1
+    if ! kill -0 "${RCD_PID}" 2>/dev/null; then
+        exit 1
+    fi
 fi
 
 gosu "${PUID}:${PGID}" /usr/local/bin/bisync-hub "${HUB_ARGS[@]}" &

@@ -1,6 +1,7 @@
 package server
 
 import (
+	"errors"
 	"net/http"
 	"strconv"
 	"strings"
@@ -108,8 +109,10 @@ func (s *Server) handleRemoteToken(w http.ResponseWriter, r *http.Request) {
 
 	resp, err := s.AuthService.SubmitToken(r.Context(), name, req.Token)
 	if err != nil {
-		status := http.StatusBadRequest
-		if strings.Contains(err.Error(), "Failed to update token") || strings.Contains(err.Error(), "not configured") {
+		status := http.StatusInternalServerError
+		if errors.Is(err, remoteauth.ErrInvalidToken) {
+			status = http.StatusBadRequest
+		} else if errors.Is(err, remoteauth.ErrClientNotConfigured) {
 			status = http.StatusInternalServerError
 		}
 		writeJSON(w, status, resp)

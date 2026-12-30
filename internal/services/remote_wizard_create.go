@@ -101,6 +101,11 @@ func (s *RemoteWizardService) CreateRemote(ctx context.Context, req models.Creat
 			if err := json.Unmarshal([]byte(strings.TrimSpace(rawToken)), &parsed); err != nil || len(parsed) == 0 {
 				return nil, fmt.Errorf("invalid OAuth token JSON: paste the complete JSON object output by 'rclone authorize %q'", cleanType)
 			}
+			at, _ := parsed["access_token"].(string)
+			rt, _ := parsed["refresh_token"].(string)
+			if strings.TrimSpace(at) == "" && strings.TrimSpace(rt) == "" {
+				return nil, fmt.Errorf("invalid OAuth token JSON: paste the complete JSON object output by 'rclone authorize %q' containing access_token or refresh_token", cleanType)
+			}
 		}
 		hasToken = true
 	}

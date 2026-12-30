@@ -30,9 +30,10 @@ type SyncService struct {
 	Review    *ReviewService
 	Audit     *AuditService
 
-	syncMu         sync.Mutex
-	activeSyncCmd  *exec.Cmd
-	activeSyncUnit string
+	syncMu             sync.Mutex
+	activeSyncStarting bool
+	activeSyncCmd      *exec.Cmd
+	activeSyncUnit     string
 }
 
 // NewSyncService initializes a new SyncService.

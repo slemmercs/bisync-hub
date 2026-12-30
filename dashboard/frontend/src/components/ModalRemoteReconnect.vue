@@ -1,11 +1,19 @@
 <script setup lang="ts">
-import { ref } from 'vue'
+import { ref, onUnmounted } from 'vue'
 import Dialog from 'primevue/dialog'
 import { useRemotesStore } from '../stores/remotes'
 
 const remotesStore = useRemotesStore()
 const copied = ref(false)
 const showToken = ref(false)
+let copyTimer: ReturnType<typeof setTimeout> | null = null
+
+onUnmounted(() => {
+  if (copyTimer) {
+    clearTimeout(copyTimer)
+    copyTimer = null
+  }
+})
 
 function handleClose() {
   remotesStore.reconnectModal.tokenInput = ''
@@ -19,8 +27,10 @@ async function copyAuthorizeCommand() {
   try {
     await navigator.clipboard.writeText(cmd)
     copied.value = true
-    setTimeout(() => {
+    if (copyTimer) clearTimeout(copyTimer)
+    copyTimer = setTimeout(() => {
       copied.value = false
+      copyTimer = null
     }, 2000)
   } catch {
     copied.value = false
@@ -53,7 +63,7 @@ async function handleCancel() {
 <template>
   <Dialog
     :visible="remotesStore.reconnectModal.show"
-    @update:visible="(val) => remotesStore.reconnectModal.show = val"
+    @update:visible="(val) => { if (!val) handleClose(); else remotesStore.reconnectModal.show = true }"
     modal
     :style="{ width: '28rem', maxWidth: '95vw' }"
     :pt="{
@@ -156,12 +166,20 @@ async function handleCancel() {
               </button>
             </div>
             <textarea
+              v-if="showToken"
               v-model="remotesStore.reconnectModal.tokenInput"
               rows="3"
               placeholder='{"access_token":"...","refresh_token":"...","expiry":"..."}'
-              :style="showToken ? undefined : '-webkit-text-security: disc'"
               class="w-full bg-carbon-canvas border border-carbon-border rounded-lg px-2.5 py-1.5 text-[11px] text-slate-200 focus:outline-none focus:border-electric-blue font-mono"
             ></textarea>
+            <input
+              v-else
+              type="password"
+              v-model="remotesStore.reconnectModal.tokenInput"
+              placeholder='{"access_token":"...","refresh_token":"...","expiry":"..."}'
+              autocomplete="off"
+              class="w-full bg-carbon-canvas border border-carbon-border rounded-lg px-2.5 py-1.5 text-[11px] text-slate-200 focus:outline-none focus:border-electric-blue font-mono"
+            />
             <p v-if="remotesStore.reconnectModal.tokenError" class="text-[11px] text-rose-400 mt-1">
               {{ remotesStore.reconnectModal.tokenError }}
             </p>

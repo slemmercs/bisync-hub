@@ -327,7 +327,9 @@ func (c *RcloneClient) CreateRemoteWithResponse(ctx context.Context, name, remot
 	var result CreateRemoteResponse
 	trimmed := strings.TrimSpace(string(body))
 	if trimmed != "" && trimmed != "{}" {
-		_ = json.Unmarshal(body, &result)
+		if err := json.Unmarshal(body, &result); err != nil {
+			return nil, fmt.Errorf("failed to decode config/create response: %w", err)
+		}
 	}
 	return &result, nil
 }

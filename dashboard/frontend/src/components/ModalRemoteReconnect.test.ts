@@ -155,4 +155,33 @@ describe('ModalRemoteReconnect.vue (FINDING-FE-23)', () => {
 
     expect(submitSpy).toHaveBeenCalledWith('gdrive', '{"access_token":"tok123"}')
   })
+
+  it('clears pasted token and error when dismissed via dialog update:visible', async () => {
+    const remotesStore = useRemotesStore()
+    remotesStore.reconnectModal = {
+      show: true,
+      remote: 'gdrive',
+      loading: false,
+      headlessRequired: true,
+      authorizeCommand: 'rclone authorize "drive"',
+      tokenInput: '{"access_token":"secret-tok"}',
+      submittingToken: false,
+      tokenError: 'Previous error',
+      error: null,
+      msg: 'Paste token',
+      authUrl: null,
+    }
+
+    const wrapper = mount(ModalRemoteReconnect, {
+      global: { plugins: [pinia] },
+    })
+
+    const dialog = wrapper.findComponent({ name: 'Dialog' })
+    dialog.vm.$emit('update:visible', false)
+    await wrapper.vm.$nextTick()
+
+    expect(remotesStore.reconnectModal.show).toBe(false)
+    expect(remotesStore.reconnectModal.tokenInput).toBe('')
+    expect(remotesStore.reconnectModal.tokenError).toBeNull()
+  })
 })

@@ -124,3 +124,80 @@ func TestSyncActions_UnknownAndRemoveLock(t *testing.T) {
 		t.Fatalf("expected error status for unknown action, got status=%q err=%v", resp.Status, err)
 	}
 }
+
+func TestSyncActions_ConcurrentDirectStartRejected(t *testing.T) {
+	origSystemd := hasSystemdRunFn
+	origExe := selfExecutableFn
+	hasSystemdRunFn = func() bool { return false }
+	defer func() {
+		hasSystemdRunFn = origSystemd
+		selfExecutableFn = origExe
+	}()
+
+	tmpDir := t.TempDir()
+	fakeBin := filepath.Join(tmpDir, "fake-bisync-hub")
+	if err := os.WriteFile(fakeBin, []byte("#!/bin/sh\nsleep 10\n"), 0700); err != nil {
+		t.Fatalf("failed to write fake binary: %v", err)
+	}
+	selfExecutableFn = func() (string, error) { return fakeBin, nil }
+
+	svc := &SyncService{Config: &config.Config{BaseDir: tmpDir}}
+
+	errCh := make(chan error, 2)
+	for i := 0; i < 2; i++ {
+		go func() {
+			_, err := svc.HandleAction(context.Background(), "dry_run")
+			errCh <- err
+		}()
+	}
+
+	err1 := <-errCh
+	err2 := <-errCh
+	if (err1 == nil) == (err2 == nil) {
+		t.Fatalf("expected exactly one concurrent start to succeed, got err1=%v err2=%v", err1, err2)
+	}
+
+	_, _ = svc.HandleAction(context.Background(), "stop_sync")
+}
+
+func TestSyncActions_StopEscalatesToSIGKILL(t *testing.T) {
+	origSystemd := hasSystemdRunFn
+	origExe := selfExecutableFn
+	origGrace := syncStopGrace
+	hasSystemdRunFn = func() bool { return false }
+	syncStopGrace = 100 * time.Millisecond
+	defer func() {
+		hasSystemdRunFn = origSystemd
+		selfExecutableFn = origExe
+		syncStopGrace = origGrace
+	}()
+
+	tmpDir := t.TempDir()
+	fakeBin := filepath.Join(tmpDir, "ignore-term")
+	script := "#!/bin/sh\ntrap '' TERM\nwhile true; do sleep 0.1; done\n"
+	if err := os.WriteFile(fakeBin, []byte(script), 0700); err != nil {
+		t.Fatalf("failed to write fake binary: %v", err)
+	}
+	selfExecutableFn = func() (string, error) { return fakeBin, nil }
+
+	svc := &SyncService{Config: &config.Config{BaseDir: tmpDir}}
+	if _, err := svc.HandleAction(context.Background(), "dry_run"); err != nil {
+		t.Fatalf("failed to start ignore-term script: %v", err)
+	}
+
+	if _, err := svc.HandleAction(context.Background(), "stop_sync"); err != nil {
+		t.Fatalf("stop_sync returned error: %v", err)
+	}
+
+	deadline := time.Now().Add(2 * time.Second)
+	for time.Now().Before(deadline) {
+		svc.syncMu.Lock()
+		active := svc.activeSyncCmd
+		svc.syncMu.Unlock()
+		if active == nil {
+			return
+		}
+		time.Sleep(25 * time.Millisecond)
+	}
+	t.Fatalf("expected SIGKILL escalation to terminate process group trapping SIGTERM")
+}

@@ -161,12 +161,20 @@
               </button>
             </div>
             <textarea
+              v-if="showToken"
               v-model="form.oauthToken"
               rows="3"
               placeholder='{"access_token":"...","refresh_token":"...","expiry":"..."}'
-              :style="showToken ? undefined : '-webkit-text-security: disc'"
               class="w-full bg-carbon-canvas border border-carbon-border rounded-lg px-2.5 py-1.5 text-[11px] text-slate-200 focus:outline-none focus:border-electric-blue font-mono"
             ></textarea>
+            <input
+              v-else
+              type="password"
+              v-model="form.oauthToken"
+              placeholder='{"access_token":"...","refresh_token":"...","expiry":"..."}'
+              autocomplete="off"
+              class="w-full bg-carbon-canvas border border-carbon-border rounded-lg px-2.5 py-1.5 text-[11px] text-slate-200 focus:outline-none focus:border-electric-blue font-mono"
+            />
           </div>
         </div>
       </div>
@@ -424,7 +432,7 @@
 </template>
 
 <script setup lang="ts">
-import { ref, computed, watch } from 'vue'
+import { ref, computed, watch, onUnmounted } from 'vue'
 import DynamicProviderForm from '../DynamicProviderForm.vue'
 import type { ProviderCatalogItem, WizardConfigForm } from '../../types'
 import {
@@ -449,15 +457,29 @@ const showToken = ref<boolean>(false)
 const copiedTokenCmd = ref<boolean>(false)
 const showCryptPassword = ref<boolean>(false)
 const showCryptSalt = ref<boolean>(false)
+let copyTimer: ReturnType<typeof setTimeout> | null = null
 
-const authorizeCommand = computed(() => `rclone authorize "${props.provider?.name || '<provider>'}"`)
+onUnmounted(() => {
+  if (copyTimer) {
+    clearTimeout(copyTimer)
+    copyTimer = null
+  }
+})
+
+const authorizeCommand = computed(() => {
+  const raw = props.provider?.name || ''
+  const safe = /^[a-zA-Z0-9_-]+$/.test(raw) ? raw : '<provider>'
+  return `rclone authorize "${safe}"`
+})
 
 async function copyAuthorizeCommand() {
   try {
     await navigator.clipboard.writeText(authorizeCommand.value)
     copiedTokenCmd.value = true
-    setTimeout(() => {
+    if (copyTimer) clearTimeout(copyTimer)
+    copyTimer = setTimeout(() => {
       copiedTokenCmd.value = false
+      copyTimer = null
     }, 2000)
   } catch {
     copiedTokenCmd.value = false
