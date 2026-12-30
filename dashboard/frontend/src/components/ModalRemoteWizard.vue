@@ -325,6 +325,7 @@ async function handleSubmitPendingToken() {
       if (remotesStore.reconnectModal.configState) {
         pendingConfigState.value = remotesStore.reconnectModal.configState
         pendingConfigOption.value = remotesStore.reconnectModal.configOption || null
+        pendingConfigStepCount.value = 1
         infoMsg.value =
           remotesStore.reconnectModal.msg ||
           `Additional configuration step required (${pendingConfigState.value}).`
@@ -415,6 +416,7 @@ watch(
       pendingConfigState.value = null
       pendingConfigOption.value = null
       pendingConfigError.value = null
+      pendingConfigStepCount.value = 1
       submittingPendingConfig.value = false
       copiedPendingCmd.value = false
       form.value = defaultForm()
@@ -546,6 +548,7 @@ async function handleDeploy() {
       pendingConfigState.value = res.config_state || null
       pendingConfigOption.value = res.config_option || null
       pendingConfigError.value = null
+      pendingConfigStepCount.value = 1
       infoMsg.value =
         res.next_step ||
         `Additional configuration step required (${res.config_state || 'pending'}).`

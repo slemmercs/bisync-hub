@@ -135,4 +135,46 @@ describe('ConfigStepPrompt.vue', () => {
     await btn!.trigger('click')
     expect(wrapper.emitted('submit')).toEqual([['false']])
   })
+
+  it('SEC-P1-01: does not expose password default in badge or placeholder', () => {
+    const wrapper = mount(ConfigStepPrompt, {
+      props: {
+        remoteName: 'secret_remote',
+        configState: 'enter_secret',
+        configOption: {
+          name: 'pass',
+          help: 'Enter secret password',
+          is_password: true,
+          default: 's3cr3t-default',
+        },
+      },
+    })
+
+    expect(wrapper.text()).not.toContain('s3cr3t-default')
+    const input = wrapper.find('input[type="password"]')
+    expect(input.exists()).toBe(true)
+    expect(input.attributes('placeholder')).toBe('Enter secret value')
+  })
+
+  it('FE-P3-01: renders duplicate example values with unique keys', () => {
+    const wrapper = mount(ConfigStepPrompt, {
+      props: {
+        remoteName: 'onedrive_remote',
+        configState: 'choose_drive',
+        configOption: {
+          name: 'drive_id',
+          help: 'Select drive',
+          exclusive: true,
+          examples: [
+            { value: '', help: 'Option A' },
+            { value: '', help: 'Option B' },
+          ],
+        },
+      },
+    })
+
+    expect(wrapper.findAll('input[type="radio"]')).toHaveLength(2)
+    expect(wrapper.text()).toContain('Option A')
+    expect(wrapper.text()).toContain('Option B')
+  })
 })

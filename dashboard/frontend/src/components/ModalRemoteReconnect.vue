@@ -9,8 +9,10 @@ const copied = ref(false)
 const showToken = ref(false)
 const configStepCount = ref(1)
 let copyTimer: ReturnType<typeof setTimeout> | null = null
+let reconnectConfigSeq = 0
 
 onUnmounted(() => {
+  reconnectConfigSeq += 1
   if (copyTimer) {
     clearTimeout(copyTimer)
     copyTimer = null
@@ -18,6 +20,7 @@ onUnmounted(() => {
 })
 
 function handleClose() {
+  reconnectConfigSeq += 1
   remotesStore.reconnectModal.tokenInput = ''
   remotesStore.reconnectModal.tokenError = null
   remotesStore.reconnectModal.configState = null
@@ -54,7 +57,9 @@ async function handleSaveToken() {
 async function handleContinueConfig(result: string) {
   const modal = remotesStore.reconnectModal
   if (!modal.remote || !modal.configState) return
+  const seq = ++reconnectConfigSeq
   const res = await remotesStore.continueRemoteConfig(modal.remote, modal.configState, result)
+  if (seq !== reconnectConfigSeq) return
   if (res?.status === 'config_step_required') {
     configStepCount.value += 1
   } else if (res) {

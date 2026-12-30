@@ -113,7 +113,7 @@ function toggleCustomInput() {
           Required
         </span>
         <span
-          v-if="configOption?.default"
+          v-if="configOption?.default && !configOption?.is_password"
           class="px-1.5 py-0.5 rounded bg-slate-700/60 border border-carbon-border text-slate-300"
         >
           Default: {{ configOption.default }}
@@ -151,8 +151,8 @@ function toggleCustomInput() {
       </div>
       <div class="space-y-1.5" role="radiogroup" :aria-label="friendlyStepTitle">
         <label
-          v-for="ex in configOption.examples"
-          :key="ex.value"
+          v-for="(ex, idx) in configOption.examples"
+          :key="`${idx}:${ex.value}`"
           class="flex items-start gap-2.5 p-2.5 rounded-lg border cursor-pointer transition-colors"
           :class="
             selectedValue === ex.value
@@ -201,7 +201,7 @@ function toggleCustomInput() {
         v-model="selectedValue"
         class="w-full bg-carbon-canvas border border-carbon-border rounded-lg px-2.5 py-1.5 text-[11px] text-slate-100 focus:outline-none focus:border-electric-blue font-mono"
       >
-        <option v-for="ex in configOption.examples" :key="ex.value" :value="ex.value">
+        <option v-for="(ex, idx) in configOption.examples" :key="`${idx}:${ex.value}`" :value="ex.value">
           {{ ex.help ? `${ex.help} (${ex.value})` : ex.value }}
         </option>
       </select>
@@ -256,7 +256,11 @@ function toggleCustomInput() {
       <input
         v-model="selectedValue"
         :type="configOption?.is_password ? 'password' : 'text'"
-        :placeholder="configOption?.default || 'Enter value (or leave blank for default)'"
+        :placeholder="
+          configOption?.is_password
+            ? 'Enter secret value'
+            : configOption?.default || 'Enter value (or leave blank for default)'
+        "
         autocomplete="off"
         class="w-full bg-carbon-canvas border border-carbon-border rounded-lg px-2.5 py-1.5 text-[11px] text-slate-100 focus:outline-none focus:border-electric-blue font-mono"
       />
