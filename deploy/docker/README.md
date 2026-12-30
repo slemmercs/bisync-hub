@@ -44,6 +44,7 @@ curl -fsS http://127.0.0.1:8080/api/health
 1. **Always mount `/config/rclone` as read-write (`:rw`).** Providers like Google Drive, OneDrive, Dropbox, and Box refresh OAuth tokens via `rclone.conf.lock` + atomic `rename()`. A `:ro` mount fails as soon as the token expires (~60 min).
 2. **Keep `/config/rclone` on local block/flash storage (never NFS).** Both `rclone rcd` and spawned `rclone bisync` subprocesses lock the same `rclone.conf.lock`.
 3. **Windows SMB edits:** If `rclone.conf` is writable, the entrypoint automatically strips UTF-8 BOM headers and converts CRLF (`\r\n`) endings to LF (`\n`).
+4. **Headless OAuth setup & reconnect:** Containers run with `BISYNC_HEADLESS=true`, so the Dashboard defaults OAuth remote creation and reconnects to **Token Paste** mode. Run the shown `rclone authorize "<provider>"` command on a machine with a web browser, copy the printed JSON token, and paste it into the wizard or reconnect modal. Multi-step providers (e.g. OneDrive/SharePoint drive selection) surface any follow-up `config_step_required` prompt directly in the UI.
 
 ---
 

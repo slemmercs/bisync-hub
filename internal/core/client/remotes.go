@@ -339,15 +339,8 @@ func (c *RcloneClient) DeleteRemote(ctx context.Context, name string) error {
 		return fmt.Errorf("remote name cannot be empty")
 	}
 
-	payload := map[string]interface{}{
-		"name": cleanName,
-	}
-
-	deletePolicy := CallPolicy{
-		Idempotent: false,
-		Timeout:    10 * time.Second,
-		UseGrace:   false,
-	}
+	payload := map[string]interface{}{"name": cleanName}
+	deletePolicy := CallPolicy{Idempotent: false, Timeout: 10 * time.Second, UseGrace: false}
 	resp, body, err := c.postWithPolicy(ctx, "config/delete", payload, deletePolicy)
 	if err != nil {
 		return err

@@ -25,7 +25,7 @@ Make the Docker/headless deployment of `bisync-hub` fully functional for OAuth r
   - **Scope**: `internal/services/sync_actions.go`, `internal/services/sync_service.go`, `internal/services/sync_actions_test.go`
   - **Verification**: `go test -count=1 -race ./internal/services -run TestSyncActions`
 
-- [ ] Task 6 (Phase 4): Supervised `rclone rcd` Loop & Docs (`deploy/docker/`)
+- [x] Task 6 (Phase 4): Supervised `rclone rcd` Loop & Docs (`deploy/docker/`)
   - **Scope**: `deploy/docker/entrypoint.sh`, `deploy/docker/README.md`
   - **Verification**: `bash -n deploy/docker/entrypoint.sh && ./scripts/check.sh all -v -race`
 
@@ -37,3 +37,4 @@ Make the Docker/headless deployment of `bisync-hub` fully functional for OAuth r
 - 2026-12-30: Completed Task 3 (Phase 2B): added headless `ReconnectRemote` (`headless_required` + `authorize_command`), `SubmitToken`, and `POST /api/remotes/{name}/token`.
 - 2026-12-30: Completed Task 4 (Phase 2C): added frontend headless token-paste UI, multi-step `config_step_required` handling, `185s` reconnect timeout, Vitest coverage, and rebuilt `dashboard/frontend/dist/`.
 - 2026-12-30: Completed Task 5 (Phase 3): added direct headless sync fallback (`Setpgid: true` + `-pid` `SIGTERM` group kill) when headless or `systemd-run` is absent, with `-race` tests.
+- 2026-12-30: Completed Task 6 (Phase 4): added supervised `rclone rcd` restart loop with `SHUTTING_DOWN` guard in `deploy/docker/entrypoint.sh`, documented headless OAuth token-paste in `deploy/docker/README.md`, and trimmed `internal/core/client/remotes.go` under 400 LOC.
