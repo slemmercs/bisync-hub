@@ -5,8 +5,8 @@ type Action string
 
 const (
 	// Conflict & Deletion Decisions
-	ActionConflictResolved Action = "CONFLICT_RESOLVED"
-	ActionDeletionAccepted Action = "DELETION_ACCEPTED"
+	ActionConflictResolved     Action = "CONFLICT_RESOLVED"
+	ActionDeletionAccepted     Action = "DELETION_ACCEPTED"
 	ActionDeletionRestored     Action = "DELETION_RESTORED"
 	ActionReviewDismissed      Action = "REVIEW_SESSION_DISMISSED"
 	ActionReviewBackupRestored Action = "REVIEW_BACKUP_RESTORED"

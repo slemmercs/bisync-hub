@@ -35,7 +35,7 @@ Implement Issue #218: add `REVIEW_BACKUP_MAX_SIZE_MB` retention pruning, safe lo
   - **Scope**: `dashboard/frontend/src/views/ViewBackups.vue`, `HeaderNavigation.vue`, `App.vue`, `utils/auditBadge.ts`, frontend build
   - **Verification**: `cd dashboard/frontend && npm run build`
 
-- [ ] Task 7: Final verification (`./scripts/check.sh` and `go test -count=1 ./...`)
+- [x] Task 7: Final verification (`./scripts/check.sh` and `go test -count=1 ./...`)
 
   - **Scope**: Full repo pre-flight validation
   - **Verification**: `./scripts/check.sh`
@@ -43,3 +43,4 @@ Implement Issue #218: add `REVIEW_BACKUP_MAX_SIZE_MB` retention pruning, safe lo
 ## Status Updates
 
 - 2026-12-30: Initialized plan from `implementation_plan.md` on branch `feat/review-backups-restore-and-prune` (branched from `main`).
+- 2026-12-30: All 7 tasks completed and verified (`./scripts/check.sh` 8/8 passed).

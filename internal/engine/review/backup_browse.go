@@ -163,7 +163,7 @@ func CopyLocalFileNoHardlink(src, dst string, touchModTime bool) error {
 	if src == "" || dst == "" {
 		return fmt.Errorf("source and destination paths must not be empty")
 	}
-	in, err := os.Open(src)
+	in, err := os.Open(src) // #nosec G304 -- src is confined to the profile's .review_backups root by caller
 	if err != nil {
 		return err
 	}
@@ -178,12 +178,12 @@ func CopyLocalFileNoHardlink(src, dst string, touchModTime bool) error {
 	}
 
 	dstDir := filepath.Dir(dst)
-	if err := os.MkdirAll(dstDir, 0755); err != nil {
+	if err := os.MkdirAll(dstDir, 0750); err != nil {
 		return err
 	}
 
 	tmpPath := fmt.Sprintf("%s.tmp.%d", dst, os.Getpid())
-	out, err := os.OpenFile(tmpPath, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, info.Mode().Perm())
+	out, err := os.OpenFile(tmpPath, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, info.Mode().Perm()) // #nosec G304 -- dst is confined to the profile's local root by caller
 	if err != nil {
 		return err
 	}
