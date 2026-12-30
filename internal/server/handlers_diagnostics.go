@@ -9,6 +9,7 @@ import (
 	"runtime"
 	"time"
 
+	"github.com/slemmercs/rclone-bisync/internal/core/notifier"
 	"github.com/slemmercs/rclone-bisync/internal/models"
 )
 
@@ -85,6 +86,7 @@ func (s *Server) handleDiagnostics(w http.ResponseWriter, r *http.Request) {
 			BaseDir:     baseDir,
 			LogFilePath: logPath,
 			IsSystemd:   isSystemd,
+			IsHeadless:  notifier.IsHeadless(),
 		},
 		Timestamp: time.Now().UTC().Format(time.RFC3339),
 	}

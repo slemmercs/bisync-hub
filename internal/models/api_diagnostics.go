@@ -32,6 +32,7 @@ type DiagnosticSystemInfo struct {
 	BaseDir     string `json:"base_dir"`
 	LogFilePath string `json:"log_file_path"`
 	IsSystemd   bool   `json:"is_systemd"`
+	IsHeadless  bool   `json:"is_headless"`
 }
 
 // DiagnosticsResponse represents the response payload for GET /api/diagnostics.

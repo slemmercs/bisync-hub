@@ -716,6 +716,7 @@ export interface DiagnosticSystemInfo {
   base_dir: string
   log_file_path: string
   is_systemd: boolean
+  is_headless: boolean
 }
 
 /**

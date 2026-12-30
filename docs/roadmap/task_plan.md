@@ -1,32 +1,35 @@
-# Task Plan: Filter Presets & `--resync`-Invalidation Warning
-
-**Issue**: #221
+# Task Plan: Headless / Docker OAuth & Sync Runtime Fixes
 
 ## Goal
-Implement one-click composable filter presets in `FilterSimulatorPanel.vue` and a pre-save `--resync` invalidation warning linking to the existing `--resync` preview flow.
+Make the Docker/headless deployment of `bisync-hub` fully functional for OAuth remote creation, OAuth re-authentication, Dashboard-triggered sync actions, and clean `rclone rcd` restarts.
 
 ## Tasks
 
-- [x] Task 1: Add filter preset definitions, pure helper utilities, and unit tests
-  - **Scope**: `dashboard/frontend/src/data/filter-presets.ts`, `dashboard/frontend/src/data/filter-presets.test.ts`
-  - **Verification**: `npm --prefix dashboard/frontend run test:run -- src/data/filter-presets.test.ts`
+- [x] Task 1 (Phase 1): Shared Headless Detection & `is_headless` API Exposure
+  - **Scope**: `internal/models/api_diagnostics.go`, `internal/server/handlers_diagnostics.go`, `internal/server/handlers_diagnostics_test.go`, `dashboard/frontend/src/types/models.gen.ts`
+  - **Verification**: `go test -count=1 ./internal/server ./internal/models -run "Test.*Diagnostics" && ./scripts/check.sh contracts -v`
 
-- [x] Task 2: Add preset toggle chips & `--resync` warning to `FilterSimulatorPanel.vue` with component tests
-  - **Scope**: `dashboard/frontend/src/components/profiles/FilterSimulatorPanel.vue`, `dashboard/frontend/src/components/profiles/FilterSimulatorPanel.test.ts`
-  - **Verification**: `npm --prefix dashboard/frontend run test:run -- src/components/profiles/FilterSimulatorPanel.test.ts`
+- [ ] Task 2 (Phase 2A): Backend Non-Blocking / Multi-Step OAuth `CreateRemote`
+  - **Scope**: `internal/core/client/remotes.go`, `internal/models/provider.go`, `internal/services/remote_wizard_create.go`, tests
+  - **Verification**: `go test -count=1 ./internal/core/client ./internal/services -run "TestCreateRemote|TestRemoteWizard"`
 
-- [x] Task 3: Wire `--resync` invalidation banner & baseline props in `ProfileFormTab.vue`
-  - **Scope**: `dashboard/frontend/src/components/profiles/ProfileFormTab.vue`
-  - **Verification**: `npm --prefix dashboard/frontend run type-check && npm --prefix dashboard/frontend run test:run`
+- [ ] Task 3 (Phase 2B): Backend Headless `ReconnectRemote` & `POST /api/remotes/{name}/token`
+  - **Scope**: `internal/remoteauth/reconnect.go`, `internal/server/handlers_remotes_mgmt.go`, `internal/server/server.go`, tests
+  - **Verification**: `go test -count=1 ./internal/remoteauth ./internal/server -run "TestReconnect|TestRemote"`
 
-- [x] Task 4: Rebuild `dashboard/frontend/dist/` and run full quality gate
-  - **Scope**: `dashboard/frontend/dist/`, full repository check
-  - **Verification**: `npm --prefix dashboard/frontend run build && ./scripts/check.sh`
+- [ ] Task 4 (Phase 2C): Frontend Headless Token-Paste UI & Multi-Step Handling
+  - **Scope**: `dashboard/frontend/src/stores/remotes.ts`, `dashboard/frontend/src/components/ModalRemoteWizard.vue`, `dashboard/frontend/src/components/ModalRemoteReconnect.vue`, Vitest tests, rebuilt `dist/`
+  - **Verification**: `cd dashboard/frontend && npm run test && npm run build`
+
+- [ ] Task 5 (Phase 3): Headless Sync Runner with Process-Group Cleanup (`Setpgid: true`)
+  - **Scope**: `internal/services/sync_actions.go`, `internal/services/sync_service.go`, `internal/services/sync_actions_test.go`
+  - **Verification**: `go test -count=1 -race ./internal/services -run TestSyncActions`
+
+- [ ] Task 6 (Phase 4): Supervised `rclone rcd` Loop & Docs (`deploy/docker/`)
+  - **Scope**: `deploy/docker/entrypoint.sh`, `deploy/docker/README.md`
+  - **Verification**: `bash -n deploy/docker/entrypoint.sh && ./scripts/check.sh all -v -race`
 
 ## Status Updates
 
-- 2026-12-26: Created branch `feat/221-filter-presets-resync-warning` and initialized plan for issue #221.
-- 2026-12-26: Completed Task 1 (`filter-presets.ts` + `filter-presets.test.ts`); 6/6 tests passed (`3d99095`).
-- 2026-12-26: Completed Task 2 (`FilterSimulatorPanel.vue` + `FilterSimulatorPanel.test.ts`); 4/4 tests passed (`d2c6078`).
-- 2026-12-26: Completed Task 3 (`ProfileFormTab.vue`); `type-check` passed, 32/32 test files (166/166 tests) passed (`9414cb1`).
-- 2026-12-26: Completed Task 4 (rebuilt `dashboard/frontend/dist/`); `./scripts/check.sh` passed 8/8 quality gate checks.
+- 2026-12-30: Created branch `fix/headless-docker-oauth-and-sync` and initialized plan with all 3 safeguards.
+- 2026-12-30: Completed Task 1 (Phase 1): exposed `is_headless` via `DiagnosticSystemInfo` and regenerated `models.gen.ts`.
