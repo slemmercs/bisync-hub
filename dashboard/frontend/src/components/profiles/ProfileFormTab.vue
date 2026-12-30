@@ -8,8 +8,11 @@ import type { Profile } from '../../types/models'
 import { PROVIDER_OPTIONS_SCHEMA, type ProviderOptionSchema } from '../../data/provider-options-schema'
 import { splitExcludePatterns } from '../../utils/globUtils'
 import { hasExcludeChanges, profileHasSyncBaseline } from '../../data/filter-presets'
+import { useProfileCliPreview } from '../../composables/useProfileCliPreview'
 import FlagsBuilder from '../FlagsBuilder.vue'
 import FilterSimulatorPanel from './FilterSimulatorPanel.vue'
+import ProfileEncryptionBanner from './ProfileEncryptionBanner.vue'
+import ProfileCliPreviewPanel from './ProfileCliPreviewPanel.vue'
 
 const props = defineProps<{
   isCreate: boolean
@@ -40,9 +43,7 @@ const requestingPreview = ref(false)
 const editingProfile = ref<Partial<Profile>>(JSON.parse(JSON.stringify(props.profile)))
 const excludeInput = ref((props.profile.exclude_patterns || []).join(', '))
 const showFilterSimulator = ref(false)
-const cliCopied = ref(false)
 const activeSection = ref<'general' | 'safety' | 'advanced'>('general')
-const cliExpanded = ref(false)
 const hasAttemptedSave = ref(false)
 
 const hasMissingRequiredGeneral = computed(() => {
@@ -186,32 +187,10 @@ watch(activeRemoteType, () => {
   ensureProviderOptionsDefaults()
 })
 
-const synthesizedCliPreview = computed(() => {
-  const p = editingProfile.value
-  const local = p.local_path || '~/Sync'
-  const cleanRem = (p.remote || '').replace(/:+$/, '').trim()
-  const remote = cleanRem ? `${cleanRem}:${p.remote_path || ''}` : 'remote:'
-  const flags = ['rclone', 'bisync', local, remote]
-  if (p.flags?.compare_mode) flags.push(`--compare ${p.flags.compare_mode}`)
-  if (p.flags?.conflict_resolve) flags.push(`--conflict-resolve ${p.flags.conflict_resolve}`)
-  if (p.safety?.delete_threshold_pct !== undefined) flags.push(`--max-delete ${p.safety.delete_threshold_pct}%`)
-  const provOpts = p.flags?.provider_options || {}
-  for (const opt of activeProviderOptions.value) {
-    const val = provOpts[opt.key]
-    if (opt.type === 'bool' && (val === true || val === 'true')) flags.push(opt.flag)
-    else if (opt.type !== 'bool' && val) flags.push(`${opt.flag}=${val}`)
-  }
-  if (p.flags?.custom_flags) flags.push(p.flags.custom_flags)
-  return flags.join(' ')
-})
-
-function copyCli() {
-  navigator.clipboard.writeText(synthesizedCliPreview.value)
-  cliCopied.value = true
-  setTimeout(() => {
-    cliCopied.value = false
-  }, 2000)
-}
+const { cliCopied, cliExpanded, synthesizedCliPreview, copyCli } = useProfileCliPreview(
+  editingProfile,
+  activeProviderOptions
+)
 
 function handleSave() {
   hasAttemptedSave.value = true
@@ -390,63 +369,12 @@ function handleSave() {
       </div>
     </div>
 
-    <!-- Encryption Switch Warning -->
-    <div
-      v-if="isSwitchingEncryption"
-      class="p-3 rounded-xl bg-amber-500/10 border border-amber-500/30 text-amber-300 space-y-1"
-    >
-      <div class="flex items-center gap-1.5 font-bold text-amber-200">
-        <i class="pi pi-exclamation-triangle text-amber-400"></i>
-        <span>Switching Encryption Target Requires Resync (--resync)</span>
-      </div>
-      <p class="text-[11px] leading-relaxed text-amber-300/90 font-sans">
-        You are changing between an encrypted (Crypt) and an unencrypted remote target. Existing bisync state listings will not match. A full <strong>--resync</strong> is required after saving to re-index directory state safely.
-      </p>
-    </div>
-
-    <!-- Selected Remote Overlay Pipeline Preview -->
-    <div
-      v-if="selectedRemotePipeline.chain.length > 1"
-      class="p-2.5 rounded-xl bg-carbon-surface/80 border border-carbon-border/70 flex items-center justify-between gap-3 text-xs"
-    >
-      <div class="flex items-center gap-2">
-        <span
-          v-if="selectedRemotePipeline.isEncrypted"
-          class="px-1.5 py-0.5 rounded font-mono font-bold uppercase text-[9px] bg-cyan-500/10 text-cyan-400 border border-cyan-500/20 flex items-center gap-1"
-        >
-          <i class="pi pi-shield text-[9px]"></i> Encrypted
-        </span>
-        <span
-          v-if="selectedRemotePipeline.isAccelerated"
-          class="px-1.5 py-0.5 rounded font-mono font-bold uppercase text-[9px] bg-violet-500/10 text-violet-400 border border-violet-500/20 flex items-center gap-1"
-        >
-          <i class="pi pi-bolt text-[9px]"></i> Accelerated
-        </span>
-        <span class="text-[11px] text-slate-400 font-sans">Pipeline:</span>
-      </div>
-      <div class="flex items-center gap-1.5 font-mono text-[11px] overflow-x-auto">
-        <span class="px-1.5 py-0.2 rounded bg-slate-800 text-slate-300 border border-slate-700 text-[10px]">local</span>
-        <i class="pi pi-arrow-right text-[8px] text-slate-500"></i>
-        <template v-for="(node, idx) in selectedRemotePipeline.chain" :key="node">
-          <span
-            class="px-1.5 py-0.2 rounded border text-[10px]"
-            :class="idx === 0 && selectedRemotePipeline.isEncrypted ? 'bg-cyan-950/60 text-cyan-300 border-cyan-800' : idx === 0 && selectedRemotePipeline.isAccelerated ? 'bg-violet-950/60 text-violet-300 border-violet-800' : 'bg-slate-900 text-slate-400 border-slate-800'"
-          >
-            {{ node }}
-          </span>
-          <i v-if="idx < selectedRemotePipeline.chain.length - 1" class="pi pi-arrow-right text-[8px] text-slate-500"></i>
-        </template>
-      </div>
-    </div>
-
-    <!-- Hint if plain base remote selected and crypt overlay is available -->
-    <div
-      v-if="!selectedRemotePipeline.isEncrypted && selectedRemoteInfo?.crypt_overlay"
-      class="text-[11px] text-cyan-400/90 flex items-center gap-1.5 font-sans px-1"
-    >
-      <i class="pi pi-info-circle text-xs shrink-0"></i>
-      <span>Tip: Encrypted overlay <strong>{{ selectedRemoteInfo.crypt_overlay }}</strong> is configured for this remote. Select it to bisync encrypted ciphertext.</span>
-    </div>
+    <!-- Encryption Switch Warning & Overlay Pipeline -->
+    <ProfileEncryptionBanner
+      :is-switching-encryption="isSwitchingEncryption"
+      :pipeline="selectedRemotePipeline"
+      :crypt-overlay="selectedRemoteInfo?.crypt_overlay"
+    />
 
     <div>
       <label class="block text-slate-300 font-semibold mb-1">Local Directory Path <span class="text-rose-400">*</span></label>
@@ -710,42 +638,13 @@ function handleSave() {
 
     <!-- Pinned Footer: Compact/Expandable CLI Preview + Actions -->
     <div class="shrink-0 mt-3 pt-2.5 border-t border-carbon-border space-y-2.5 bg-carbon-surface">
-      <div class="bg-carbon-bg border border-carbon-border rounded-xl px-3 py-2 space-y-1.5">
-        <div class="flex items-center justify-between gap-2 text-[11px] text-slate-400">
-          <button
-            type="button"
-            data-testid="toggle-cli-preview-btn"
-            @click="cliExpanded = !cliExpanded"
-            class="flex items-center gap-1.5 font-semibold text-slate-300 hover:text-white cursor-pointer"
-          >
-            <i :class="cliExpanded ? 'pi pi-chevron-down' : 'pi pi-chevron-right'" class="text-[10px]"></i>
-            <span>Live Compiled CLI Preview</span>
-          </button>
-          <div class="flex items-center gap-3 min-w-0">
-            <span
-              v-if="!cliExpanded"
-              class="hidden md:inline font-mono text-[10px] text-emerald-300/80 truncate max-w-[26rem]"
-              :title="synthesizedCliPreview"
-            >
-              {{ synthesizedCliPreview }}
-            </span>
-            <button
-              type="button"
-              @click="copyCli()"
-              class="text-electric-blue hover:underline cursor-pointer flex items-center gap-1 font-mono shrink-0"
-            >
-              <i :class="cliCopied ? 'pi pi-check text-emerald-400' : 'pi pi-copy text-xs'"></i>
-              <span>{{ cliCopied ? 'Copied!' : 'Copy CLI' }}</span>
-            </button>
-          </div>
-        </div>
-        <div
-          v-show="cliExpanded"
-          class="font-mono text-[11px] p-2 bg-carbon-surface rounded-lg border border-carbon-border text-emerald-300 break-all select-all"
-        >
-          {{ synthesizedCliPreview }}
-        </div>
-      </div>
+      <ProfileCliPreviewPanel
+        :cli-preview="synthesizedCliPreview"
+        :expanded="cliExpanded"
+        :copied="cliCopied"
+        @toggle-expanded="cliExpanded = !cliExpanded"
+        @copy="copyCli"
+      />
 
       <!-- Action Buttons -->
       <div class="flex items-center justify-end gap-2">
