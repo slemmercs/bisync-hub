@@ -42,7 +42,15 @@ export function useConflictInspectModals(session: ComputedRef<ReviewSession | nu
   }
 
   function clearHashes() {
+    compareSeq += 1
+    previewSeq += 1
     conflictHashes.value = {}
+    compareData.value = null
+    compareError.value = null
+    compareLoading.value = false
+    previewData.value = null
+    previewError.value = null
+    previewLoading.value = false
   }
 
   function resolveConflictProfileContext(c: ConflictCandidate) {
