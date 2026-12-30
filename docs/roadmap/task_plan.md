@@ -20,7 +20,7 @@ Implement Issue #218: add `REVIEW_BACKUP_MAX_SIZE_MB` retention pruning, safe lo
   - **Scope**: `internal/models/review_backup.go`, `internal/audit/taxonomy.go`, `dashboard/frontend/src/types/models.gen.ts`
   - **Verification**: `make generate-ts && go test -count=1 ./internal/models ./internal/audit`
 
-- [ ] Task 4: Implement `backup_browse.go` engine helpers and `review_backups.go` service methods
+- [x] Task 4: Implement `backup_browse.go` engine helpers and `review_backups.go` service methods
 
   - **Scope**: `internal/engine/review/backup_browse.go`, `internal/services/review_backups.go`, and unit tests
   - **Verification**: `go test -count=1 ./internal/engine/review ./internal/services -run Backup`
