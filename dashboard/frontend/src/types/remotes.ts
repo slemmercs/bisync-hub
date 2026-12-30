@@ -1,3 +1,12 @@
+import type { CreateRemoteBridgeRequest } from './models.gen'
+
+export type { CreateRemoteBridgeRequest }
+/**
+ * Canonical remote creation payload, aliased directly from the Go AST-generated
+ * `CreateRemoteBridgeRequest` in `models.gen.ts` to prevent schema drift.
+ */
+export type CreateRemotePayload = CreateRemoteBridgeRequest
+
 export interface ProviderOption {
   Name?: string
   Help?: string
@@ -37,25 +46,6 @@ export interface ProviderCatalogItem {
 export interface ProviderCatalogResponse {
   providers: ProviderCatalogItem[]
   categories: string[]
-}
-
-export interface CreateRemotePayload {
-  name: string
-  type: string
-  parameters: Record<string, any>
-  create_profile?: boolean
-  local_path?: string
-  profile_name?: string
-  schedule?: string
-  remote_subpath?: string
-  // Virtual encrypted overlay support
-  encrypt_remote?: boolean
-  crypt_password?: string
-  crypt_password2?: string
-  crypt_filename_encryption?: 'standard' | 'obfuscate' | 'off'
-  // Hasher acceleration overlay support
-  accelerate_hasher?: boolean
-  hasher_hashes?: string[]
 }
 
 export interface WizardConfigForm {
