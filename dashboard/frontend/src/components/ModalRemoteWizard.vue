@@ -104,6 +104,7 @@
           :remote-name="pendingConfigRemote"
           :config-state="pendingConfigState"
           :config-option="pendingConfigOption"
+          :step-number="pendingConfigStepCount"
           :loading="submittingPendingConfig"
           :error-msg="pendingConfigError"
           show-finish-later
@@ -250,6 +251,7 @@ const submittingPendingToken = ref<boolean>(false)
 const copiedPendingCmd = ref<boolean>(false)
 let copyTimer: ReturnType<typeof setTimeout> | null = null
 let wizardConfigSeq = 0
+const pendingConfigStepCount = ref<number>(1)
 
 const pendingAuthorizeCommand = computed(() => {
   const raw = selectedProvider.value?.name || ''
@@ -291,6 +293,7 @@ async function handleContinuePendingConfig(result: string) {
     if (res.status === 'config_step_required' && res.config_state) {
       pendingConfigState.value = res.config_state
       pendingConfigOption.value = res.config_option || null
+      pendingConfigStepCount.value += 1
       infoMsg.value =
         res.msg || `Additional configuration step required (${res.config_state}).`
       return
@@ -298,6 +301,7 @@ async function handleContinuePendingConfig(result: string) {
     pendingConfigState.value = null
     pendingConfigOption.value = null
     pendingConfigRemote.value = null
+    pendingConfigStepCount.value = 1
     infoMsg.value = null
     remotesStore.closeWizard()
   } catch (e: any) {
@@ -321,6 +325,7 @@ async function handleSubmitPendingToken() {
       if (remotesStore.reconnectModal.configState) {
         pendingConfigState.value = remotesStore.reconnectModal.configState
         pendingConfigOption.value = remotesStore.reconnectModal.configOption || null
+        pendingConfigStepCount.value = 1
         infoMsg.value =
           remotesStore.reconnectModal.msg ||
           `Additional configuration step required (${pendingConfigState.value}).`
@@ -411,6 +416,7 @@ watch(
       pendingConfigState.value = null
       pendingConfigOption.value = null
       pendingConfigError.value = null
+      pendingConfigStepCount.value = 1
       submittingPendingConfig.value = false
       copiedPendingCmd.value = false
       form.value = defaultForm()
@@ -542,6 +548,7 @@ async function handleDeploy() {
       pendingConfigState.value = res.config_state || null
       pendingConfigOption.value = res.config_option || null
       pendingConfigError.value = null
+      pendingConfigStepCount.value = 1
       infoMsg.value =
         res.next_step ||
         `Additional configuration step required (${res.config_state || 'pending'}).`

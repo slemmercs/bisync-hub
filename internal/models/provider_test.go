@@ -218,4 +218,16 @@ func TestParseConfigOption_Defaults(t *testing.T) {
 			}
 		})
 	}
+
+	t.Run("type and exclusive", func(t *testing.T) {
+		got := ParseConfigOption(map[string]any{
+			"Name":      "region",
+			"Help":      "Choose national cloud region for OneDrive.",
+			"Type":      " string ",
+			"Exclusive": true,
+		})
+		if got == nil || got.Type != "string" || !got.Exclusive {
+			t.Fatalf("expected Type='string' and Exclusive=true, got %+v", got)
+		}
+	})
 }

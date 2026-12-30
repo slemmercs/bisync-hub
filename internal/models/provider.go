@@ -156,9 +156,11 @@ type ConfigOptionExample struct {
 type ConfigOption struct {
 	Name       string                `json:"name,omitempty"`
 	Help       string                `json:"help,omitempty"`
+	Type       string                `json:"type,omitempty"`
 	Default    string                `json:"default,omitempty"`
 	Required   bool                  `json:"required,omitempty"`
 	IsPassword bool                  `json:"is_password,omitempty"`
+	Exclusive  bool                  `json:"exclusive,omitempty"`
 	Examples   []ConfigOptionExample `json:"examples,omitempty"`
 }
 
@@ -174,11 +176,17 @@ func ParseConfigOption(raw map[string]any) *ConfigOption {
 	if v, ok := raw["Help"].(string); ok {
 		opt.Help = strings.TrimSpace(v)
 	}
+	if v, ok := raw["Type"].(string); ok {
+		opt.Type = strings.TrimSpace(v)
+	}
 	if v, ok := raw["Required"].(bool); ok {
 		opt.Required = v
 	}
 	if v, ok := raw["IsPassword"].(bool); ok {
 		opt.IsPassword = v
+	}
+	if v, ok := raw["Exclusive"].(bool); ok {
+		opt.Exclusive = v
 	}
 	if v, ok := raw["Default"]; ok && v != nil {
 		switch tv := v.(type) {

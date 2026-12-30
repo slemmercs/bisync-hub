@@ -7,9 +7,12 @@ import ConfigStepPrompt from './wizard/ConfigStepPrompt.vue'
 const remotesStore = useRemotesStore()
 const copied = ref(false)
 const showToken = ref(false)
+const configStepCount = ref(1)
 let copyTimer: ReturnType<typeof setTimeout> | null = null
+let reconnectConfigSeq = 0
 
 onUnmounted(() => {
+  reconnectConfigSeq += 1
   if (copyTimer) {
     clearTimeout(copyTimer)
     copyTimer = null
@@ -17,11 +20,13 @@ onUnmounted(() => {
 })
 
 function handleClose() {
+  reconnectConfigSeq += 1
   remotesStore.reconnectModal.tokenInput = ''
   remotesStore.reconnectModal.tokenError = null
   remotesStore.reconnectModal.configState = null
   remotesStore.reconnectModal.configOption = null
   remotesStore.reconnectModal.configError = null
+  configStepCount.value = 1
   remotesStore.reconnectModal.show = false
 }
 
@@ -52,7 +57,14 @@ async function handleSaveToken() {
 async function handleContinueConfig(result: string) {
   const modal = remotesStore.reconnectModal
   if (!modal.remote || !modal.configState) return
-  await remotesStore.continueRemoteConfig(modal.remote, modal.configState, result)
+  const seq = ++reconnectConfigSeq
+  const res = await remotesStore.continueRemoteConfig(modal.remote, modal.configState, result)
+  if (seq !== reconnectConfigSeq) return
+  if (res?.status === 'config_step_required') {
+    configStepCount.value += 1
+  } else if (res) {
+    configStepCount.value = 1
+  }
 }
 
 async function handleCancel() {
@@ -156,6 +168,7 @@ async function handleCancel() {
             :remote-name="remotesStore.reconnectModal.remote"
             :config-state="remotesStore.reconnectModal.configState"
             :config-option="remotesStore.reconnectModal.configOption"
+            :step-number="configStepCount"
             :loading="remotesStore.reconnectModal.submittingConfig"
             :error-msg="remotesStore.reconnectModal.configError"
             @submit="handleContinueConfig"
