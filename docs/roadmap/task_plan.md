@@ -25,7 +25,7 @@ Implement `bisync-hub selfcheck`, Docker/NAS-aware read-only health checks (`aud
   - **Scope**: `dashboard/frontend/src/components/HelpDrawer.vue` (or its Diagnostics child component) + Vitest test
   - **Verification**: `cd dashboard/frontend && npm run build`
 
-- [ ] Task 6: Final pre-flight verification
+- [x] Task 6: Final pre-flight verification
   - **Scope**: Full repository check
   - **Verification**: `./scripts/check.sh`
 

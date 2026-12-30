@@ -1,29 +1,29 @@
 package selfcheck
 
 import (
-"context"
-"fmt"
-"os"
-"os/exec"
-"regexp"
-"runtime"
-"sort"
-"strconv"
-"strings"
-"time"
+	"context"
+	"fmt"
+	"os"
+	"os/exec"
+	"regexp"
+	"runtime"
+	"sort"
+	"strconv"
+	"strings"
+	"time"
 
-"github.com/slemmercs/rclone-bisync/internal/config"
-"github.com/slemmercs/rclone-bisync/internal/core/lock"
-"github.com/slemmercs/rclone-bisync/internal/core/notifier"
-"github.com/slemmercs/rclone-bisync/internal/core/preflight"
-"github.com/slemmercs/rclone-bisync/internal/models"
-"github.com/slemmercs/rclone-bisync/internal/profiles"
-"golang.org/x/sys/unix"
+	"github.com/slemmercs/rclone-bisync/internal/config"
+	"github.com/slemmercs/rclone-bisync/internal/core/lock"
+	"github.com/slemmercs/rclone-bisync/internal/core/notifier"
+	"github.com/slemmercs/rclone-bisync/internal/core/preflight"
+	"github.com/slemmercs/rclone-bisync/internal/models"
+	"github.com/slemmercs/rclone-bisync/internal/profiles"
+	"golang.org/x/sys/unix"
 )
 
 const (
-minRcloneMajor = 1
-minRcloneMinor = 60
+	minRcloneMajor = 1
+	minRcloneMinor = 60
 )
 
 var rcloneVersionRegex = regexp.MustCompile(`rclone\s+v?(\d+)\.(\d+)(?:\.(\d+))?`)
@@ -229,8 +229,8 @@ func checkRemoteProbes(ctx context.Context, opts Options) []models.SelfCheckItem
 	return items
 }
 
-func isDirReadable(path string) bool { return unix.Access(path, unix.R_OK|unix.X_OK) == nil }
-func isDirWritable(path string) bool { return unix.Access(path, unix.W_OK|unix.X_OK) == nil }
+func isDirReadable(path string) bool  { return unix.Access(path, unix.R_OK|unix.X_OK) == nil }
+func isDirWritable(path string) bool  { return unix.Access(path, unix.W_OK|unix.X_OK) == nil }
 func isFileWritable(path string) bool { return unix.Access(path, unix.W_OK) == nil }
 
 func sanitizeID(s string) string {

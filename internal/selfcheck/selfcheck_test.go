@@ -1,19 +1,19 @@
 package selfcheck
 
 import (
-"context"
-"errors"
-"os"
-"path/filepath"
-"strings"
-"testing"
+	"context"
+	"errors"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
 
-"github.com/slemmercs/rclone-bisync/internal/audit"
-"github.com/slemmercs/rclone-bisync/internal/config"
-"github.com/slemmercs/rclone-bisync/internal/core/client"
-"github.com/slemmercs/rclone-bisync/internal/models"
-"github.com/slemmercs/rclone-bisync/internal/profiles"
-"github.com/slemmercs/rclone-bisync/internal/transfer"
+	"github.com/slemmercs/rclone-bisync/internal/audit"
+	"github.com/slemmercs/rclone-bisync/internal/config"
+	"github.com/slemmercs/rclone-bisync/internal/core/client"
+	"github.com/slemmercs/rclone-bisync/internal/models"
+	"github.com/slemmercs/rclone-bisync/internal/profiles"
+	"github.com/slemmercs/rclone-bisync/internal/transfer"
 )
 
 type fakeProbeClient struct{ aboutErr error }

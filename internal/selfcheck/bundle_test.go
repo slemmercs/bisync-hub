@@ -1,17 +1,17 @@
 package selfcheck
 
 import (
-"archive/zip"
-"bytes"
-"io"
-"os"
-"path/filepath"
-"strings"
-"testing"
+	"archive/zip"
+	"bytes"
+	"io"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
 
-"github.com/slemmercs/rclone-bisync/internal/config"
-"github.com/slemmercs/rclone-bisync/internal/models"
-"github.com/slemmercs/rclone-bisync/internal/profiles"
+	"github.com/slemmercs/rclone-bisync/internal/config"
+	"github.com/slemmercs/rclone-bisync/internal/models"
+	"github.com/slemmercs/rclone-bisync/internal/profiles"
 )
 
 func TestBuildDiagnosticBundle_RedactsPlantedSecretsAndWebhookURLs(t *testing.T) {
@@ -26,13 +26,13 @@ func TestBuildDiagnosticBundle_RedactsPlantedSecretsAndWebhookURLs(t *testing.T)
 	plantedApprise := "slack://TokenA/TokenB/TokenC"
 
 	logContent := strings.Join([]string{
-"INFO sync started",
-"ERROR auth failed token=" + plantedGH,
-"WARN notifying " + plantedWebhook,
-"WARN apprise target " + plantedApprise,
-"INFO watchdog ping " + plantedWatchdog,
-"DEBUG --rc-pass=" + plantedRC,
-}, "\n")
+		"INFO sync started",
+		"ERROR auth failed token=" + plantedGH,
+		"WARN notifying " + plantedWebhook,
+		"WARN apprise target " + plantedApprise,
+		"INFO watchdog ping " + plantedWatchdog,
+		"DEBUG --rc-pass=" + plantedRC,
+	}, "\n")
 	if err := os.WriteFile(logFile, []byte(logContent), 0600); err != nil {
 		t.Fatal(err)
 	}
@@ -61,10 +61,10 @@ func TestBuildDiagnosticBundle_RedactsPlantedSecretsAndWebhookURLs(t *testing.T)
 	}
 
 	data, err := BuildDiagnosticBundle(BundleOptions{
-Report:   report,
-Config:   cfg,
-Profiles: []*profiles.Profile{{ID: "p1", Name: "Docs", Enabled: true, Remote: "gdrive"}},
-})
+		Report:   report,
+		Config:   cfg,
+		Profiles: []*profiles.Profile{{ID: "p1", Name: "Docs", Enabled: true, Remote: "gdrive"}},
+	})
 	if err != nil {
 		t.Fatalf("BuildDiagnosticBundle failed: %v", err)
 	}

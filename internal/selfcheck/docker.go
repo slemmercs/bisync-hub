@@ -1,12 +1,12 @@
 package selfcheck
 
 import (
-"bytes"
-"os"
-"path/filepath"
-"strings"
+	"bytes"
+	"os"
+	"path/filepath"
+	"strings"
 
-"github.com/slemmercs/rclone-bisync/internal/models"
+	"github.com/slemmercs/rclone-bisync/internal/models"
 )
 
 // detectContainer returns true when running inside a Linux container.
@@ -48,9 +48,9 @@ func checkDockerRuntime(opts Options, isContainer bool) []models.SelfCheckItem {
 				hint = "Ensure /config/bisync-hub/logs is mounted :rw and writable by PUID:PGID."
 			}
 			items = append(items, models.SelfCheckItem{
-ID: "docker_logs_dir", Category: "docker", Name: "Container Log Directory",
-Status: status, Message: msg, Detail: logsDir, Hint: hint,
-})
+				ID: "docker_logs_dir", Category: "docker", Name: "Container Log Directory",
+				Status: status, Message: msg, Detail: logsDir, Hint: hint,
+			})
 		}
 	}
 	return items

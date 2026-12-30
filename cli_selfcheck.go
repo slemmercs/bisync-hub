@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"flag"
 	"fmt"
 	"io"
 	"os"
@@ -20,6 +21,23 @@ type selfCheckCLIOptions struct {
 	BundlePath string
 	Offline    bool
 	Timeout    time.Duration
+}
+
+func handleSelfCheckCLI(args []string) {
+	scCmd := flag.NewFlagSet("selfcheck", flag.ExitOnError)
+	scEnv := scCmd.String("env-file", "", "Path to custom bisync.env")
+	scJSON := scCmd.Bool("json", false, "Output self-check report as JSON")
+	scBundle := scCmd.String("bundle", "", "Output path for redacted diagnostic zip bundle")
+	scOffline := scCmd.Bool("offline", false, "Skip remote/network probes")
+	scTimeout := scCmd.Duration("timeout", 30*time.Second, "Timeout for self-check execution")
+	_ = scCmd.Parse(args)
+	runSelfCheck(selfCheckCLIOptions{
+		EnvFile:    *scEnv,
+		JSON:       *scJSON,
+		BundlePath: *scBundle,
+		Offline:    *scOffline,
+		Timeout:    *scTimeout,
+	})
 }
 
 func runSelfCheck(opts selfCheckCLIOptions) {

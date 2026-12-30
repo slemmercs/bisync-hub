@@ -1,16 +1,16 @@
 package selfcheck
 
 import (
-"context"
-"fmt"
-"os"
-"path/filepath"
-"strconv"
-"strings"
+	"context"
+	"fmt"
+	"os"
+	"path/filepath"
+	"strconv"
+	"strings"
 
-"github.com/slemmercs/rclone-bisync/internal/audit"
-"github.com/slemmercs/rclone-bisync/internal/core/preflight"
-"github.com/slemmercs/rclone-bisync/internal/models"
+	"github.com/slemmercs/rclone-bisync/internal/audit"
+	"github.com/slemmercs/rclone-bisync/internal/core/preflight"
+	"github.com/slemmercs/rclone-bisync/internal/models"
 )
 
 func checkSQLiteDatabases(ctx context.Context, opts Options) []models.SelfCheckItem {

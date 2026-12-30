@@ -1,25 +1,25 @@
 package selfcheck
 
 import (
-"archive/zip"
-"bytes"
-"encoding/json"
-"fmt"
-"os"
-"path/filepath"
-"strings"
+	"archive/zip"
+	"bytes"
+	"encoding/json"
+	"fmt"
+	"os"
+	"path/filepath"
+	"strings"
 
-"github.com/slemmercs/rclone-bisync/internal/config"
-"github.com/slemmercs/rclone-bisync/internal/core/logger"
-"github.com/slemmercs/rclone-bisync/internal/core/security"
-"github.com/slemmercs/rclone-bisync/internal/models"
-"github.com/slemmercs/rclone-bisync/internal/profiles"
+	"github.com/slemmercs/rclone-bisync/internal/config"
+	"github.com/slemmercs/rclone-bisync/internal/core/logger"
+	"github.com/slemmercs/rclone-bisync/internal/core/security"
+	"github.com/slemmercs/rclone-bisync/internal/models"
+	"github.com/slemmercs/rclone-bisync/internal/profiles"
 )
 
 const (
-defaultMaxLogLines = 500
-defaultMaxLogBytes = 512 * 1024
-redactedURL        = "[REDACTED_URL]"
+	defaultMaxLogLines = 500
+	defaultMaxLogBytes = 512 * 1024
+	redactedURL        = "[REDACTED_URL]"
 )
 
 // BundleOptions configures redacted diagnostic zip generation.
@@ -270,15 +270,15 @@ func buildSanitizedConfig(cfg *config.Config, profs []*profiles.Profile) map[str
 			continue
 		}
 		summaries = append(summaries, map[string]interface{}{
-"id":                p.ID,
-"name":              p.Name,
-"enabled":           p.Enabled,
-"archived":          p.Archived,
-"remote":            p.Remote,
-"schedule":          p.Schedule,
-"review_mode":       p.ReviewMode,
-"notification_pref": p.NotificationPref,
-})
+			"id":                p.ID,
+			"name":              p.Name,
+			"enabled":           p.Enabled,
+			"archived":          p.Archived,
+			"remote":            p.Remote,
+			"schedule":          p.Schedule,
+			"review_mode":       p.ReviewMode,
+			"notification_pref": p.NotificationPref,
+		})
 	}
 	out["profiles"] = summaries
 	return out
