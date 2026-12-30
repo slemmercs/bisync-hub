@@ -1,6 +1,8 @@
 package models
 
 import (
+	"math"
+	"strconv"
 	"strings"
 )
 
@@ -143,22 +145,105 @@ type CreateRemoteBridgeRequest struct {
 	HasherHashes            []string               `json:"hasher_hashes,omitempty"`
 }
 
+// ConfigOptionExample describes a single selectable choice in a multi-step Rclone RC config prompt.
+type ConfigOptionExample struct {
+	Value string `json:"value"`
+	Help  string `json:"help,omitempty"`
+}
+
+// ConfigOption captures the structured prompt returned by Rclone RC /config/create or /config/update
+// when State is non-empty (e.g., OneDrive choose_type_done / choose_drive / drive_ok or Google Drive Shared Drive).
+type ConfigOption struct {
+	Name       string                `json:"name,omitempty"`
+	Help       string                `json:"help,omitempty"`
+	Default    string                `json:"default,omitempty"`
+	Required   bool                  `json:"required,omitempty"`
+	IsPassword bool                  `json:"is_password,omitempty"`
+	Examples   []ConfigOptionExample `json:"examples,omitempty"`
+}
+
+// ParseConfigOption converts a raw Rclone RC Option map into a typed ConfigOption.
+func ParseConfigOption(raw map[string]any) *ConfigOption {
+	if len(raw) == 0 {
+		return nil
+	}
+	opt := &ConfigOption{}
+	if v, ok := raw["Name"].(string); ok {
+		opt.Name = strings.TrimSpace(v)
+	}
+	if v, ok := raw["Help"].(string); ok {
+		opt.Help = strings.TrimSpace(v)
+	}
+	if v, ok := raw["Required"].(bool); ok {
+		opt.Required = v
+	}
+	if v, ok := raw["IsPassword"].(bool); ok {
+		opt.IsPassword = v
+	}
+	if v, ok := raw["Default"]; ok && v != nil {
+		switch tv := v.(type) {
+		case string:
+			opt.Default = tv
+		case bool:
+			if tv {
+				opt.Default = "true"
+			} else {
+				opt.Default = "false"
+			}
+		case float64:
+			if tv == math.Trunc(tv) {
+				opt.Default = strconv.FormatInt(int64(tv), 10)
+			} else {
+				opt.Default = strconv.FormatFloat(tv, 'f', -1, 64)
+			}
+		}
+	}
+	if exRaw, ok := raw["Examples"].([]any); ok && len(exRaw) > 0 {
+		examples := make([]ConfigOptionExample, 0, len(exRaw))
+		for _, item := range exRaw {
+			m, ok := item.(map[string]any)
+			if !ok {
+				continue
+			}
+			ex := ConfigOptionExample{}
+			if v, ok := m["Value"].(string); ok {
+				ex.Value = v
+			}
+			if h, ok := m["Help"].(string); ok {
+				ex.Help = strings.TrimSpace(h)
+			}
+			examples = append(examples, ex)
+		}
+		if len(examples) > 0 {
+			opt.Examples = examples
+		}
+	}
+	return opt
+}
+
 // CreateRemoteResult represents the response after creating a remote (and optional profile).
 type CreateRemoteResult struct {
-	RemoteName  string `json:"remote_name"`
-	RemoteType  string `json:"remote_type"`
-	ProfileID   string `json:"profile_id,omitempty"`
-	ProfileName string `json:"profile_name,omitempty"`
-	NeedsAuth   bool   `json:"needs_auth,omitempty"`
-	AuthURL     string `json:"auth_url,omitempty"`
-	ConfigState string `json:"config_state,omitempty"`
-	NextStep    string `json:"next_step,omitempty"`
-	Status      string `json:"status,omitempty"`
-	Success     bool   `json:"success"`
-	Message     string `json:"message"`
+	RemoteName   string        `json:"remote_name"`
+	RemoteType   string        `json:"remote_type"`
+	ProfileID    string        `json:"profile_id,omitempty"`
+	ProfileName  string        `json:"profile_name,omitempty"`
+	NeedsAuth    bool          `json:"needs_auth,omitempty"`
+	AuthURL      string        `json:"auth_url,omitempty"`
+	ConfigState  string        `json:"config_state,omitempty"`
+	ConfigOption *ConfigOption `json:"config_option,omitempty"`
+	NextStep     string        `json:"next_step,omitempty"`
+	Status       string        `json:"status,omitempty"`
+	Success      bool          `json:"success"`
+	Message      string        `json:"message"`
 }
 
 // SubmitRemoteTokenRequest defines the payload for pasting an OAuth token JSON into a remote.
 type SubmitRemoteTokenRequest struct {
 	Token string `json:"token"`
+}
+
+// ContinueRemoteConfigRequest defines the payload for advancing a multi-step Rclone RC config prompt.
+type ContinueRemoteConfigRequest struct {
+	State  string `json:"state"`
+	Result string `json:"result"`
 }

@@ -348,6 +348,27 @@ export interface ConfigNotificationSettings {
 }
 
 /**
+ * ConfigOption captures the structured prompt returned by Rclone RC /config/create or /config/update
+ * when State is non-empty (e.g., OneDrive choose_type_done / choose_drive / drive_ok or Google Drive Shared Drive).
+ */
+export interface ConfigOption {
+  name?: string
+  help?: string
+  default?: string
+  required?: boolean
+  is_password?: boolean
+  examples?: ConfigOptionExample[]
+}
+
+/**
+ * ConfigOptionExample describes a single selectable choice in a multi-step Rclone RC config prompt.
+ */
+export interface ConfigOptionExample {
+  value: string
+  help?: string
+}
+
+/**
  * ConfigPathsResponse represents filesystem paths returned by /config/paths.
  */
 export interface ConfigPathsResponse {
@@ -403,6 +424,14 @@ export interface ConflictRecommendation {
   risk: string
   primary_reason: string
   evaluated_rules: RuleResult[]
+}
+
+/**
+ * ContinueRemoteConfigRequest defines the payload for advancing a multi-step Rclone RC config prompt.
+ */
+export interface ContinueRemoteConfigRequest {
+  state: string
+  result: string
 }
 
 /**
@@ -483,6 +512,7 @@ export interface CreateRemoteResult {
   needs_auth?: boolean
   auth_url?: string
   config_state?: string
+  config_option?: ConfigOption
   next_step?: string
   status?: string
   success: boolean
@@ -1429,6 +1459,8 @@ export interface ReconnectResponse {
   remote: string
   auth_url?: string
   authorize_command?: string
+  config_state?: string
+  config_option?: ConfigOption
   msg?: string
   error?: string
 }
