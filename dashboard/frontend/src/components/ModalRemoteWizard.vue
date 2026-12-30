@@ -113,68 +113,17 @@
         />
       </div>
 
-      <div v-else-if="pendingConfigRemote" class="pt-2 border-t border-amber-500/20 space-y-2.5">
-        <p class="text-[11px] text-amber-100/90 font-sans leading-relaxed">
-          No local browser needed — run this command on a computer with a web browser, then paste the returned JSON token below to finish authenticating <strong>{{ pendingConfigRemote }}</strong>:
-        </p>
-        <div class="flex items-center gap-2 bg-carbon-canvas border border-carbon-border rounded-lg px-2.5 py-1.5">
-          <code class="text-[11px] text-emerald-300 flex-1 break-all select-all font-mono">{{ pendingAuthorizeCommand }}</code>
-          <button
-            type="button"
-            @click="copyPendingAuthorizeCommand"
-            class="px-2 py-1 text-[10px] rounded bg-carbon-elevated hover:bg-slate-700 text-slate-200 border border-carbon-border cursor-pointer shrink-0 font-mono"
-          >
-            {{ copiedPendingCmd ? 'Copied' : 'Copy' }}
-          </button>
-        </div>
-        <div>
-          <div class="flex items-center justify-between mb-1">
-            <label class="text-[11px] text-slate-200 font-semibold font-mono">OAuth Token JSON</label>
-            <button
-              type="button"
-              @click="showPendingToken = !showPendingToken"
-              class="text-[10px] text-electric-blue hover:text-sky-300 cursor-pointer"
-            >
-              {{ showPendingToken ? 'Hide' : 'Show' }}
-            </button>
-          </div>
-          <textarea
-            v-if="showPendingToken"
-            v-model="pendingToken"
-            rows="3"
-            placeholder='{"access_token":"...","refresh_token":"...","expiry":"..."}'
-            class="w-full bg-carbon-canvas border border-carbon-border rounded-lg px-2.5 py-1.5 text-[11px] text-slate-200 focus:outline-none focus:border-electric-blue font-mono"
-          ></textarea>
-          <input
-            v-else
-            type="password"
-            v-model="pendingToken"
-            placeholder='{"access_token":"...","refresh_token":"...","expiry":"..."}'
-            autocomplete="off"
-            class="w-full bg-carbon-canvas border border-carbon-border rounded-lg px-2.5 py-1.5 text-[11px] text-slate-200 focus:outline-none focus:border-electric-blue font-mono"
-          />
-        </div>
-        <div v-if="pendingTokenError" class="text-[11px] text-rose-300 font-mono">
-          {{ pendingTokenError }}
-        </div>
-        <div class="flex items-center justify-end gap-2">
-          <button
-            type="button"
-            @click="remotesStore.closeWizard()"
-            class="px-3 py-1.5 rounded-lg bg-carbon-elevated hover:bg-slate-700 text-slate-200 border border-carbon-border text-[11px] font-mono cursor-pointer"
-          >
-            Finish Later
-          </button>
-          <button
-            type="button"
-            @click="handleSubmitPendingToken"
-            :disabled="submittingPendingToken || !pendingToken.trim()"
-            class="px-3.5 py-1.5 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-black font-bold text-[11px] font-mono cursor-pointer disabled:opacity-40 flex items-center gap-1.5"
-          >
-            <i class="pi" :class="submittingPendingToken ? 'pi-spin pi-spinner' : 'pi-check'"></i>
-            <span>Save Token &amp; Finish</span>
-          </button>
-        </div>
+      <div v-else-if="pendingConfigRemote" class="pt-2 border-t border-amber-500/20">
+        <HeadlessTokenPrompt
+          ref="tokenPromptRef"
+          :remote-name="pendingConfigRemote"
+          :authorize-command="pendingAuthorizeCommand"
+          :loading="submittingPendingToken"
+          :error-msg="pendingTokenError"
+          show-finish-later
+          @submit="handleSubmitPendingToken"
+          @cancel="remotesStore.closeWizard()"
+        />
       </div>
     </div>
 
@@ -229,7 +178,8 @@ import WizardStepProviderSelect from './wizard/WizardStepProviderSelect.vue'
 import WizardStepConfigure from './wizard/WizardStepConfigure.vue'
 import WizardStepReview from './wizard/WizardStepReview.vue'
 import ConfigStepPrompt from './wizard/ConfigStepPrompt.vue'
-import type { ConfigOption } from '../types/models.gen'
+import HeadlessTokenPrompt from './wizard/HeadlessTokenPrompt.vue'
+import { usePendingConfigFlow } from '../composables/usePendingConfigFlow'
 
 const remotesStore = useRemotesStore()
 const profilesStore = useProfilesStore()
@@ -239,19 +189,30 @@ const selectedProvider = ref<ProviderCatalogItem | null>(null)
 const errorMsg = ref<string | null>(null)
 const infoMsg = ref<string | null>(null)
 const submitting = ref<boolean>(false)
-const pendingConfigRemote = ref<string | null>(null)
-const pendingConfigState = ref<string | null>(null)
-const pendingConfigOption = ref<ConfigOption | null>(null)
-const pendingConfigError = ref<string | null>(null)
-const submittingPendingConfig = ref<boolean>(false)
-const pendingToken = ref<string>('')
 const pendingTokenError = ref<string | null>(null)
-const showPendingToken = ref<boolean>(false)
 const submittingPendingToken = ref<boolean>(false)
-const copiedPendingCmd = ref<boolean>(false)
-let copyTimer: ReturnType<typeof setTimeout> | null = null
-let wizardConfigSeq = 0
-const pendingConfigStepCount = ref<number>(1)
+const tokenPromptRef = ref<{ clearToken: () => void } | null>(null)
+
+const pendingConfigFlow = usePendingConfigFlow({
+  continueConfig: (remote, state, result) =>
+    remotesStore.continueRemoteConfig(remote, state, result),
+  getFallbackError: () => remotesStore.reconnectModal.configError,
+  onNextStep: (res) => {
+    infoMsg.value =
+      res.msg || `Additional configuration step required (${res.config_state}).`
+  },
+  onComplete: () => {
+    infoMsg.value = null
+    remotesStore.closeWizard()
+  },
+})
+
+const pendingConfigRemote = pendingConfigFlow.remote
+const pendingConfigState = pendingConfigFlow.configState
+const pendingConfigOption = pendingConfigFlow.configOption
+const pendingConfigError = pendingConfigFlow.errorMsg
+const submittingPendingConfig = pendingConfigFlow.submitting
+const pendingConfigStepCount = pendingConfigFlow.stepCount
 
 const pendingAuthorizeCommand = computed(() => {
   const raw = selectedProvider.value?.name || ''
@@ -259,79 +220,30 @@ const pendingAuthorizeCommand = computed(() => {
   return `rclone authorize "${safe}"`
 })
 
-async function copyPendingAuthorizeCommand() {
-  try {
-    await navigator.clipboard.writeText(pendingAuthorizeCommand.value)
-    copiedPendingCmd.value = true
-    if (copyTimer) clearTimeout(copyTimer)
-    copyTimer = setTimeout(() => {
-      copiedPendingCmd.value = false
-      copyTimer = null
-    }, 2000)
-  } catch {
-    copiedPendingCmd.value = false
-  }
-}
-
 async function handleContinuePendingConfig(result: string) {
-  if (!pendingConfigRemote.value || !pendingConfigState.value) return
-  const seq = ++wizardConfigSeq
-  submittingPendingConfig.value = true
-  pendingConfigError.value = null
-  try {
-    const res = await remotesStore.continueRemoteConfig(
-      pendingConfigRemote.value,
-      pendingConfigState.value,
-      result
-    )
-    if (seq !== wizardConfigSeq) return
-    if (!res) {
-      pendingConfigError.value =
-        remotesStore.reconnectModal.configError || 'Failed to continue configuration.'
-      return
-    }
-    if (res.status === 'config_step_required' && res.config_state) {
-      pendingConfigState.value = res.config_state
-      pendingConfigOption.value = res.config_option || null
-      pendingConfigStepCount.value += 1
-      infoMsg.value =
-        res.msg || `Additional configuration step required (${res.config_state}).`
-      return
-    }
-    pendingConfigState.value = null
-    pendingConfigOption.value = null
-    pendingConfigRemote.value = null
-    pendingConfigStepCount.value = 1
-    infoMsg.value = null
-    remotesStore.closeWizard()
-  } catch (e: any) {
-    if (seq !== wizardConfigSeq) return
-    pendingConfigError.value = e?.message || 'Failed to continue configuration.'
-  } finally {
-    if (seq === wizardConfigSeq) {
-      submittingPendingConfig.value = false
-    }
-  }
+  await pendingConfigFlow.submitStep(result)
 }
 
-async function handleSubmitPendingToken() {
-  if (!pendingConfigRemote.value || !pendingToken.value.trim()) return
+async function handleSubmitPendingToken(token: string) {
+  if (!pendingConfigRemote.value || !token.trim()) return
   submittingPendingToken.value = true
   pendingTokenError.value = null
   try {
-    const ok = await remotesStore.submitRemoteToken(pendingConfigRemote.value, pendingToken.value)
+    const ok = await remotesStore.submitRemoteToken(pendingConfigRemote.value, token)
     if (ok) {
-      pendingToken.value = ''
+      tokenPromptRef.value?.clearToken()
       if (remotesStore.reconnectModal.configState) {
-        pendingConfigState.value = remotesStore.reconnectModal.configState
-        pendingConfigOption.value = remotesStore.reconnectModal.configOption || null
-        pendingConfigStepCount.value = 1
+        pendingConfigFlow.start(
+          pendingConfigRemote.value,
+          remotesStore.reconnectModal.configState,
+          remotesStore.reconnectModal.configOption
+        )
         infoMsg.value =
           remotesStore.reconnectModal.msg ||
           `Additional configuration step required (${pendingConfigState.value}).`
         return
       }
-      pendingConfigRemote.value = null
+      pendingConfigFlow.reset()
       infoMsg.value = null
       remotesStore.closeWizard()
     } else {
@@ -374,9 +286,8 @@ function clearSensitiveFields() {
   form.value.customClientSecret = ''
   form.value.customClientId = ''
   form.value.oauthToken = ''
-  pendingToken.value = ''
+  tokenPromptRef.value?.clearToken()
   pendingTokenError.value = null
-  showPendingToken.value = false
   if (form.value.providerParams) {
     for (const key of Object.keys(form.value.providerParams)) {
       form.value.providerParams[key] = ''
@@ -386,11 +297,8 @@ function clearSensitiveFields() {
 }
 
 onUnmounted(() => {
-  wizardConfigSeq++
-  if (copyTimer) {
-    clearTimeout(copyTimer)
-    copyTimer = null
-  }
+  pendingConfigFlow.invalidate()
+  tokenPromptRef.value?.clearToken()
   clearSensitiveFields()
 })
 
@@ -402,23 +310,14 @@ watch(
         selectProvider(remotesStore.selectedProvider)
       }
     } else {
-      wizardConfigSeq++
-      if (copyTimer) {
-        clearTimeout(copyTimer)
-        copyTimer = null
-      }
+      pendingConfigFlow.reset()
+      tokenPromptRef.value?.clearToken()
       clearSensitiveFields()
       step.value = 1
       selectedProvider.value = null
       errorMsg.value = null
       infoMsg.value = null
-      pendingConfigRemote.value = null
-      pendingConfigState.value = null
-      pendingConfigOption.value = null
-      pendingConfigError.value = null
-      pendingConfigStepCount.value = 1
-      submittingPendingConfig.value = false
-      copiedPendingCmd.value = false
+      pendingTokenError.value = null
       form.value = defaultForm()
     }
   }
@@ -544,11 +443,7 @@ async function handleDeploy() {
     // Multi-step OAuth providers return non-empty config_state requiring follow-up.
     // Keep the wizard open and offer inline rclone authorize + token-paste completion.
     if (res && res.status === 'config_step_required') {
-      pendingConfigRemote.value = cleanName
-      pendingConfigState.value = res.config_state || null
-      pendingConfigOption.value = res.config_option || null
-      pendingConfigError.value = null
-      pendingConfigStepCount.value = 1
+      pendingConfigFlow.start(cleanName, res.config_state || null, res.config_option || null)
       infoMsg.value =
         res.next_step ||
         `Additional configuration step required (${res.config_state || 'pending'}).`
