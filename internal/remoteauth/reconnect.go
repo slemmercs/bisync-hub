@@ -208,9 +208,34 @@ func (s *RemoteAuthService) SubmitToken(ctx context.Context, remoteName, rawToke
 		return models.ReconnectResponse{Status: "error", Remote: cleanName, Error: ErrClientNotConfigured.Error()}, ErrClientNotConfigured
 	}
 
-	if err := s.Client.UpdateRemoteConfig(ctx, cleanName, map[string]string{"token": trimmed}); err != nil {
+	resp, err := s.Client.UpdateRemoteConfigWithOptions(
+		ctx,
+		cleanName,
+		map[string]string{"token": trimmed},
+		map[string]interface{}{"nonInteractive": true},
+	)
+	if err != nil {
 		s.logAuditEvent("oauth_token_update_failed", cleanName, "failed", "Failed to update remote OAuth token")
 		return models.ReconnectResponse{Status: "error", Remote: cleanName, Error: fmt.Sprintf("Failed to update token: %v", err)}, err
+	}
+
+	if resp != nil && strings.TrimSpace(resp.State) != "" {
+		nextStep := ""
+		if resp.Option != nil {
+			if help, ok := resp.Option["Help"].(string); ok {
+				nextStep = strings.TrimSpace(help)
+			}
+		}
+		if nextStep == "" {
+			nextStep = fmt.Sprintf("Token saved, but Rclone requires an additional configuration step (%s). Finish setup with 'rclone config reconnect %s:' or 'rclone config'.", strings.TrimSpace(resp.State), cleanName)
+		}
+		s.InvalidateAuthCache()
+		s.logAuditEvent("oauth_token_config_step_required", cleanName, "info", "OAuth token saved; follow-up config step required")
+		return models.ReconnectResponse{
+			Status: "config_step_required",
+			Remote: cleanName,
+			Msg:    nextStep,
+		}, nil
 	}
 
 	s.InvalidateAuthCache()

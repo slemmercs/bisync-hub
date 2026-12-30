@@ -198,24 +198,41 @@ func (c *RcloneClient) GetRemoteAuthConfig(ctx context.Context, remoteName strin
 
 // UpdateRemoteConfig updates configuration parameters on a remote via /config/update.
 func (c *RcloneClient) UpdateRemoteConfig(ctx context.Context, remoteName string, parameters map[string]string) error {
+	_, err := c.UpdateRemoteConfigWithOptions(ctx, remoteName, parameters, nil)
+	return err
+}
+
+// UpdateRemoteConfigWithOptions updates configuration parameters on a remote via /config/update
+// and returns Rclone's structured response so callers can detect follow-up State prompts.
+func (c *RcloneClient) UpdateRemoteConfigWithOptions(ctx context.Context, remoteName string, parameters map[string]string, opt map[string]interface{}) (*CreateRemoteResponse, error) {
 	cleanName := strings.TrimRight(remoteName, ":")
 	payload := map[string]interface{}{
 		"name":       cleanName,
 		"parameters": parameters,
 	}
+	if len(opt) > 0 {
+		payload["opt"] = opt
+	}
 	policy := CallPolicy{
 		Idempotent: false,
-		Timeout:    10 * time.Second,
+		Timeout:    30 * time.Second,
 		UseGrace:   false,
 	}
 	resp, body, err := c.postWithPolicy(ctx, "config/update", payload, policy)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	if resp.StatusCode != http.StatusOK {
-		return ExtractRCError("config/update", resp.StatusCode, body)
+		return nil, ExtractRCError("config/update", resp.StatusCode, body)
 	}
-	return nil
+	var result CreateRemoteResponse
+	trimmed := strings.TrimSpace(string(body))
+	if trimmed != "" && trimmed != "{}" {
+		if err := json.Unmarshal(body, &result); err != nil {
+			return nil, fmt.Errorf("failed to decode config/update response: %w", err)
+		}
+	}
+	return &result, nil
 }
 
 // OAuthStatus queries /config/oauthstatus to check if the internal OAuth web server is running.
