@@ -28,7 +28,7 @@ describe('ProfileFormTab sub-tabs & validation indicator (UX-P3-01)', () => {
           remote: 'gdrive',
           remote_path: '',
           flags: { provider_options: {} },
-          safety: { max_delete_percent: 10, failure_threshold: 3, canary_validation: true },
+          safety: { delete_threshold_pct: 10, failure_threshold: 3, canary_validation: true },
           exclude_patterns: [],
         },
         normalizedRemotes: [{ name: 'gdrive', type: 'drive' }],

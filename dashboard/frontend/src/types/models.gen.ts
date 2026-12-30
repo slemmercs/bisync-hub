@@ -152,6 +152,7 @@ export interface BrowseItem {
   MimeType?: string
   IsDir: boolean
   IsShortcut?: boolean
+  ID?: string
 }
 
 /**

@@ -79,7 +79,7 @@ function openCreate() {
     notification_pref: 'failures-only',
     enabled: true,
     flags: { compare_mode: 'size,modtime', conflict_resolve: 'newer', custom_flags: '', provider_options: {} },
-    safety: { max_delete_percent: 10, delete_threshold_pct: 10, failure_threshold: 3, canary_validation: true },
+    safety: { delete_threshold_pct: 10, failure_threshold: 3, canary_validation: true },
     exclude_patterns: ['.git/**', '*.tmp', '.DS_Store'],
   }
   formError.value = null
@@ -96,13 +96,10 @@ function openEdit(p: Profile) {
   }
 
   if (!editingProfile.value.safety) {
-    editingProfile.value.safety = { max_delete_percent: 10, delete_threshold_pct: 10, failure_threshold: 3, canary_validation: true }
+    editingProfile.value.safety = { delete_threshold_pct: 10, failure_threshold: 3, canary_validation: true }
   } else {
-    if (
-      editingProfile.value.safety.max_delete_percent === undefined &&
-      (editingProfile.value.safety as any).delete_threshold_pct !== undefined
-    ) {
-      editingProfile.value.safety.max_delete_percent = (editingProfile.value.safety as any).delete_threshold_pct
+    if (editingProfile.value.safety.delete_threshold_pct === undefined) {
+      editingProfile.value.safety.delete_threshold_pct = 10
     }
     editingProfile.value.safety.canary_validation =
       editingProfile.value.safety.canary_validation ??
@@ -182,8 +179,7 @@ async function handleSaveProfile(p: Partial<Profile>, excludeInput: string) {
   p.notification_pref = p.notification_pref || 'failures-only'
 
   if (p.safety) {
-    const pct = Number(p.safety.max_delete_percent ?? p.safety.delete_threshold_pct ?? 10)
-    p.safety.max_delete_percent = pct
+    const pct = Number(p.safety.delete_threshold_pct ?? 10)
     p.safety.delete_threshold_pct = pct
     const ft = Number(p.safety.failure_threshold ?? 3)
     p.safety.failure_threshold = ft > 0 ? ft : 3

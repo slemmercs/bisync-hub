@@ -6,8 +6,54 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"strings"
 )
+
+var exportInterfaceRe = regexp.MustCompile(`(?m)^export interface (\w+)\b`)
+
+// checkNoShadowInterfaces fails if any hand-written file under
+// dashboard/frontend/src/types/ re-declares an interface already generated in models.gen.ts.
+func checkNoShadowInterfaces(repoRoot string, genBytes []byte, verbose bool) error {
+	genNames := make(map[string]bool)
+	for _, m := range exportInterfaceRe.FindAllSubmatch(genBytes, -1) {
+		genNames[string(m[1])] = true
+	}
+
+	typesDir := filepath.Join(repoRoot, "dashboard/frontend/src/types")
+	entries, err := os.ReadDir(typesDir)
+	if err != nil {
+		return fmt.Errorf("reading types dir %s: %w", typesDir, err)
+	}
+
+	var shadows []string
+	for _, entry := range entries {
+		if entry.IsDir() || !strings.HasSuffix(entry.Name(), ".ts") || entry.Name() == "models.gen.ts" || strings.HasSuffix(entry.Name(), ".test.ts") {
+			continue
+		}
+		filePath := filepath.Join(typesDir, entry.Name())
+		// #nosec G304 - quality gate reading repo TypeScript type definitions
+		data, err := os.ReadFile(filePath)
+		if err != nil {
+			return fmt.Errorf("reading %s: %w", filePath, err)
+		}
+		for _, m := range exportInterfaceRe.FindAllSubmatch(data, -1) {
+			name := string(m[1])
+			if genNames[name] {
+				shadows = append(shadows, fmt.Sprintf("%s: %s", entry.Name(), name))
+			}
+		}
+	}
+
+	if len(shadows) > 0 {
+		return fmt.Errorf("manual shadow interface(s) duplicate models.gen.ts (re-export from './models.gen' instead):\n  - %s", strings.Join(shadows, "\n  - "))
+	}
+
+	if verbose {
+		fmt.Printf("    Shadow interface check clean (%d generated interfaces guarded)\n", len(genNames))
+	}
+	return nil
+}
 
 // checkContracts verifies that committed TypeScript contracts match the Go AST models (ADR-019).
 func checkContracts(repoRoot string, verbose bool) error {
@@ -47,6 +93,10 @@ func checkContracts(repoRoot string, verbose bool) error {
 
 	if !bytes.Equal(normCommitted, normGenerated) {
 		return fmt.Errorf("TypeScript contracts in %s are out of date with Go AST models.\nRun 'make generate-ts' or 'go run ./cmd/gendocs --ts-out dashboard/frontend/src/types/models.gen.ts' to regenerate", targetTS)
+	}
+
+	if err := checkNoShadowInterfaces(repoRoot, normCommitted, verbose); err != nil {
+		return err
 	}
 
 	if verbose {

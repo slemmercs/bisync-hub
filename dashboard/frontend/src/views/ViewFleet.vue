@@ -41,9 +41,10 @@ const searchQuery = ref<string>('')
 function getProfileState(profile: Profile): SyncFSMState {
   const fsm = fsmStore.statuses[profile.id]
   if (fsm) return fsm.current_state as SyncFSMState
-  if (profile.state?.is_syncing) return 'RUNNING'
-  if (profile.state?.last_run_status === 'failed') return 'ABORTED'
-  if (profile.state?.last_run_status === 'success') return 'COMPLETED'
+  const status = profile.state?.status
+  if (status === 'syncing' || status === 'running') return 'RUNNING'
+  if (status === 'failed' || status === 'error') return 'ABORTED'
+  if (status === 'healthy' || status === 'success') return 'COMPLETED'
   return 'IDLE'
 }
 
@@ -58,7 +59,7 @@ const statusPills = computed<FleetStatusPill[]>(() => {
     const s = getProfileState(p)
     if (s === 'RUNNING' || s === 'QUEUED' || s === 'RESOLVING') {
       active++
-    } else if (s === 'ABORTED' || p.state?.last_run_status === 'failed') {
+    } else if (s === 'ABORTED' || p.state?.status === 'failed' || p.state?.status === 'error') {
       failed++
     } else if (s === 'REVIEW_REQUIRED') {
       review++
@@ -87,7 +88,7 @@ const filteredProfiles = computed(() => {
         case 'ACTIVE':
           return s === 'RUNNING' || s === 'QUEUED' || s === 'RESOLVING'
         case 'FAILED':
-          return s === 'ABORTED' || p.state?.last_run_status === 'failed'
+          return s === 'ABORTED' || p.state?.status === 'failed' || p.state?.status === 'error'
         case 'REVIEW_REQUIRED':
           return s === 'REVIEW_REQUIRED'
         case 'IDLE':

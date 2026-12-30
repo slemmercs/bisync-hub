@@ -17,6 +17,7 @@ type BrowseItem struct {
 	MimeType   string `json:"MimeType,omitempty"`
 	IsDir      bool   `json:"IsDir"`
 	IsShortcut bool   `json:"IsShortcut,omitempty"`
+	ID         string `json:"ID,omitempty"`
 }
 
 // BrowseResponse represents directory listing results.

@@ -87,7 +87,7 @@ export const useProfilesStore = defineStore('profiles', () => {
       const data = await api.post('/api/action', payload)
 
       if (data.status === 'error') {
-        fsmStore.transitionState(profileId, 'ABORTED', data.msg || data.error || 'sync failed', data.error_type)
+        fsmStore.transitionState(profileId, 'ABORTED', data.msg || data.error || 'sync failed')
         throw new Error(data.msg || data.error || 'Failed to trigger sync')
       }
 

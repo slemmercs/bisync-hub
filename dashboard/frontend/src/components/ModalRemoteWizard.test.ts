@@ -12,6 +12,7 @@ const driveProvider: ProviderCatalogItem = {
   prefix: 'drive',
   description: 'Google Drive',
   category: 'popular',
+  popular: true,
   supports_oauth: true,
 }
 
@@ -20,6 +21,7 @@ const onedriveProvider: ProviderCatalogItem = {
   prefix: 'onedrive',
   description: 'Microsoft OneDrive',
   category: 'popular',
+  popular: true,
   supports_oauth: true,
 }
 

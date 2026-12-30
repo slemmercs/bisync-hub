@@ -338,7 +338,7 @@ async function handlePreview(item: BrowseItem) {
       remote: dedupeStore.remote,
       path: filePath,
     })
-    const itemId = item.ID || item.Id
+    const itemId = item.ID
     if (itemId) {
       params.set('id', itemId)
     }
