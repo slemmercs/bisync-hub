@@ -14,8 +14,9 @@ import type {
   DedupeResponse,
   DedupeScanCache,
 } from '../types/dedupe'
-import type { BrowseItem, BrowseResponse } from '../types/models'
 import { parseDedupeOutput, type ParsedDedupeOutput, type ParsedCandidate, type ParsedDedupeItem } from '../utils/dedupeParser'
+import { getDedupeCache, setDedupeCache, removeDedupeCache } from '../utils/dedupeCache'
+import { useDedupeExplorer } from '../composables/useDedupeExplorer'
 
 export const useDedupeStore = defineStore('dedupe', () => {
   // Modal & Workspace state
@@ -46,11 +47,17 @@ export const useDedupeStore = defineStore('dedupe', () => {
     status: 'idle',
   })
 
-  // Directory Explorer state
-  const explorerPath = ref<string>('')
-  const explorerItems = ref<BrowseItem[]>([])
-  const explorerLoading = ref<boolean>(false)
-  const explorerError = ref<string | null>(null)
+  // Directory Explorer state & actions
+  const {
+    explorerPath,
+    explorerItems,
+    explorerLoading,
+    explorerError,
+    breadcrumbs,
+    loadExplorer,
+    navigateExplorerParent,
+    selectExplorerItem,
+  } = useDedupeExplorer(remote)
 
   // Computed views
   const stagedCount = computed(() => Object.keys(stagedActions.value).length)
@@ -73,64 +80,10 @@ export const useDedupeStore = defineStore('dedupe', () => {
     }
   })
 
-  const breadcrumbs = computed(() => {
-    const raw = (explorerPath.value || '').trim().replace(/^\/+|\/+$/g, '')
-    const rootLabel = remote.value ? `${remote.value}:` : '~'
-    const crumbs = [{ name: rootLabel, path: '' }]
-    if (!raw) return crumbs
-    const parts = raw.split('/').filter(Boolean)
-    let accum = ''
-    for (const part of parts) {
-      accum = accum ? `${accum}/${part}` : part
-      crumbs.push({ name: part, path: accum })
-    }
-    return crumbs
-  })
-
   function getCandidateKey(filePath: string, candId?: string | null, index?: number | null): string {
     const cId = candId || ''
     const idx = index !== undefined && index !== null ? index : ''
     return `${filePath}::${cId}::${idx}`
-  }
-
-  function getDedupeCacheKey(rem: string, p: string): string {
-    const cleanRemote = (rem || '').replace(/:+$/, '').trim()
-    const cleanPath = (p || '').replace(/^\/+|\/+$/g, '')
-    return `rclone_dedupe_cache_${cleanRemote}_${cleanPath}`
-  }
-
-  function getDedupeCache(rem: string, p: string): DedupeScanCache | null {
-    if (typeof window === 'undefined' || !window.sessionStorage) return null
-    const key = getDedupeCacheKey(rem, p)
-    try {
-      const raw = window.sessionStorage.getItem(key)
-      if (raw) return JSON.parse(raw) as DedupeScanCache
-    } catch (_) {}
-    return null
-  }
-
-  function setDedupeCache(rem: string, p: string, data: DedupeScanCache) {
-    if (typeof window === 'undefined' || !window.sessionStorage) return
-    const key = getDedupeCacheKey(rem, p)
-    try {
-      const MAX_CACHED_OUTPUT_CHARS = 200000
-      let cachedData = data
-      if (data.rawOutput && data.rawOutput.length > MAX_CACHED_OUTPUT_CHARS) {
-        cachedData = {
-          ...data,
-          rawOutput: data.rawOutput.substring(0, MAX_CACHED_OUTPUT_CHARS) + '\n... [truncated cache]',
-        }
-      }
-      window.sessionStorage.setItem(key, JSON.stringify(cachedData))
-    } catch (_) {}
-  }
-
-  function removeDedupeCache(rem: string, p: string) {
-    if (typeof window === 'undefined' || !window.sessionStorage) return
-    const key = getDedupeCacheKey(rem, p)
-    try {
-      window.sessionStorage.removeItem(key)
-    } catch (_) {}
   }
 
   function openModal(remoteName: string, subpath: string = '', initialMode: DedupeMode = 'list', providerType?: string) {
@@ -331,13 +284,6 @@ export const useDedupeStore = defineStore('dedupe', () => {
       status: 'running',
     }
 
-    const profilesStore = useProfilesStore()
-    const cleanRemote = remote.value.replace(/:+$/, '').trim().toLowerCase()
-    const matchedProfile = profilesStore.profiles.find(
-      (p) => (p.remote || '').replace(/:+$/, '').trim().toLowerCase() === cleanRemote
-    )
-    const profileId = matchedProfile?.id || profilesStore.selectedProfileId || undefined
-
     const payload: DedupeBatchApplyRequest = {
       remote: remote.value,
       path: path.value || '',
@@ -402,48 +348,6 @@ export const useDedupeStore = defineStore('dedupe', () => {
       return null
     } finally {
       loading.value = false
-    }
-  }
-
-  // Directory Explorer actions
-  async function loadExplorer(folderPath?: string) {
-    if (folderPath !== undefined) {
-      explorerPath.value = folderPath
-    }
-    explorerLoading.value = true
-    explorerError.value = null
-
-    try {
-      const cleanPath = (explorerPath.value || '').trim().replace(/^\/+|\/+$/g, '')
-      const res = await api.post<BrowseResponse>('/api/browse', {
-        remote: remote.value,
-        path: cleanPath,
-      })
-      if (res.error) {
-        explorerError.value = res.error
-        explorerItems.value = []
-      } else {
-        explorerItems.value = res.items || []
-      }
-    } catch (e: any) {
-      explorerError.value = e.message || 'Failed to load directory'
-      explorerItems.value = []
-    } finally {
-      explorerLoading.value = false
-    }
-  }
-
-  function navigateExplorerParent() {
-    let current = (explorerPath.value || '').trim().replace(/^\/+|\/+$/g, '')
-    if (!current) return
-    const parts = current.split('/')
-    parts.pop()
-    loadExplorer(parts.join('/'))
-  }
-
-  function selectExplorerItem(item: BrowseItem) {
-    if (item.IsDir) {
-      loadExplorer(item.Path)
     }
   }
 

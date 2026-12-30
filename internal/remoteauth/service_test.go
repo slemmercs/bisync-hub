@@ -674,6 +674,21 @@ func TestReconnectRemote_HeadlessAndSubmitToken(t *testing.T) {
 	if tokResp.Status != "success" || updatedParams["token"] != validTok {
 		t.Fatalf("unexpected token update result: resp=%+v params=%+v", tokResp, updatedParams)
 	}
+
+	// 4. Malformed provider type in config falls back to <provider>
+	malformedSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"type":"drive$(whoami)"}`))
+	}))
+	defer malformedSrv.Close()
+	malformedSvc := NewRemoteAuthService(&config.Config{}, client.NewRcloneClient(malformedSrv.URL, "", ""), runner)
+	malResp, err := malformedSvc.ReconnectRemote(context.Background(), "gdrive")
+	if err != nil {
+		t.Fatalf("unexpected error for malformed provider type: %v", err)
+	}
+	if malResp.AuthorizeCommand != `rclone authorize "<provider>"` {
+		t.Fatalf("expected fallback authorize command, got %q", malResp.AuthorizeCommand)
+	}
 }
 
 func TestUpdateCredentials_CacheInvalidation(t *testing.T) {

@@ -9,20 +9,17 @@ import { useLogsStore } from '../stores/logs'
 import { useAuditStore } from '../stores/audit'
 import { useExplorerStore } from '../stores/explorer'
 import { useToastNotification } from '../composables/useToastNotification'
-import { formatBytes } from '../composables/useFormatters'
+import { useConflictReviewFilters } from '../composables/useConflictReviewFilters'
 import ModalCompare from './ModalCompare.vue'
 import ModalFilePreview from './ModalFilePreview.vue'
+import ConflictItemsTab from './review/ConflictItemsTab.vue'
+import DeletionsReviewTab from './review/DeletionsReviewTab.vue'
+import ResyncBaselineTab from './review/ResyncBaselineTab.vue'
 import {
-  formatConflictModTime,
-  formatShortHash,
-  formatSuggestedAction,
-  getHashDelta,
-  getLargerSide,
-  getNewerSide,
   joinRemotePath,
   normalizeProfileRemote,
 } from '../utils/conflict-metadata'
-import type { ActionDecision, ConflictCandidate, DeletionCandidate } from '../types/models'
+import type { ActionDecision, ConflictCandidate } from '../types/models'
 import type { FileCompareResponse, FilePreviewResponse } from '../types/explorer'
 
 const props = defineProps<{
@@ -278,19 +275,26 @@ watch(
   }
 )
 
-const isResyncBaseline = computed(() => {
-  return telemetryStore.pendingDeletions?.condition === 'RESYNC_BASELINE'
-})
+const pendingDeletions = computed(() => telemetryStore.pendingDeletions)
 
-const resyncConfirmationToken = computed<string | undefined>(() => {
-  return telemetryStore.pendingDeletions?.condition === 'RESYNC_BASELINE'
-    ? (telemetryStore.pendingDeletions?.ticket_id || telemetryStore.pendingDeletions?.confirmation_token)
-    : undefined
-})
-
-const resyncZeroDelta = computed<boolean>(() => {
-  return telemetryStore.pendingDeletions?.condition === 'RESYNC_BASELINE' && telemetryStore.pendingDeletions?.zero_delta === true
-})
+const {
+  isResyncBaseline,
+  resyncConfirmationToken,
+  resyncZeroDelta,
+  normalConflicts,
+  normalDeletions,
+  resyncItems,
+  hasSyntheticResync,
+  filteredConflicts,
+  filteredDeletions,
+  filteredRawDeletions,
+  filteredResyncItems,
+  conflictsCount,
+  deletionsCount,
+  resyncCount,
+  stagedCount,
+  canRollback,
+} = useConflictReviewFilters(session, pendingDeletions, searchQuery)
 
 watch(
   [() => props.visible, activeTab, isResyncBaseline, resyncConfirmationToken],
@@ -303,98 +307,6 @@ watch(
   },
   { immediate: true }
 )
-
-// Normal conflicts
-const normalConflicts = computed<ConflictCandidate[]>(() => {
-  if (isResyncBaseline.value) return []
-  return (session.value?.conflicts || []).filter((c) => c.condition !== 'RESYNC_BASELINE')
-})
-
-// Normal deletions
-const normalDeletions = computed<DeletionCandidate[]>(() => {
-  if (isResyncBaseline.value) return []
-  return (session.value?.deletions || []).filter((d) => d.condition !== 'RESYNC_BASELINE')
-})
-
-// Resync items
-const resyncItems = computed<Array<{ id: string; name: string; path: string; type: 'conflict' | 'deletion'; decision?: ActionDecision | string; size?: number; recommendation?: any; isSynthetic?: boolean }>>(() => {
-  const list: Array<{ id: string; name: string; path: string; type: 'conflict' | 'deletion'; decision?: ActionDecision | string; size?: number; recommendation?: any; isSynthetic?: boolean }> = []
-  for (const c of session.value?.conflicts || []) {
-    if (isResyncBaseline.value || c.condition === 'RESYNC_BASELINE') {
-      list.push({ id: c.id, name: c.name || c.path, path: c.path, type: 'conflict', decision: c.decision, size: c.local_size || c.remote_size, recommendation: c.recommendation, isSynthetic: false })
-    }
-  }
-  for (const d of session.value?.deletions || []) {
-    if (isResyncBaseline.value || d.condition === 'RESYNC_BASELINE') {
-      list.push({ id: d.id, name: d.name || d.path, path: d.path, type: 'deletion', decision: d.decision, size: d.size, recommendation: d.recommendation, isSynthetic: false })
-    }
-  }
-
-  if (list.length === 0 && telemetryStore.pendingDeletions?.files) {
-    const seen = new Set<string>()
-    for (let i = 0; i < telemetryStore.pendingDeletions.files.length; i++) {
-      const f = telemetryStore.pendingDeletions.files[i]?.trim()
-      if (!f || seen.has(f)) continue
-      seen.add(f)
-      list.push({
-        id: `resync-file-${seen.size - 1}`,
-        name: f,
-        path: f,
-        type: 'conflict',
-        isSynthetic: true,
-      })
-    }
-  }
-  return list
-})
-
-const hasSyntheticResync = computed<boolean>(() => {
-  return resyncItems.value.some((r) => r.isSynthetic)
-})
-
-// Search filtered lists
-const filteredConflicts = computed(() => {
-  const q = searchQuery.value.trim().toLowerCase()
-  if (!q) return normalConflicts.value
-  return normalConflicts.value.filter((c) => (c.path && c.path.toLowerCase().includes(q)) || (c.name && c.name.toLowerCase().includes(q)))
-})
-
-const filteredDeletions = computed(() => {
-  const q = searchQuery.value.trim().toLowerCase()
-  if (!q) return normalDeletions.value
-  return normalDeletions.value.filter((d) => (d.path && d.path.toLowerCase().includes(q)) || (d.name && d.name.toLowerCase().includes(q)))
-})
-
-const filteredRawDeletions = computed(() => {
-  const q = searchQuery.value.trim().toLowerCase()
-  const files = telemetryStore.pendingDeletions?.files || []
-  if (!q) return files
-  return files.filter((f) => f.toLowerCase().includes(q))
-})
-
-const filteredResyncItems = computed(() => {
-  const q = searchQuery.value.trim().toLowerCase()
-  if (!q) return resyncItems.value
-  return resyncItems.value.filter((item) => (item.path && item.path.toLowerCase().includes(q)) || (item.name && item.name.toLowerCase().includes(q)))
-})
-
-// Counts
-const conflictsCount = computed(() => normalConflicts.value.length)
-const deletionsCount = computed(() => normalDeletions.value.length || (telemetryStore.pendingDeletions?.total_count || 0))
-const resyncCount = computed(() => resyncItems.value.length)
-
-const stagedCount = computed(() => {
-  const cCount = (session.value?.conflicts || []).filter((c) => !!c.decision).length
-  const dCount = (session.value?.deletions || []).filter((d) => !!d.decision).length
-  return cCount + dCount
-})
-
-const canRollback = computed<boolean>(() => {
-  if (!session.value) return false
-  const status = (session.value.status || '').toUpperCase()
-  const hasWal = Array.isArray(session.value.actions) && session.value.actions.length > 0
-  return status === 'APPLIED' || status === 'RESOLVED' || hasWal
-})
 
 // Multi-select helpers
 function toggleSelect(set: Set<string>, id: string) {
@@ -729,583 +641,61 @@ function getRiskTierClass(risk?: string) {
       </div>
 
       <!-- ================= TAB 1: CONFLICTS ================= -->
-      <div v-if="activeTab === 'conflicts'" class="space-y-3">
-        <!-- Multi-select & Batch Bar -->
-        <div v-if="normalConflicts.length > 0" class="flex flex-wrap items-center justify-between gap-2 p-2 bg-carbon-950 rounded-lg border border-carbon-800 text-[11px]">
-          <div class="flex items-center gap-2">
-            <input
-              type="checkbox"
-              :checked="selectedConflictIds.size > 0 && selectedConflictIds.size === filteredConflicts.length"
-              :indeterminate="selectedConflictIds.size > 0 && selectedConflictIds.size < filteredConflicts.length"
-              @change="toggleSelectAllConflicts"
-              class="rounded border-carbon-600 bg-carbon-900 text-electric-blue cursor-pointer"
-            />
-            <span class="text-carbon-400">
-              {{ selectedConflictIds.size > 0 ? `${selectedConflictIds.size} of ${filteredConflicts.length} selected` : 'Select All' }}
-            </span>
-          </div>
-
-          <div class="flex flex-wrap items-center gap-1.5">
-            <button
-              @click="autoApplyHeuristics"
-              :disabled="reviewStore.loading"
-              class="px-2.5 py-1 rounded bg-amber-500/20 hover:bg-amber-500/30 text-amber-300 border border-amber-500/50 font-semibold transition-colors flex items-center gap-1.5 cursor-pointer disabled:opacity-40"
-              title="Auto-apply rule-based heuristic recommendations (minimum 70% confidence, medium risk ceiling)"
-            >
-              <i class="pi pi-bolt text-xs text-amber-400"></i>
-              <span>Auto-Apply Recommendations</span>
-            </button>
-            <button
-              @click="batchDecideConflicts('keep-local')"
-              class="px-2 py-1 rounded bg-carbon-800 hover:bg-carbon-750 text-electric-blue border border-carbon-700 transition-colors cursor-pointer"
-            >
-              {{ selectedConflictIds.size > 0 ? 'Keep Local (Selected)' : 'Keep All Local' }}
-            </button>
-            <button
-              @click="batchDecideConflicts('keep-remote')"
-              class="px-2 py-1 rounded bg-carbon-800 hover:bg-carbon-750 text-electric-blue border border-carbon-700 transition-colors cursor-pointer"
-            >
-              {{ selectedConflictIds.size > 0 ? 'Keep Remote (Selected)' : 'Keep All Remote' }}
-            </button>
-            <button
-              @click="batchDecideConflicts('keep-both')"
-              class="px-2 py-1 rounded bg-carbon-800 hover:bg-carbon-750 text-indigo-300 border border-carbon-700 transition-colors cursor-pointer"
-            >
-              {{ selectedConflictIds.size > 0 ? 'Keep Both (Selected)' : 'Keep Both (Rename)' }}
-            </button>
-          </div>
-        </div>
-        <!-- Conflict Candidates List -->
-        <div class="max-h-[350px] overflow-y-auto space-y-2 pr-1">
-          <div
-            v-for="c in filteredConflicts"
-            :key="c.id"
-            class="p-3 rounded-lg bg-carbon-950 border border-carbon-800 flex flex-col gap-2 transition-colors hover:border-carbon-700"
-            :class="{ 'border-electric-500/40 bg-electric-950/10': selectedConflictIds.has(c.id) }"
-          >
-            <div class="flex flex-col md:flex-row md:items-center justify-between gap-3">
-              <div class="flex items-start gap-2.5 min-w-0 flex-1">
-                <input
-                  type="checkbox"
-                  :checked="selectedConflictIds.has(c.id)"
-                  @change="toggleSelect(selectedConflictIds, c.id)"
-                  class="mt-1 rounded border-carbon-600 bg-carbon-900 text-electric-blue cursor-pointer shrink-0"
-                />
-                <div class="space-y-1 min-w-0 flex-1">
-                  <div class="flex items-center gap-2 flex-wrap">
-                    <span class="px-1.5 py-0.2 rounded font-mono text-[10px] font-bold uppercase bg-amber-950 text-amber-400 border border-amber-800">
-                      conflict
-                    </span>
-                    <span class="font-mono text-carbon-200 text-xs truncate" :title="c.path">{{ c.name || c.path }}</span>
-
-                    <!-- Heuristic Badge -->
-                    <div v-if="c.recommendation" class="flex items-center gap-1.5 flex-wrap">
-                      <span
-                        class="px-1.5 py-0.5 rounded text-[10px] font-mono font-bold uppercase flex items-center gap-1"
-                        :class="getRiskBadgeClass(c.recommendation.risk)"
-                        :title="`Advisory heuristic suggestion: ${formatSuggestedAction(c.recommendation.suggested_action)} (${Math.round(c.recommendation.confidence * 100)}% confidence)`"
-                      >
-                        <i class="pi pi-bolt text-[9px]"></i>
-                        Suggested: {{ formatSuggestedAction(c.recommendation.suggested_action) }} · {{ Math.round(c.recommendation.confidence * 100) }}% conf
-                      </span>
-                      <span
-                        class="px-1.5 py-0.5 rounded text-[9px] font-mono border"
-                        :class="getRiskTierClass(c.recommendation.risk)"
-                      >
-                        {{ c.recommendation.risk || 'LOW' }} RISK
-                      </span>
-                    </div>
-                  </div>
-
-                  <!-- Side-by-Side Metadata Comparison Grid (Local vs. Remote) -->
-                  <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-1 text-[11px] font-mono">
-                    <div
-                      data-testid="conflict-meta-local"
-                      class="p-2 rounded bg-carbon-900/80 border border-carbon-800 space-y-1"
-                    >
-                      <div class="flex items-center justify-between gap-2">
-                        <span class="text-[10px] font-bold uppercase tracking-wide text-indigo-300">Local</span>
-                        <div class="flex items-center gap-1">
-                          <span
-                            v-if="getNewerSide(c.local_mod_time, c.remote_mod_time) === 'local'"
-                            class="px-1.5 py-0.2 rounded text-[9px] font-bold uppercase bg-sky-950 text-sky-300 border border-sky-700/60"
-                          >Newer</span>
-                          <span
-                            v-if="getLargerSide(c.local_size, c.remote_size) === 'local'"
-                            class="px-1.5 py-0.2 rounded text-[9px] font-bold uppercase bg-indigo-950 text-indigo-300 border border-indigo-700/60"
-                          >Larger</span>
-                        </div>
-                      </div>
-                      <div class="flex items-center justify-between text-carbon-300">
-                        <span class="text-carbon-500">Size</span>
-                        <span>{{ formatBytes(c.local_size) }}</span>
-                      </div>
-                      <div class="flex items-center justify-between text-carbon-300">
-                        <span class="text-carbon-500">Modified</span>
-                        <span>{{ formatConflictModTime(c.local_mod_time) }}</span>
-                      </div>
-                      <div class="flex items-center justify-between text-carbon-300 gap-2">
-                        <span class="text-carbon-500 shrink-0">Hash</span>
-                        <span
-                          class="truncate"
-                          :class="conflictHashes[c.id]?.localHash ? 'text-carbon-200' : 'text-carbon-500'"
-                          :title="conflictHashes[c.id]?.localHash || 'Not yet computed'"
-                        >{{ formatShortHash(conflictHashes[c.id]?.localHash) }}</span>
-                      </div>
-                    </div>
-
-                    <div
-                      data-testid="conflict-meta-remote"
-                      class="p-2 rounded bg-carbon-900/80 border border-carbon-800 space-y-1"
-                    >
-                      <div class="flex items-center justify-between gap-2">
-                        <span class="text-[10px] font-bold uppercase tracking-wide text-emerald-300">Remote</span>
-                        <div class="flex items-center gap-1">
-                          <span
-                            v-if="getNewerSide(c.local_mod_time, c.remote_mod_time) === 'remote'"
-                            class="px-1.5 py-0.2 rounded text-[9px] font-bold uppercase bg-sky-950 text-sky-300 border border-sky-700/60"
-                          >Newer</span>
-                          <span
-                            v-if="getLargerSide(c.local_size, c.remote_size) === 'remote'"
-                            class="px-1.5 py-0.2 rounded text-[9px] font-bold uppercase bg-emerald-950 text-emerald-300 border border-emerald-700/60"
-                          >Larger</span>
-                        </div>
-                      </div>
-                      <div class="flex items-center justify-between text-carbon-300">
-                        <span class="text-carbon-500">Size</span>
-                        <span>{{ formatBytes(c.remote_size) }}</span>
-                      </div>
-                      <div class="flex items-center justify-between text-carbon-300">
-                        <span class="text-carbon-500">Modified</span>
-                        <span>{{ formatConflictModTime(c.remote_mod_time) }}</span>
-                      </div>
-                      <div class="flex items-center justify-between text-carbon-300 gap-2">
-                        <span class="text-carbon-500 shrink-0">Hash</span>
-                        <span
-                          class="truncate"
-                          :class="conflictHashes[c.id]?.remoteHash ? 'text-carbon-200' : 'text-carbon-500'"
-                          :title="conflictHashes[c.id]?.remoteHash || 'Not yet computed'"
-                        >{{ formatShortHash(conflictHashes[c.id]?.remoteHash) }}</span>
-                      </div>
-                    </div>
-                  </div>
-                  <!-- Inline Hash Delta & Safe Inspection Actions -->
-                  <div class="flex flex-wrap items-center gap-2 pt-1 text-[11px] font-mono">
-                    <span
-                      v-if="conflictHashes[c.id]"
-                      data-testid="conflict-hash-delta"
-                      class="px-1.5 py-0.5 rounded text-[10px] font-bold uppercase border"
-                      :class="getHashDelta(conflictHashes[c.id]?.localHash, conflictHashes[c.id]?.remoteHash) === 'match'
-                        ? 'bg-emerald-950/70 text-emerald-300 border-emerald-700/60'
-                        : getHashDelta(conflictHashes[c.id]?.localHash, conflictHashes[c.id]?.remoteHash) === 'differ'
-                          ? 'bg-amber-950/70 text-amber-300 border-amber-700/60'
-                          : 'bg-carbon-900 text-carbon-400 border-carbon-700'"
-                    >
-                      <template v-if="getHashDelta(conflictHashes[c.id]?.localHash, conflictHashes[c.id]?.remoteHash) === 'match'">
-                        Hash Match ({{ conflictHashes[c.id]?.algorithm?.toUpperCase() || 'HASH' }})
-                      </template>
-                      <template v-else-if="getHashDelta(conflictHashes[c.id]?.localHash, conflictHashes[c.id]?.remoteHash) === 'differ'">
-                        Hashes Differ ({{ conflictHashes[c.id]?.algorithm?.toUpperCase() || 'HASH' }})
-                      </template>
-                      <template v-else>
-                        No Common Hash
-                      </template>
-                    </span>
-
-                    <button
-                      type="button"
-                      data-testid="compare-hashes-btn"
-                      @click="openCompareModal(c)"
-                      class="px-2 py-0.5 rounded bg-carbon-900 hover:bg-carbon-800 text-electric-blue border border-carbon-700 transition-colors cursor-pointer flex items-center gap-1"
-                    >
-                      <i class="pi pi-arrows-h text-[10px]"></i>
-                      <span>Compare Hashes</span>
-                    </button>
-                    <button
-                      type="button"
-                      data-testid="preview-local-btn"
-                      @click="openPreviewModal(c, 'local')"
-                      class="px-2 py-0.5 rounded bg-carbon-900 hover:bg-carbon-800 text-indigo-300 border border-carbon-700 transition-colors cursor-pointer flex items-center gap-1"
-                    >
-                      <i class="pi pi-eye text-[10px]"></i>
-                      <span>Preview Local</span>
-                    </button>
-                    <button
-                      type="button"
-                      data-testid="preview-remote-btn"
-                      @click="openPreviewModal(c, 'remote')"
-                      class="px-2 py-0.5 rounded bg-carbon-900 hover:bg-carbon-800 text-emerald-300 border border-carbon-700 transition-colors cursor-pointer flex items-center gap-1"
-                    >
-                      <i class="pi pi-eye text-[10px]"></i>
-                      <span>Preview Remote</span>
-                    </button>
-                    <span v-if="c.decision" class="text-electric-blue font-semibold">
-                      Staged: {{ c.decision }}
-                    </span>
-                  </div>
-
-                  <div v-if="c.recommendation?.primary_reason" class="text-[11px] text-amber-300/80 italic font-sans flex items-center gap-1.5 pt-0.5">
-                    <i class="pi pi-info-circle text-[10px] text-amber-400 shrink-0"></i>
-                    <span>{{ c.recommendation.primary_reason }}</span>
-                  </div>
-                </div>
-              </div>
-
-              <!-- Action Buttons -->
-              <div class="flex items-center gap-1.5 shrink-0 font-mono text-[11px]">
-                <button
-                  type="button"
-                  @click="stageCandidateDecision('conflict', c.id, 'keep-local')"
-                  class="px-2 py-1 rounded border transition-colors cursor-pointer"
-                  :class="c.decision === 'keep-local' ? 'bg-electric-600 text-white border-electric-400 font-bold' : 'bg-carbon-850 text-carbon-300 border-carbon-700 hover:text-white'"
-                >
-                  Keep Local
-                </button>
-                <button
-                  type="button"
-                  @click="stageCandidateDecision('conflict', c.id, 'keep-remote')"
-                  class="px-2 py-1 rounded border transition-colors cursor-pointer"
-                  :class="c.decision === 'keep-remote' ? 'bg-electric-600 text-white border-electric-400 font-bold' : 'bg-carbon-850 text-carbon-300 border-carbon-700 hover:text-white'"
-                >
-                  Keep Remote
-                </button>
-                <button
-                  type="button"
-                  @click="stageCandidateDecision('conflict', c.id, 'keep-both')"
-                  class="px-2 py-1 rounded border transition-colors cursor-pointer"
-                  :class="c.decision === 'keep-both' ? 'bg-indigo-600 text-white border-indigo-500 font-bold' : 'bg-carbon-850 text-carbon-300 border-carbon-700 hover:text-white'"
-                >
-                  Keep Both
-                </button>
-              </div>
-            </div>
-          </div>
-
-          <div v-if="filteredConflicts.length === 0" class="p-8 text-center text-carbon-500">
-            <i class="pi pi-check-circle text-2xl text-emerald-400 block mb-2"></i>
-            No conflict candidates requiring resolution.
-          </div>
-        </div>
-      </div>
+      <ConflictItemsTab
+        v-if="activeTab === 'conflicts'"
+        :normal-conflicts="normalConflicts"
+        :filtered-conflicts="filteredConflicts"
+        :selected-conflict-ids="selectedConflictIds"
+        :conflict-hashes="conflictHashes"
+        :loading="reviewStore.loading"
+        :get-risk-badge-class="getRiskBadgeClass"
+        :get-risk-tier-class="getRiskTierClass"
+        @toggle-select-all="toggleSelectAllConflicts"
+        @toggle-select="(id) => toggleSelect(selectedConflictIds, id)"
+        @auto-apply-heuristics="autoApplyHeuristics"
+        @batch-decide="batchDecideConflicts"
+        @stage-decision="(id, decision) => stageCandidateDecision('conflict', id, decision)"
+        @open-compare="openCompareModal"
+        @open-preview="openPreviewModal"
+      />
 
       <!-- ================= TAB 2: PENDING DELETIONS ================= -->
-      <div v-if="activeTab === 'deletions'" class="space-y-3">
-        <!-- Safety Alert Banner if pending deletions exist -->
-        <div v-if="telemetryStore.hasPendingDeletions" class="p-3 bg-amber-950/20 border border-amber-600/30 rounded-xl text-[11px] text-amber-200/90 flex items-center justify-between gap-3">
-          <div class="flex items-center gap-2">
-            <i class="pi pi-exclamation-triangle text-amber-400 shrink-0"></i>
-            <span>Queued deletions exceed safe thresholds. Authorizing with <strong>--force</strong> will purge items on next run.</span>
-          </div>
-          <button
-            type="button"
-            @click="handleAuthorizeForceSync"
-            :disabled="authorizingForce"
-            class="px-3 py-1 bg-rose-600 hover:bg-rose-500 text-white rounded-lg text-xs font-bold transition-colors shrink-0 cursor-pointer disabled:opacity-50 flex items-center gap-1.5"
-          >
-            <i v-if="authorizingForce" class="pi pi-spin pi-spinner text-xs"></i>
-            <i v-else class="pi pi-bolt text-xs"></i>
-            <span>Authorize with --force</span>
-          </button>
-        </div>
-
-        <!-- Multi-select & Batch Bar for Deletions -->
-        <div v-if="normalDeletions.length > 0" class="flex flex-wrap items-center justify-between gap-2 p-2 bg-carbon-950 rounded-lg border border-carbon-800 text-[11px]">
-          <div class="flex items-center gap-2">
-            <input
-              type="checkbox"
-              :checked="selectedDeletionIds.size > 0 && selectedDeletionIds.size === filteredDeletions.length"
-              :indeterminate="selectedDeletionIds.size > 0 && selectedDeletionIds.size < filteredDeletions.length"
-              @change="toggleSelectAllDeletions"
-              class="rounded border-carbon-600 bg-carbon-900 text-electric-blue cursor-pointer"
-            />
-            <span class="text-carbon-400">
-              {{ selectedDeletionIds.size > 0 ? `${selectedDeletionIds.size} of ${filteredDeletions.length} selected` : 'Select All' }}
-            </span>
-          </div>
-
-          <div class="flex flex-wrap items-center gap-1.5">
-            <button
-              @click="batchDecideDeletions('accept-delete')"
-              class="px-2 py-1 rounded bg-carbon-800 hover:bg-carbon-750 text-rose-400 border border-carbon-700 transition-colors cursor-pointer"
-            >
-              {{ selectedDeletionIds.size > 0 ? 'Confirm Delete (Selected)' : 'Confirm All Deletes' }}
-            </button>
-            <button
-              @click="batchDecideDeletions('restore-item')"
-              class="px-2 py-1 rounded bg-carbon-800 hover:bg-carbon-750 text-emerald-300 border border-carbon-700 transition-colors cursor-pointer"
-            >
-              {{ selectedDeletionIds.size > 0 ? 'Restore Item (Selected)' : 'Restore All Deletions' }}
-            </button>
-          </div>
-        </div>
-
-        <!-- Deletion Candidates List -->
-        <div class="max-h-[350px] overflow-y-auto space-y-2 pr-1">
-          <!-- Session Candidate Deletions -->
-          <div
-            v-for="d in filteredDeletions"
-            :key="d.id"
-            class="p-3 rounded-lg bg-carbon-950 border border-carbon-800 flex flex-col gap-2 transition-colors hover:border-carbon-700"
-            :class="{ 'border-electric-500/40 bg-electric-950/10': selectedDeletionIds.has(d.id) }"
-          >
-            <div class="flex flex-col md:flex-row md:items-center justify-between gap-3">
-              <div class="flex items-start gap-2.5 min-w-0 flex-1">
-                <input
-                  type="checkbox"
-                  :checked="selectedDeletionIds.has(d.id)"
-                  @change="toggleSelect(selectedDeletionIds, d.id)"
-                  class="mt-1 rounded border-carbon-600 bg-carbon-900 text-electric-blue cursor-pointer shrink-0"
-                />
-                <div class="space-y-1 min-w-0 flex-1">
-                  <div class="flex items-center gap-2 flex-wrap">
-                    <span class="px-1.5 py-0.2 rounded font-mono text-[10px] font-bold uppercase bg-red-950 text-red-400 border border-red-800">
-                      deletion
-                    </span>
-                    <span class="font-mono text-carbon-200 text-xs truncate" :title="d.path">{{ d.name || d.path }}</span>
-
-                    <div v-if="d.recommendation" class="flex items-center gap-1.5 flex-wrap">
-                      <span
-                        data-testid="deletion-recommendation-badge"
-                        class="px-1.5 py-0.5 rounded text-[10px] font-mono font-bold uppercase flex items-center gap-1"
-                        :class="getRiskBadgeClass(d.recommendation.risk)"
-                        :title="`Advisory heuristic suggestion: ${formatSuggestedAction(d.recommendation.suggested_action)} (${Math.round(d.recommendation.confidence * 100)}% confidence)${d.recommendation.primary_reason ? ' — ' + d.recommendation.primary_reason : ''}`"
-                      >
-                        <i class="pi pi-bolt text-[9px]"></i>
-                        Suggested: {{ formatSuggestedAction(d.recommendation.suggested_action) }} · {{ Math.round(d.recommendation.confidence * 100) }}% conf
-                      </span>
-                      <span
-                        class="px-1.5 py-0.5 rounded text-[9px] font-mono border"
-                        :class="getRiskTierClass(d.recommendation.risk)"
-                      >
-                        {{ d.recommendation.risk || 'LOW' }} RISK
-                      </span>
-                    </div>
-                  </div>
-
-                  <div class="text-[11px] text-carbon-500 font-mono flex items-center gap-3 flex-wrap">
-                    <span>Source: {{ d.source }}</span>
-                    <span>Size: {{ d.size ? formatBytes(d.size) : '--' }}</span>
-                    <span v-if="d.decision" class="text-electric-blue font-semibold">
-                      Staged: {{ d.decision }}
-                    </span>
-                    <span
-                      v-if="d.decision && d.recommendation?.suggested_action && d.decision !== d.recommendation.suggested_action"
-                      data-testid="deletion-override-badge"
-                      class="px-1.5 py-0.2 rounded text-[10px] bg-amber-950/60 text-amber-300 border border-amber-700/60"
-                    >
-                      Overrides suggestion
-                    </span>
-                  </div>
-
-                  <div v-if="d.recommendation?.primary_reason" class="text-[11px] text-amber-300/80 italic font-sans flex items-center gap-1.5 pt-0.5">
-                    <i class="pi pi-info-circle text-[10px] text-amber-400 shrink-0"></i>
-                    <span>{{ d.recommendation.primary_reason }}</span>
-                  </div>
-                </div>
-              </div>
-
-              <div class="flex items-center gap-1.5 shrink-0 font-mono text-[11px]">
-                <button
-                  type="button"
-                  @click="stageCandidateDecision('deletion', d.id, 'accept-delete')"
-                  class="px-2 py-1 rounded border transition-colors cursor-pointer"
-                  :class="d.decision === 'accept-delete' ? 'bg-red-600 text-white border-red-500 font-bold' : 'bg-carbon-850 text-carbon-300 border-carbon-700 hover:text-white'"
-                >
-                  Confirm Delete
-                </button>
-                <button
-                  type="button"
-                  @click="stageCandidateDecision('deletion', d.id, 'restore-item')"
-                  class="px-2 py-1 rounded border transition-colors cursor-pointer"
-                  :class="d.decision === 'restore-item' ? 'bg-emerald-600 text-white border-emerald-500 font-bold' : 'bg-carbon-850 text-carbon-300 border-carbon-700 hover:text-white'"
-                >
-                  Restore Item
-                </button>
-              </div>
-            </div>
-          </div>
-
-          <!-- Fallback raw queued files list if no session deletions parsed -->
-          <template v-if="normalDeletions.length === 0 && (telemetryStore.pendingDeletions?.files?.length || 0) > 0">
-            <div
-              v-for="file in filteredRawDeletions"
-              :key="file"
-              class="px-3 py-2 rounded-lg bg-carbon-950 border border-carbon-800 text-carbon-200 flex items-center justify-between gap-2"
-            >
-              <span class="truncate text-rose-300 font-mono text-[11px]" :title="file">
-                <span class="text-rose-500 font-bold mr-1.5">✕</span>{{ file }}
-              </span>
-              <span class="text-[10px] uppercase font-mono px-1.5 py-0.5 rounded bg-rose-950/60 text-rose-400 border border-rose-800">
-                Queued Delete
-              </span>
-            </div>
-          </template>
-
-          <div v-if="normalDeletions.length === 0 && (!telemetryStore.pendingDeletions || (telemetryStore.pendingDeletions.files?.length || 0) === 0)" class="p-8 text-center text-carbon-500">
-            <i class="pi pi-shield text-2xl text-emerald-400 block mb-2"></i>
-            No pending deletions blocked by safety thresholds.
-          </div>
-        </div>
-      </div>
+      <DeletionsReviewTab
+        v-if="activeTab === 'deletions'"
+        :has-pending-deletions="telemetryStore.hasPendingDeletions"
+        :pending-deletions="telemetryStore.pendingDeletions"
+        :authorizing-force="authorizingForce"
+        :normal-deletions="normalDeletions"
+        :filtered-deletions="filteredDeletions"
+        :filtered-raw-deletions="filteredRawDeletions"
+        :selected-deletion-ids="selectedDeletionIds"
+        :get-risk-badge-class="getRiskBadgeClass"
+        :get-risk-tier-class="getRiskTierClass"
+        @authorize-force-sync="handleAuthorizeForceSync"
+        @toggle-select-all="toggleSelectAllDeletions"
+        @toggle-select="(id) => toggleSelect(selectedDeletionIds, id)"
+        @batch-decide="batchDecideDeletions"
+        @stage-decision="(id, decision) => stageCandidateDecision('deletion', id, decision)"
+      />
 
       <!-- ================= TAB 3: RESYNC DIFF PREVIEW ================= -->
-      <div v-if="activeTab === 'resync'" class="space-y-3">
-        <!-- Resync Baseline Banner -->
-        <div class="bg-cyan-950/70 p-3 rounded-lg border border-cyan-700/60 flex items-center justify-between gap-3 text-cyan-200">
-          <div class="flex items-center gap-2.5">
-            <i class="pi pi-shield text-cyan-400 text-base shrink-0"></i>
-            <div>
-              <span class="font-bold uppercase tracking-wide text-xs">Resync Baseline Review Barrier Active</span>
-              <p class="text-[11px] text-cyan-300/80 mt-0.5">
-                Live resync requires confirmation of candidate modifications before initializing bisync state. No files will be overwritten until confirmed.
-              </p>
-            </div>
-          </div>
-          <div v-if="resyncConfirmationToken" class="text-right shrink-0">
-            <span class="px-2 py-1 rounded bg-cyan-900 border border-cyan-600 font-mono text-[10px] text-cyan-200 font-bold">
-              Token Ready
-            </span>
-          </div>
-        </div>
-
-        <!-- Warning banner if synthetic preview items -->
-        <div v-if="hasSyntheticResync" class="p-3 bg-amber-500/10 border border-amber-500/30 rounded-lg text-xs text-amber-300 flex items-center gap-2">
-          <i class="pi pi-info-circle text-amber-400 shrink-0"></i>
-          <span>Previewing pending deletions from telemetry. Items are read-only until an active review session is initialized.</span>
-        </div>
-
-        <!-- Multi-select Bar for Resync -->
-        <div v-if="resyncItems.length > 0 && !hasSyntheticResync" class="flex flex-wrap items-center justify-between gap-2 p-2 bg-carbon-950 rounded-lg border border-carbon-800 text-[11px]">
-          <div class="flex items-center gap-2">
-            <input
-              type="checkbox"
-              :checked="selectedResyncIds.size > 0 && selectedResyncIds.size === filteredResyncItems.length"
-              :indeterminate="selectedResyncIds.size > 0 && selectedResyncIds.size < filteredResyncItems.length"
-              @change="toggleSelectAllResync"
-              class="rounded border-carbon-600 bg-carbon-900 text-electric-blue cursor-pointer"
-            />
-            <span class="text-carbon-400">
-              {{ selectedResyncIds.size > 0 ? `${selectedResyncIds.size} of ${filteredResyncItems.length} selected` : 'Select All' }}
-            </span>
-          </div>
-
-          <div class="flex flex-wrap items-center gap-1.5">
-            <button
-              @click="batchDecideResync('keep-local')"
-              class="px-2 py-1 rounded bg-carbon-800 hover:bg-carbon-750 text-cyan-300 border border-carbon-700 transition-colors cursor-pointer"
-            >
-              {{ selectedResyncIds.size > 0 ? 'Keep Local (Selected)' : 'Keep All Local' }}
-            </button>
-            <button
-              @click="batchDecideResync('keep-remote')"
-              class="px-2 py-1 rounded bg-carbon-800 hover:bg-carbon-750 text-cyan-300 border border-carbon-700 transition-colors cursor-pointer"
-            >
-              {{ selectedResyncIds.size > 0 ? 'Keep Remote (Selected)' : 'Keep All Remote' }}
-            </button>
-          </div>
-        </div>
-
-        <!-- Resync Diff Candidates List -->
-        <div class="max-h-[350px] overflow-y-auto space-y-2 pr-1">
-          <div
-            v-for="r in filteredResyncItems"
-            :key="r.id"
-            class="p-3 rounded-lg bg-carbon-950 border border-carbon-800 flex flex-col gap-2 transition-colors hover:border-carbon-700"
-            :class="{ 'border-cyan-500/40 bg-cyan-950/10': selectedResyncIds.has(r.id) }"
-          >
-            <div class="flex flex-col md:flex-row md:items-center justify-between gap-3">
-              <div class="flex items-start gap-2.5 min-w-0 flex-1">
-                <input
-                  v-if="!r.isSynthetic"
-                  type="checkbox"
-                  :checked="selectedResyncIds.has(r.id)"
-                  @change="toggleSelect(selectedResyncIds, r.id)"
-                  class="mt-1 rounded border-carbon-600 bg-carbon-900 text-cyan-400 cursor-pointer shrink-0"
-                />
-                <div class="space-y-1 min-w-0 flex-1">
-                  <div class="flex items-center gap-2 flex-wrap">
-                    <span class="px-1.5 py-0.2 rounded font-mono text-[10px] font-bold uppercase bg-cyan-950 text-cyan-300 border border-cyan-800">
-                      baseline diff
-                    </span>
-                    <span class="font-mono text-carbon-200 text-xs truncate" :title="r.path">{{ r.name || r.path }}</span>
-                  </div>
-
-                  <div class="text-[11px] text-carbon-500 font-mono flex items-center gap-3 flex-wrap">
-                    <span v-if="!r.isSynthetic || r.size">Size: {{ r.size ? `${r.size} B` : '--' }}</span>
-                    <span v-else class="text-carbon-400">Path-only telemetry preview (size unavailable without an active review session)</span>
-                    <span v-if="r.decision" class="text-cyan-300 font-semibold">
-                      Staged: {{ r.decision }}
-                    </span>
-                  </div>
-                </div>
-              </div>
-
-              <div v-if="r.isSynthetic" class="flex items-center shrink-0">
-                <span
-                  class="preview-only-badge px-2 py-1 rounded bg-carbon-900 border border-amber-500/30 text-[10px] text-amber-400 font-mono flex items-center gap-1"
-                  title="Read-only preview from telemetry. Per-item decisions require an active server review session."
-                >
-                  <i class="pi pi-eye text-[9px]"></i> Preview Only
-                </span>
-              </div>
-              <div v-else class="flex items-center gap-1.5 shrink-0 font-mono text-[11px]">
-                <button
-                  type="button"
-                  @click="stageCandidateDecision(r.type, r.id, 'keep-local')"
-                  class="px-2 py-1 rounded border transition-colors cursor-pointer"
-                  :class="r.decision === 'keep-local' ? 'bg-cyan-600 text-white border-cyan-500 font-bold' : 'bg-carbon-850 text-carbon-300 border-carbon-700 hover:text-white'"
-                >
-                  Keep Local
-                </button>
-                <button
-                  type="button"
-                  @click="stageCandidateDecision(r.type, r.id, 'keep-remote')"
-                  class="px-2 py-1 rounded border transition-colors cursor-pointer"
-                  :class="r.decision === 'keep-remote' ? 'bg-cyan-600 text-white border-cyan-500 font-bold' : 'bg-carbon-850 text-carbon-300 border-carbon-700 hover:text-white'"
-                >
-                  Keep Remote
-                </button>
-              </div>
-            </div>
-          </div>
-
-          <div v-if="filteredResyncItems.length === 0" class="p-8 text-center text-carbon-500">
-            <i
-              class="pi text-2xl block mb-2"
-              :class="
-                resyncZeroDelta
-                  ? 'pi-check-circle text-emerald-400'
-                  : awaitingResyncPreview && !resyncConfirmationToken
-                    ? 'pi-spin pi-spinner text-cyan-400'
-                    : 'pi-sync text-cyan-400'
-              "
-            ></i>
-            <span v-if="resyncZeroDelta" class="text-emerald-300 font-medium">
-              Zero-Delta verified: Both paths are identical. Ready to confirm baseline initialization.
-            </span>
-            <span v-else-if="awaitingResyncPreview && !resyncConfirmationToken" class="text-cyan-300 font-medium">
-              Running baseline dry-run preview... waiting for confirmation token.
-            </span>
-            <div v-else-if="resyncPollTimedOut && !resyncConfirmationToken" class="space-y-2">
-              <p class="text-amber-300 font-medium">
-                Timed out waiting for a --resync confirmation token.
-              </p>
-              <button
-                type="button"
-                data-testid="retry-resync-preview-btn"
-                :disabled="retryingResyncPreview"
-                @click="retryResyncPreview"
-                class="px-3 py-1 rounded bg-cyan-700 hover:bg-cyan-600 text-white text-xs font-semibold cursor-pointer disabled:opacity-50"
-              >
-                {{ retryingResyncPreview ? 'Starting preview...' : 'Run --resync preview' }}
-              </button>
-            </div>
-            <span v-else>
-              No active resync baseline differences detected.
-            </span>
-          </div>
-        </div>
-      </div>
+      <ResyncBaselineTab
+        v-if="activeTab === 'resync'"
+        :resync-confirmation-token="resyncConfirmationToken"
+        :has-synthetic-resync="hasSyntheticResync"
+        :resync-items="resyncItems"
+        :filtered-resync-items="filteredResyncItems"
+        :selected-resync-ids="selectedResyncIds"
+        :resync-zero-delta="resyncZeroDelta"
+        :awaiting-resync-preview="awaitingResyncPreview"
+        :resync-poll-timed-out="resyncPollTimedOut"
+        :retrying-resync-preview="retryingResyncPreview"
+        @toggle-select-all="toggleSelectAllResync"
+        @toggle-select="(id) => toggleSelect(selectedResyncIds, id)"
+        @batch-decide="batchDecideResync"
+        @stage-decision="stageCandidateDecision"
+        @retry-resync-preview="retryResyncPreview"
+      />
 
       <!-- Footer & Execution -->
       <div class="border-t border-carbon-800 pt-3 flex flex-wrap items-center justify-between gap-3">

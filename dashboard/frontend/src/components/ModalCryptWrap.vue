@@ -227,6 +227,14 @@ const showSalt = ref<boolean>(false)
 const wrapping = ref<boolean>(false)
 const errorMsg = ref<string | null>(null)
 const successMsg = ref<string | null>(null)
+let autoCloseTimer: ReturnType<typeof setTimeout> | null = null
+
+function clearAutoCloseTimer() {
+  if (autoCloseTimer) {
+    clearTimeout(autoCloseTimer)
+    autoCloseTimer = null
+  }
+}
 
 function clearSecrets() {
   password.value = ''
@@ -234,6 +242,7 @@ function clearSecrets() {
 }
 
 onUnmounted(() => {
+  clearAutoCloseTimer()
   clearSecrets()
 })
 
@@ -307,7 +316,9 @@ async function handleWrap() {
     await remotesStore.wrapCrypt(req)
     clearSecrets()
     successMsg.value = `Successfully created encrypted Crypt remote "${req.name}" wrapping "${req.remote}"!`
-    setTimeout(() => {
+    clearAutoCloseTimer()
+    autoCloseTimer = setTimeout(() => {
+      autoCloseTimer = null
       remotesStore.closeCryptWrap()
     }, 1500)
   } catch (err: any) {
