@@ -49,6 +49,14 @@ services:
       # Allow the reverse-proxy hostname (Host/Origin DNS-rebinding guard).
       # *.local and *.lan are allowed automatically; set PUBLIC_HOST for any other domain.
       PUBLIC_HOST: "${PUBLIC_HOST:-bisync.local}"
+      ALLOWED_HOSTS: "${ALLOWED_HOSTS:-}"
+
+      # Optional: one-shot auto-bootstrap from an encrypted .bhub backup on first boot.
+      BISYNC_BOOTSTRAP_BACKUP: "${BISYNC_BOOTSTRAP_BACKUP:-}"
+      BISYNC_BOOTSTRAP_PASSPHRASE_FILE: "${BISYNC_BOOTSTRAP_PASSPHRASE_FILE:-}"
+
+      # Optional: override allowed local sync root directories (default: /data).
+      ALLOWED_LOCAL_ROOTS: "${ALLOWED_LOCAL_ROOTS:-/data}"
 
       DASHBOARD_HOST: "0.0.0.0"
       DASHBOARD_PORT: "8080"

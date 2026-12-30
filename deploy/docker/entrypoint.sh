@@ -54,13 +54,25 @@ if [ "${DASHBOARD_HOST}" = "0.0.0.0" ] && [ -z "${DASHBOARD_API_KEY:-}" ]; then
     echo "WARN: DASHBOARD_API_KEY is empty while DASHBOARD_HOST=0.0.0.0. Keep port 8080 bound to 127.0.0.1 or set DASHBOARD_API_KEY."
 fi
 
-# --- 1. Configure runtime group/user matching PUID:PGID ---
-if ! getent group "${PGID}" >/dev/null 2>&1; then
-    groupadd --gid "${PGID}" bisync
+# --- 1. Configure runtime group/user matching PUID:PGID (when running as root) ---
+RUN_AS_ROOT=0
+if [ "$(id -u)" -eq 0 ]; then
+    RUN_AS_ROOT=1
+    if ! getent group "${PGID}" >/dev/null 2>&1; then
+        groupadd --gid "${PGID}" bisync
+    fi
+    if ! getent passwd "${PUID}" >/dev/null 2>&1; then
+        useradd --uid "${PUID}" --gid "${PGID}" --home-dir "${HUB_DIR}" --no-create-home --shell /usr/sbin/nologin bisync
+    fi
 fi
-if ! getent passwd "${PUID}" >/dev/null 2>&1; then
-    useradd --uid "${PUID}" --gid "${PGID}" --home-dir "${HUB_DIR}" --no-create-home --shell /usr/sbin/nologin bisync
-fi
+
+run_unprivileged() {
+    if [ "${RUN_AS_ROOT}" -eq 1 ]; then
+        gosu "${PUID}:${PGID}" "$@"
+    else
+        "$@"
+    fi
+}
 
 # --- 2. Ensure directories exist with NAS/ACL-safe, symlink-safe permissions ---
 mkdir -p "${RCLONE_DIR}" "${HUB_DIR}" "${HUB_DIR}/logs" /data 2>/dev/null || true
@@ -75,8 +87,10 @@ safe_dir_perms() {
     if [ ! -d "${dir}" ]; then
         return 0
     fi
-    if ! chown "${PUID}:${PGID}" "${dir}" 2>/dev/null; then
-        echo "WARN: chown on ${dir} skipped (filesystem ACLs or read-only mount active)"
+    if [ "${RUN_AS_ROOT}" -eq 1 ]; then
+        if ! chown "${PUID}:${PGID}" "${dir}" 2>/dev/null; then
+            echo "WARN: chown on ${dir} skipped (filesystem ACLs or read-only mount active)"
+        fi
     fi
     if ! chmod "${mode}" "${dir}" 2>/dev/null; then
         echo "WARN: chmod ${mode} on ${dir} skipped (filesystem ACLs active, e.g. TrueNAS ZFS aclmode=restricted or Synology ACL)"
@@ -104,10 +118,12 @@ if [ -L "${RCLONE_CONFIG}" ]; then
     exit 1
 elif [ -f "${RCLONE_CONFIG}" ]; then
     if [ -w "${RCLONE_CONFIG}" ]; then
-        chown -h "${PUID}:${PGID}" "${RCLONE_CONFIG}" 2>/dev/null || true
+        if [ "${RUN_AS_ROOT}" -eq 1 ]; then
+            chown -h "${PUID}:${PGID}" "${RCLONE_CONFIG}" 2>/dev/null || true
+        fi
         chmod 0600 "${RCLONE_CONFIG}" 2>/dev/null || echo "WARN: chmod 0600 on ${RCLONE_CONFIG} skipped (filesystem ACLs active)"
         # Drop privileges before rewriting to avoid privileged symlink TOCTOU races.
-        gosu "${PUID}:${PGID}" bash -c '
+        run_unprivileged bash -c '
             set -euo pipefail
             cfg="$1"
             [ -L "$cfg" ] && exit 1
@@ -157,7 +173,7 @@ if [ -n "${BOOTSTRAP_BACKUP}" ]; then
             exit 1
         fi
         echo "INFO: First boot detected (${PROFILES_FILE} missing); restoring encrypted backup from ${BOOTSTRAP_BACKUP}..."
-        gosu "${PUID}:${PGID}" /usr/local/bin/bisync-hub "${RESTORE_ARGS[@]}"
+        run_unprivileged /usr/local/bin/bisync-hub "${RESTORE_ARGS[@]}"
         echo "INFO: Auto-bootstrap restore complete."
     else
         echo "INFO: ${PROFILES_FILE} already exists; skipping BISYNC_BOOTSTRAP_BACKUP."
@@ -181,10 +197,17 @@ DASHBOARD_PORT=${DASHBOARD_PORT}
 MCP_PORT=${MCP_PORT}
 EOF
     )
-    chown -h "${PUID}:${PGID}" "${ENV_FILE}" 2>/dev/null || true
+    if [ "${RUN_AS_ROOT}" -eq 1 ]; then
+        chown -h "${PUID}:${PGID}" "${ENV_FILE}" 2>/dev/null || true
+    fi
+elif [ -f "${ENV_FILE}" ]; then
+    ENV_RC_PASS="$(grep -m1 '^RC_PASS=' "${ENV_FILE}" 2>/dev/null | cut -d= -f2- || true)"
+    if [ -n "${RC_PASS:-}" ] && [ "${ENV_RC_PASS}" != "${RC_PASS}" ]; then
+        echo "WARN: RC_PASS in container environment differs from ${ENV_FILE}; update ${ENV_FILE} if rclone RC auth fails." >&2
+    fi
 fi
 
-# --- 5. Determine command arguments ---
+# --- 6. Determine command arguments ---
 if [ "$#" -gt 0 ]; then
     HUB_ARGS=("$@")
 else
@@ -201,10 +224,14 @@ fi
 
 # If user explicitly runs a non-dashboard subcommand (version, backup, etc.) or disables embedded rcd, exec directly
 if [ "${START_RCLONE_RCD}" != "true" ] || { [ "$#" -gt 0 ] && [ "$1" != "dashboard" ]; }; then
-    exec gosu "${PUID}:${PGID}" /usr/local/bin/bisync-hub "${HUB_ARGS[@]}"
+    if [ "${RUN_AS_ROOT}" -eq 1 ]; then
+        exec gosu "${PUID}:${PGID}" /usr/local/bin/bisync-hub "${HUB_ARGS[@]}"
+    else
+        exec /usr/local/bin/bisync-hub "${HUB_ARGS[@]}"
+    fi
 fi
 
-# --- 6. Single-container mode: supervise rclone rcd + bisync-hub with graceful SIGTERM ---
+# --- 7. Single-container mode: supervise rclone rcd + bisync-hub with graceful SIGTERM ---
 if [ -z "${RC_PASS:-}" ]; then
     echo "ERROR: RC_PASS must be set when START_RCLONE_RCD=true." >&2
     exit 1
@@ -235,7 +262,7 @@ trap shutdown TERM INT
 
 start_rcd() {
     RCLONE_RC_PASS="${RC_PASS}" \
-    gosu "${PUID}:${PGID}" /usr/local/bin/rclone rcd \
+    run_unprivileged /usr/local/bin/rclone rcd \
         --rc-addr "${RC_HOST}:${RC_PORT}" \
         --rc-user "${RC_USER}" \
         --config "${RCLONE_CONFIG}" \
@@ -246,6 +273,14 @@ start_rcd() {
 }
 
 start_rcd
+
+# Normalize wildcard/IPv6 RC_HOST for local health probing.
+PROBE_HOST="${RC_HOST}"
+case "${PROBE_HOST}" in
+    0.0.0.0|""|"::") PROBE_HOST="127.0.0.1" ;;
+    \[*\]) ;;
+    *:*) PROBE_HOST="[${PROBE_HOST}]" ;;
+esac
 
 # Escape backslashes and double quotes for curl -K config syntax (avoids credentials in /proc/<pid>/cmdline)
 curl_escape() {
@@ -267,7 +302,7 @@ wait_for_rcd() {
             echo "ERROR: rclone rcd exited unexpectedly during startup." >&2
             return 1
         fi
-        if printf 'user = "%s:%s"\n' "${CURL_RC_USER}" "${CURL_RC_PASS}" | curl -fsS -K - -X POST "http://${RC_HOST}:${RC_PORT}/rc/noop" >/dev/null 2>&1; then
+        if printf 'user = "%s:%s"\n' "${CURL_RC_USER}" "${CURL_RC_PASS}" | curl -fsS -K - -X POST "http://${PROBE_HOST}:${RC_PORT}/rc/noop" >/dev/null 2>&1; then
             return 0
         fi
         sleep 0.5
@@ -282,7 +317,7 @@ if ! wait_for_rcd; then
     fi
 fi
 
-gosu "${PUID}:${PGID}" /usr/local/bin/bisync-hub "${HUB_ARGS[@]}" &
+run_unprivileged /usr/local/bin/bisync-hub "${HUB_ARGS[@]}" &
 HUB_PID=$!
 
 RCD_RESTART_DELAY=1

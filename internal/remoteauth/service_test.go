@@ -617,6 +617,7 @@ func TestReconnectRemote_HeadlessAndSubmitToken(t *testing.T) {
 	defer func() { isHeadlessFn = origHeadless }()
 
 	var updatedParams map[string]string
+	var updatedOpt map[string]any
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case "/config/get":
@@ -625,9 +626,11 @@ func TestReconnectRemote_HeadlessAndSubmitToken(t *testing.T) {
 			var body struct {
 				Name       string            `json:"name"`
 				Parameters map[string]string `json:"parameters"`
+				Opt        map[string]any    `json:"opt"`
 			}
 			_ = json.NewDecoder(r.Body).Decode(&body)
 			updatedParams = body.Parameters
+			updatedOpt = body.Opt
 			_ = json.NewEncoder(w).Encode(map[string]any{})
 		default:
 			w.WriteHeader(http.StatusNotFound)
@@ -673,6 +676,26 @@ func TestReconnectRemote_HeadlessAndSubmitToken(t *testing.T) {
 	}
 	if tokResp.Status != "success" || updatedParams["token"] != validTok {
 		t.Fatalf("unexpected token update result: resp=%+v params=%+v", tokResp, updatedParams)
+	}
+	if updatedOpt["nonInteractive"] != true {
+		t.Fatalf("expected opt.nonInteractive=true in /config/update payload, got %+v", updatedOpt)
+	}
+
+	// 3b. SubmitToken surfaces multi-step State responses as config_step_required
+	stepSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_ = json.NewEncoder(w).Encode(map[string]any{
+			"State":  "choose_drive",
+			"Option": map[string]any{"Help": "Select your OneDrive drive."},
+		})
+	}))
+	defer stepSrv.Close()
+	stepSvc := NewRemoteAuthService(&config.Config{}, client.NewRcloneClient(stepSrv.URL, "", ""), runner)
+	stepResp, err := stepSvc.SubmitToken(context.Background(), "onedrive_remote", validTok)
+	if err != nil {
+		t.Fatalf("unexpected error on config_step_required: %v", err)
+	}
+	if stepResp.Status != "config_step_required" || stepResp.Msg != "Select your OneDrive drive." {
+		t.Fatalf("unexpected config_step_required response: %+v", stepResp)
 	}
 
 	// 4. Malformed provider type in config falls back to <provider>
