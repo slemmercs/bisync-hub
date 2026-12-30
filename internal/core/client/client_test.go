@@ -94,8 +94,8 @@ func TestListRemoteEntries(t *testing.T) {
 			w.WriteHeader(http.StatusOK)
 			res := map[string]interface{}{
 				"list": []map[string]interface{}{
-					{"Name": "file1.txt", "Path": "photos/file1.txt", "IsDir": false, "ModTime": "2026-11-23T12:00:00Z"},
-					{"Name": "subfolder", "Path": "photos/subfolder", "IsDir": true, "ModTime": "2026-11-23T13:00:00Z"},
+					{"Name": "file1.txt", "Path": "photos/file1.txt", "IsDir": false, "Size": 2048, "ModTime": "2026-11-23T12:00:00Z"},
+					{"Name": "subfolder", "Path": "photos/subfolder", "IsDir": true, "Size": -1, "ModTime": "2026-11-23T13:00:00Z"},
 				},
 			}
 			_ = json.NewEncoder(w).Encode(res)
@@ -113,10 +113,10 @@ func TestListRemoteEntries(t *testing.T) {
 	if len(entries) != 2 {
 		t.Fatalf("expected 2 entries, got %d", len(entries))
 	}
-	if entries[0].Name != "file1.txt" || entries[0].IsDir {
+	if entries[0].Name != "file1.txt" || entries[0].IsDir || entries[0].Size != 2048 {
 		t.Errorf("unexpected entry[0]: %+v", entries[0])
 	}
-	if entries[1].Name != "subfolder" || !entries[1].IsDir {
+	if entries[1].Name != "subfolder" || !entries[1].IsDir || entries[1].Size != 0 {
 		t.Errorf("unexpected entry[1]: %+v", entries[1])
 	}
 	if entries[0].ModTime.IsZero() || entries[1].ModTime.IsZero() {

@@ -175,10 +175,27 @@ func (c *RcloneClient) ListRemoteEntries(ctx context.Context, remote, path strin
 			}
 		}
 
+		var size int64
+		switch v := it["Size"].(type) {
+		case float64:
+			if v > 0 {
+				size = int64(v)
+			}
+		case int64:
+			if v > 0 {
+				size = v
+			}
+		case int:
+			if v > 0 {
+				size = int64(v)
+			}
+		}
+
 		entries = append(entries, models.RemoteDirEntry{
 			Name:    name,
 			Path:    p,
 			IsDir:   isDir,
+			Size:    size,
 			ModTime: modTime,
 		})
 	}
