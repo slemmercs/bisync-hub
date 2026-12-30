@@ -50,12 +50,14 @@ type UpdateCredentialsRequest struct {
 
 // ReconnectResponse is the API payload returned when initiating a remote reconnect.
 type ReconnectResponse struct {
-	Status           string `json:"status"`
-	Remote           string `json:"remote"`
-	AuthURL          string `json:"auth_url,omitempty"`
-	AuthorizeCommand string `json:"authorize_command,omitempty"`
-	Msg              string `json:"msg,omitempty"`
-	Error            string `json:"error,omitempty"`
+	Status           string        `json:"status"`
+	Remote           string        `json:"remote"`
+	AuthURL          string        `json:"auth_url,omitempty"`
+	AuthorizeCommand string        `json:"authorize_command,omitempty"`
+	ConfigState      string        `json:"config_state,omitempty"`
+	ConfigOption     *ConfigOption `json:"config_option,omitempty"`
+	Msg              string        `json:"msg,omitempty"`
+	Error            string        `json:"error,omitempty"`
 }
 
 // ValidateResponse is the API payload returned after validating remote connectivity.

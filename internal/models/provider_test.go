@@ -197,3 +197,25 @@ func TestProviderOption_FlavorAndHide(t *testing.T) {
 		t.Errorf("expected opt3 with Hide=1 to not be hidden in config (only CLI hidden)")
 	}
 }
+
+func TestParseConfigOption_Defaults(t *testing.T) {
+	cases := []struct {
+		name string
+		raw  map[string]any
+		want string
+	}{
+		{"string", map[string]any{"Default": "onedrive"}, "onedrive"},
+		{"bool true", map[string]any{"Default": true}, "true"},
+		{"bool false", map[string]any{"Default": false}, "false"},
+		{"int float64", map[string]any{"Default": float64(0)}, "0"},
+		{"positive float64", map[string]any{"Default": float64(2.5)}, "2.5"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			got := ParseConfigOption(tc.raw)
+			if got == nil || got.Default != tc.want {
+				t.Fatalf("expected Default=%q, got %+v", tc.want, got)
+			}
+		})
+	}
+}

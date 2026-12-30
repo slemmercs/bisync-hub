@@ -99,7 +99,20 @@
         </div>
       </div>
 
-      <div v-if="pendingConfigRemote" class="pt-2 border-t border-amber-500/20 space-y-2.5">
+      <div v-if="pendingConfigRemote && pendingConfigState" class="pt-2 border-t border-amber-500/20">
+        <ConfigStepPrompt
+          :remote-name="pendingConfigRemote"
+          :config-state="pendingConfigState"
+          :config-option="pendingConfigOption"
+          :loading="submittingPendingConfig"
+          :error-msg="pendingConfigError"
+          show-finish-later
+          @submit="handleContinuePendingConfig"
+          @cancel="remotesStore.closeWizard()"
+        />
+      </div>
+
+      <div v-else-if="pendingConfigRemote" class="pt-2 border-t border-amber-500/20 space-y-2.5">
         <p class="text-[11px] text-amber-100/90 font-sans leading-relaxed">
           No local browser needed — run this command on a computer with a web browser, then paste the returned JSON token below to finish authenticating <strong>{{ pendingConfigRemote }}</strong>:
         </p>
@@ -214,6 +227,8 @@ import {
 import WizardStepProviderSelect from './wizard/WizardStepProviderSelect.vue'
 import WizardStepConfigure from './wizard/WizardStepConfigure.vue'
 import WizardStepReview from './wizard/WizardStepReview.vue'
+import ConfigStepPrompt from './wizard/ConfigStepPrompt.vue'
+import type { ConfigOption } from '../types/models.gen'
 
 const remotesStore = useRemotesStore()
 const profilesStore = useProfilesStore()
@@ -224,12 +239,17 @@ const errorMsg = ref<string | null>(null)
 const infoMsg = ref<string | null>(null)
 const submitting = ref<boolean>(false)
 const pendingConfigRemote = ref<string | null>(null)
+const pendingConfigState = ref<string | null>(null)
+const pendingConfigOption = ref<ConfigOption | null>(null)
+const pendingConfigError = ref<string | null>(null)
+const submittingPendingConfig = ref<boolean>(false)
 const pendingToken = ref<string>('')
 const pendingTokenError = ref<string | null>(null)
 const showPendingToken = ref<boolean>(false)
 const submittingPendingToken = ref<boolean>(false)
 const copiedPendingCmd = ref<boolean>(false)
 let copyTimer: ReturnType<typeof setTimeout> | null = null
+let wizardConfigSeq = 0
 
 const pendingAuthorizeCommand = computed(() => {
   const raw = selectedProvider.value?.name || ''
@@ -251,6 +271,45 @@ async function copyPendingAuthorizeCommand() {
   }
 }
 
+async function handleContinuePendingConfig(result: string) {
+  if (!pendingConfigRemote.value || !pendingConfigState.value) return
+  const seq = ++wizardConfigSeq
+  submittingPendingConfig.value = true
+  pendingConfigError.value = null
+  try {
+    const res = await remotesStore.continueRemoteConfig(
+      pendingConfigRemote.value,
+      pendingConfigState.value,
+      result
+    )
+    if (seq !== wizardConfigSeq) return
+    if (!res) {
+      pendingConfigError.value =
+        remotesStore.reconnectModal.configError || 'Failed to continue configuration.'
+      return
+    }
+    if (res.status === 'config_step_required' && res.config_state) {
+      pendingConfigState.value = res.config_state
+      pendingConfigOption.value = res.config_option || null
+      infoMsg.value =
+        res.msg || `Additional configuration step required (${res.config_state}).`
+      return
+    }
+    pendingConfigState.value = null
+    pendingConfigOption.value = null
+    pendingConfigRemote.value = null
+    infoMsg.value = null
+    remotesStore.closeWizard()
+  } catch (e: any) {
+    if (seq !== wizardConfigSeq) return
+    pendingConfigError.value = e?.message || 'Failed to continue configuration.'
+  } finally {
+    if (seq === wizardConfigSeq) {
+      submittingPendingConfig.value = false
+    }
+  }
+}
+
 async function handleSubmitPendingToken() {
   if (!pendingConfigRemote.value || !pendingToken.value.trim()) return
   submittingPendingToken.value = true
@@ -259,6 +318,14 @@ async function handleSubmitPendingToken() {
     const ok = await remotesStore.submitRemoteToken(pendingConfigRemote.value, pendingToken.value)
     if (ok) {
       pendingToken.value = ''
+      if (remotesStore.reconnectModal.configState) {
+        pendingConfigState.value = remotesStore.reconnectModal.configState
+        pendingConfigOption.value = remotesStore.reconnectModal.configOption || null
+        infoMsg.value =
+          remotesStore.reconnectModal.msg ||
+          `Additional configuration step required (${pendingConfigState.value}).`
+        return
+      }
       pendingConfigRemote.value = null
       infoMsg.value = null
       remotesStore.closeWizard()
@@ -314,6 +381,7 @@ function clearSensitiveFields() {
 }
 
 onUnmounted(() => {
+  wizardConfigSeq++
   if (copyTimer) {
     clearTimeout(copyTimer)
     copyTimer = null
@@ -329,6 +397,7 @@ watch(
         selectProvider(remotesStore.selectedProvider)
       }
     } else {
+      wizardConfigSeq++
       if (copyTimer) {
         clearTimeout(copyTimer)
         copyTimer = null
@@ -339,6 +408,10 @@ watch(
       errorMsg.value = null
       infoMsg.value = null
       pendingConfigRemote.value = null
+      pendingConfigState.value = null
+      pendingConfigOption.value = null
+      pendingConfigError.value = null
+      submittingPendingConfig.value = false
       copiedPendingCmd.value = false
       form.value = defaultForm()
     }
@@ -465,10 +538,13 @@ async function handleDeploy() {
     // Multi-step OAuth providers return non-empty config_state requiring follow-up.
     // Keep the wizard open and offer inline rclone authorize + token-paste completion.
     if (res && res.status === 'config_step_required') {
-      pendingConfigRemote.value = isOAuthProvider(selectedProvider.value) ? cleanName : null
+      pendingConfigRemote.value = cleanName
+      pendingConfigState.value = res.config_state || null
+      pendingConfigOption.value = res.config_option || null
+      pendingConfigError.value = null
       infoMsg.value =
         res.next_step ||
-        `Additional configuration step required (${res.config_state || 'pending'}). Finish setup with 'rclone config' or paste a completed token.`
+        `Additional configuration step required (${res.config_state || 'pending'}).`
       return
     }
 

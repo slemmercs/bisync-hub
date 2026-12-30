@@ -121,6 +121,35 @@ func (s *Server) handleRemoteToken(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, resp)
 }
 
+func (s *Server) handleRemoteConfigContinue(w http.ResponseWriter, r *http.Request) {
+	if s.AuthService == nil {
+		writeJSON(w, http.StatusInternalServerError, models.ErrorResponse{Status: "error", Error: "AuthService not initialized"})
+		return
+	}
+	name := r.PathValue("name")
+	if err := remoteauth.ValidateRemoteName(name); err != nil {
+		writeJSON(w, http.StatusBadRequest, models.ErrorResponse{Status: "error", Error: err.Error()})
+		return
+	}
+
+	var req models.ContinueRemoteConfigRequest
+	if err := decodeJSONBody(w, r, &req); err != nil {
+		writeJSON(w, http.StatusBadRequest, models.ErrorResponse{Status: "error", Error: "Invalid request payload: " + err.Error()})
+		return
+	}
+
+	resp, err := s.AuthService.ContinueConfig(r.Context(), name, req.State, req.Result)
+	if err != nil {
+		status := http.StatusInternalServerError
+		if errors.Is(err, remoteauth.ErrInvalidConfigState) || errors.Is(err, remoteauth.ErrInvalidToken) {
+			status = http.StatusBadRequest
+		}
+		writeJSON(w, status, resp)
+		return
+	}
+	writeJSON(w, http.StatusOK, resp)
+}
+
 func (s *Server) handleRemoteCredentials(w http.ResponseWriter, r *http.Request) {
 	if s.AuthService == nil {
 		writeJSON(w, http.StatusInternalServerError, models.ErrorResponse{Status: "error", Error: "AuthService not initialized"})
