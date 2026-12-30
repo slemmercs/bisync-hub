@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref } from 'vue'
+import { ref, getCurrentInstance, onBeforeUnmount } from 'vue'
 import { useReviewStore } from '../../stores/review'
 import { useProfilesStore } from '../../stores/profiles'
 import { useToastNotification } from '../../composables/useToastNotification'
@@ -26,6 +26,13 @@ const toast = useToastNotification()
 
 const showFilterSimulator = ref(false)
 const requestingPreview = ref(false)
+let isUnmounted = false
+
+if (getCurrentInstance()) {
+  onBeforeUnmount(() => {
+    isUnmounted = true
+  })
+}
 
 function handleApplyExcludes(patterns: string[]) {
   emit('update:excludeInput', patterns.join(', '))
@@ -37,11 +44,16 @@ async function openResyncPreview() {
   requestingPreview.value = true
   try {
     await profilesStore.triggerResyncPreview(targetId)
+    if (isUnmounted) return
     reviewStore.openModal(targetId, 'resync')
   } catch (err: any) {
-    toast.error(err?.message || 'Failed to enqueue --resync dry-run preview', 'Resync Preview Error')
+    if (!isUnmounted) {
+      toast.error(err?.message || 'Failed to enqueue --resync dry-run preview', 'Resync Preview Error')
+    }
   } finally {
-    requestingPreview.value = false
+    if (!isUnmounted) {
+      requestingPreview.value = false
+    }
   }
 }
 </script>
@@ -163,7 +175,7 @@ async function openResyncPreview() {
     <!-- Filter Rule Simulator Panel -->
     <FilterSimulatorPanel
       v-if="showFilterSimulator"
-      :profile-id="editingProfile.id || 'default'"
+      :profile-id="editingProfile.id || fallbackProfileId || 'default'"
       :initial-excludes="splitExcludePatterns(excludeInput)"
       :baseline-excludes="baselineExcludes"
       :has-sync-baseline="hasSyncBaseline"

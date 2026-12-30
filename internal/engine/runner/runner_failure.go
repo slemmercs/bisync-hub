@@ -152,8 +152,10 @@ func (r *SyncRunner) handleSyncFailure(
 
 // resolveFailureDiagnostics classifies a failed job and, when the Rclone RC
 // response is terse (such as "bisync aborted"), empty, or classifies as UNKNOWN
-// or RESYNC_REQUIRED, inspects the tail of rclone-daemon.log (and bisync.log as
-// fallback) to recover the specific error category and detail line.
+// or RESYNC_REQUIRED, inspects the tail of rclone-daemon.log to recover the
+// specific error category and detail line. Structured JSON log records from
+// bisync.log are intentionally excluded so prior runs/profiles cannot pollute
+// or recursively nest inside subsequent error messages.
 func (r *SyncRunner) resolveFailureDiagnostics(monitorRes client.MonitorJobResult) (string, string) {
 	errType := monitorRes.ErrorType
 	errMsg := strings.TrimSpace(monitorRes.ErrorMessage)
@@ -169,28 +171,16 @@ func (r *SyncRunner) resolveFailureDiagnostics(monitorRes client.MonitorJobResul
 		errType == string(classifier.CategoryUnknown) ||
 		errType == string(classifier.CategoryResyncRequired)
 
-	if isTerse && r.Config != nil {
-		var candidates []string
-		if r.Config.BaseDir != "" {
-			candidates = append(candidates, filepath.Join(r.Config.BaseDir, "rclone-daemon.log"))
-		}
-		if r.Config.LogFile != "" {
-			candidates = append(candidates, r.Config.LogFile)
-		}
-		for _, path := range candidates {
-			tail := readBoundedTailString(path, 65536)
-			if tail == "" {
-				continue
-			}
+	if isTerse && r.Config != nil && r.Config.BaseDir != "" {
+		daemonLog := filepath.Join(r.Config.BaseDir, "rclone-daemon.log")
+		if tail := readBoundedTailString(daemonLog, 65536); tail != "" {
 			cat, _ := classifier.ClassifyErrorWithReason(tail)
 			if cat != classifier.CategoryUnknown && cat != classifier.CategoryResyncRequired {
 				errType = string(cat)
 				if detail := extractLastErrorLine(tail); detail != "" {
 					errMsg = detail
 				}
-				break
-			}
-			if errType == string(classifier.CategoryUnknown) && cat == classifier.CategoryResyncRequired {
+			} else if errType == string(classifier.CategoryUnknown) && cat == classifier.CategoryResyncRequired {
 				errType = string(cat)
 				if detail := extractLastErrorLine(tail); detail != "" {
 					errMsg = detail
@@ -202,15 +192,20 @@ func (r *SyncRunner) resolveFailureDiagnostics(monitorRes client.MonitorJobResul
 	return errType, errMsg
 }
 
+const maxExtractedErrorLineLen = 512
+
 func extractLastErrorLine(logTail string) string {
 	lines := strings.Split(logTail, "\n")
 	for i := len(lines) - 1; i >= 0; i-- {
 		line := strings.TrimSpace(lines[i])
-		if line == "" {
+		if line == "" || strings.HasPrefix(line, "{") {
 			continue
 		}
 		upper := strings.ToUpper(line)
 		if strings.Contains(upper, "ERROR") || strings.Contains(upper, "CRITICAL") || strings.Contains(upper, "ABORTED") {
+			if len(line) > maxExtractedErrorLineLen {
+				return line[:maxExtractedErrorLineLen] + "...(truncated)"
+			}
 			return line
 		}
 	}

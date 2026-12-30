@@ -112,4 +112,50 @@ describe('HeaderActionToolbar safety review CTA', () => {
 
     expect(openSpy).toHaveBeenCalledWith('prof_backup', 'deletions')
   })
+
+  it('does not mislabel a conflict review as resync when a different profile holds RESYNC_BASELINE', async () => {
+    const profilesStore = useProfilesStore()
+    const telemetryStore = useTelemetryStore()
+    const reviewStore = useReviewStore()
+    const fsmStore = useFSMStore()
+
+    profilesStore.profiles = [
+      { id: 'prof_a', name: 'Alpha Sync', enabled: true } as any,
+      { id: 'prof_b', name: 'Beta Sync', enabled: true } as any,
+    ]
+    profilesStore.selectedProfileId = 'prof_a'
+    fsmStore.setActiveProfile('prof_a')
+
+    telemetryStore.telemetry = {
+      has_review: true,
+      review_pending: true,
+      review_profile_id: 'prof_a',
+    } as any
+    telemetryStore.pendingDeletions = {
+      has_deletions: true,
+      condition: 'RESYNC_BASELINE',
+      total_count: 3,
+      source: 'Bisync',
+      target_action: 'Resync',
+      profile_id: 'prof_b',
+      files: ['x.txt'],
+    } as any
+
+    const openSpy = vi.spyOn(reviewStore, 'openModal').mockImplementation(() => {})
+
+    const wrapper = mount(HeaderActionToolbar, {
+      props: { activeTab: 'explorer' },
+      global: { stubs: { BandwidthPopover: true } },
+    })
+
+    const triggerBtn = wrapper.findAll('button').find((b) => b.text().includes('Safety Reviews (2)'))
+    expect(triggerBtn).toBeDefined()
+    await triggerBtn!.trigger('click')
+
+    const conflictItem = wrapper.findAll('button').find((b) => b.text().includes('Alpha Sync'))
+    expect(conflictItem).toBeDefined()
+    expect(conflictItem!.text()).toContain('Conflict Review')
+    await conflictItem!.trigger('click')
+    expect(openSpy).toHaveBeenCalledWith('prof_a', 'conflicts')
+  })
 })

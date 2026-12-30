@@ -54,6 +54,7 @@ export function usePendingConfigFlow(options: UsePendingConfigFlowOptions) {
   }
 
   async function submitStep(result: string, targetRemote?: string | null, targetState?: string | null) {
+    if (submitting.value) return null
     const activeRemote = targetRemote ?? remote.value
     const activeState = targetState ?? configState.value
     if (!activeRemote || !activeState) return null

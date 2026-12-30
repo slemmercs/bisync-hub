@@ -188,7 +188,7 @@ func (s *RemoteWizardService) DeleteRemote(ctx context.Context, name string, for
 	}
 
 	if s.Logger != nil {
-		s.Logger.Info("[remotes] Remote %q deleted by %s (force: %t)", cleanName, actor, force)
+		s.Logger.Info("[remotes] Remote deleted", "remote", cleanName, "actor", actor, "force", force)
 	}
 
 	if s.Audit != nil {

@@ -110,15 +110,21 @@ func BuildCLIArgs(p *Profile, globals config.GlobalDefaults, overrides *Executio
 	}
 	// Default internal exclusions: protect system metadata and internal review backup staging
 	hasReviewBackupsExclude := false
+	hasPersonalVaultExclude := false
 	for _, pattern := range effective.ExcludePatterns {
 		tr := strings.TrimSpace(pattern)
 		if tr == ".review_backups/**" || tr == "/.review_backups/**" {
 			hasReviewBackupsExclude = true
-			break
+		}
+		if tr == "Personal Vault/**" || tr == "/Personal Vault/**" {
+			hasPersonalVaultExclude = true
 		}
 	}
 	if !hasReviewBackupsExclude {
 		args = append(args, "--exclude", ".review_backups/**")
+	}
+	if isOneDriveProfile(p, effective.ProviderOptions) && !hasPersonalVaultExclude {
+		args = append(args, "--exclude", "Personal Vault/**")
 	}
 
 	for _, pattern := range effective.ExcludePatterns {
@@ -152,6 +158,18 @@ func BuildCLIArgs(p *Profile, globals config.GlobalDefaults, overrides *Executio
 	}
 
 	return args, nil
+}
+
+func isOneDriveProfile(p *Profile, providerOpts map[string]string) bool {
+	if p != nil && strings.Contains(strings.ToLower(p.Remote), "onedrive") {
+		return true
+	}
+	for k := range providerOpts {
+		if strings.HasPrefix(strings.ToLower(k), "onedrive_") {
+			return true
+		}
+	}
+	return false
 }
 
 // appendBoolProviderArg appends a boolean provider flag, emitting flagName for true/1

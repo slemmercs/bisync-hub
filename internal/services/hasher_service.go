@@ -103,7 +103,7 @@ func (s *HasherService) WrapRemoteInHasher(ctx context.Context, req models.Hashe
 	}
 
 	if s.Logger != nil {
-		s.Logger.Info("[hasher] Hasher remote %q wrapping %q created by %s", cleanName, baseRemote, actor)
+		s.Logger.Info("[hasher] Hasher remote created", "remote", cleanName, "base_remote", baseRemote, "actor", actor)
 	}
 
 	res := &models.CreateRemoteResult{
