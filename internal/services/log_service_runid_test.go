@@ -32,6 +32,7 @@ func TestLogService_FilterLogsByRunID(t *testing.T) {
 		`{"time":"2026-10-31T07:10:01Z","level":"notice","type":"dedupe","msg":"[gdrive] Deleted duplicate file1.txt with token ya29.secret_password","run_id":"dedupe-1001","origin":"dedupe"}`,
 		`{"time":"2026-10-31T07:11:00Z","level":"info","type":"sync","msg":"Sync running","run_id":"sync_2002","job_id":99}`,
 		`{"time":"2026-10-31T07:12:00Z","level":"notice","type":"audit","msg":"[default] DEDUPE_EXECUTED","details":{"run_id":"dedupe-1001","collisions":1,"deleted":1}}`,
+		`{"time":"2026-10-31T07:13:00Z","level":"info","type":"audit","msg":"[default] REVIEW_BACKUP_RESTORED: backup_docs/archive.json by USER","details":{"session_id":"rev-backup-42","restored_path":"backup_docs/archive.json","side":"remote"}}`,
 		`{"time":"2026-10-31T07:15:00Z","level":"info","type":"dedupe","msg":"[onedrive] No duplicates","run_id":"dedupe-3003","origin":"dedupe"}`,
 	}
 	content := strings.Join(testData, "\n") + "\n"
@@ -46,6 +47,18 @@ func TestLogService_FilterLogsByRunID(t *testing.T) {
 	}
 	if len(matched) != 3 {
 		t.Fatalf("expected 3 matched lines for dedupe-1001, got %d: %+v", len(matched), matched)
+	}
+
+	// 4b. Query rev-backup-42: should match audit details.session_id line
+	matchedSession, err := svc.FilterLogsByRunID(logPath, "rev-backup-42", 50)
+	if err != nil {
+		t.Fatalf("unexpected error filtering logs by session_id: %v", err)
+	}
+	if len(matchedSession) != 1 || !strings.Contains(matchedSession[0], "REVIEW_BACKUP_RESTORED") {
+		t.Fatalf("expected 1 REVIEW_BACKUP_RESTORED match for rev-backup-42, got %d: %+v", len(matchedSession), matchedSession)
+	}
+	if _, _, found := svc.GetRunTimeWindow(logPath, "rev-backup-42"); found {
+		t.Fatalf("expected GetRunTimeWindow to ignore session_id-only audit entry so daemon log fallback is not triggered")
 	}
 
 	// Verify secrets were masked

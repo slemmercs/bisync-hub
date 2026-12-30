@@ -56,7 +56,7 @@
           <span>Size</span>
           <span v-if="sortBy === 'size'" class="text-electric-400">{{ sortAsc ? '▲' : '▼' }}</span>
         </button>
-        <div class="w-4 shrink-0"></div>
+        <div class="w-5 shrink-0"></div>
       </div>
     </div>
 
@@ -99,7 +99,7 @@
             class="rounded bg-carbon-900 border-carbon-700 text-electric-500 cursor-pointer shrink-0"
             title="Select for checksum comparison"
           />
-          <span v-else class="w-3.5 shrink-0"></span>
+          <span v-else class="w-3.5 h-3.5 shrink-0"></span>
 
           <i
             class="text-xs shrink-0"
@@ -124,12 +124,12 @@
             draggable="false"
             @mousedown.stop
             @click.stop="$emit('openOnRemote', item)"
-            class="opacity-0 group-hover:opacity-100 hover:text-electric-400 p-0.5 transition-opacity cursor-pointer"
+            class="w-5 h-5 flex items-center justify-center shrink-0 opacity-0 group-hover:opacity-100 hover:text-electric-400 transition-opacity cursor-pointer"
             title="Open on remote in new tab"
           >
             <i class="pi pi-external-link text-xs"></i>
           </button>
-          <span v-else class="w-4 shrink-0"></span>
+          <span v-else class="w-5 h-5 shrink-0"></span>
         </div>
       </div>
     </div>

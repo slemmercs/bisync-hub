@@ -118,7 +118,7 @@ func (s *LogService) FilterLogsByRunID(logPath string, runID string, limit int) 
 			if line != "" && strings.Contains(line, cleanRunID) {
 				var rie runIDMatch
 				if jsonErr := json.Unmarshal([]byte(line), &rie); jsonErr == nil {
-					if rie.RunID == cleanRunID || rie.Details.RunID == cleanRunID {
+					if rie.matchesCorrelationID(cleanRunID) {
 						appendWithLimit(&matchedLines, logger.MaskLine(line), limit)
 					}
 				}
