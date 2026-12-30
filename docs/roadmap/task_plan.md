@@ -29,7 +29,7 @@ Decompose the largest, multi-responsibility files identified in the architecture
   - **Scope**: `WizardAuthModeSection.vue`, `WizardProviderNoticeBanner.vue`, `WizardStepConfigure.vue`
   - **Verification**: `cd dashboard/frontend && npm run test && npm run build`
 
-- [ ] Task 7: Tier 2 Frontend cleanups (`stores/dedupe.ts` cache/explorer helpers)
+- [x] Task 7: Tier 2 Frontend cleanups (`stores/dedupe.ts` cache/explorer helpers)
   - **Scope**: `dashboard/frontend/src/utils/dedupeCache.ts`, `dashboard/frontend/src/stores/dedupe.ts`
   - **Verification**: `cd dashboard/frontend && npm run test && npm run build`
 
@@ -42,3 +42,4 @@ Decompose the largest, multi-responsibility files identified in the architecture
 - 2026-12-30: Completed Task 4 (`useProfileCliPreview.ts`, `ProfileEncryptionBanner.vue`, `ProfileCliPreviewPanel.vue` extracted from `ProfileFormTab.vue`; test + build passed).
 - 2026-12-30: Completed Task 5 (`stores/remoteAuth.ts` + `stores/remoteWrappers.ts` extracted; `stores/remotes.ts` down to 319 LOC with full API compatibility; 35/35 test files, 192/192 tests + build passed).
 - 2026-12-30: Completed Task 6 (`WizardAuthModeSection.vue` + `WizardProviderNoticeBanner.vue` extracted; `WizardStepConfigure.vue` down to 337 LOC; 35/35 test files, 192/192 tests + build passed).
+- 2026-12-30: Completed Task 7 (`utils/dedupeCache.ts` + `composables/useDedupeExplorer.ts` extracted from `stores/dedupe.ts`; 35/35 test files, 192/192 tests + build passed).
