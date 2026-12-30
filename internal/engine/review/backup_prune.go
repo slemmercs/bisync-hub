@@ -158,7 +158,7 @@ func PruneBackupsBySize(backupsDir string, maxBytes int64) (int, error) {
 			continue
 		}
 		info, err := entry.Info()
-		if err != nil {
+		if err != nil || info.Mode()&os.ModeSymlink != 0 {
 			continue
 		}
 		dirPath := filepath.Join(backupsDir, entry.Name())
@@ -228,7 +228,11 @@ func remoteDirSizeAndModTime(ctx context.Context, client RemoteListingClient, re
 			if subPath == "" {
 				subPath = relPath + "/" + e.Name
 			}
-			subSize, subMod := remoteDirSizeAndModTime(ctx, client, remoteFs, subPath, depth+1)
+			subSlash := filepath.ToSlash(subPath)
+			if !strings.HasPrefix(subSlash, relPath+"/") || strings.ContainsAny(subSlash, "\\\x00") || strings.Contains(subSlash, "/../") || strings.Contains(strings.ToUpper(subSlash), "RCLONE_TEST") {
+				continue
+			}
+			subSize, subMod := remoteDirSizeAndModTime(ctx, client, remoteFs, subSlash, depth+1)
 			total += subSize
 			if subMod.After(maxMod) {
 				maxMod = subMod

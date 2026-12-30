@@ -67,6 +67,9 @@ func ListLocalBackups(backupsDir string) ([]models.ReviewBackupItem, int64, erro
 		sessionRoot := filepath.Join(backupsDir, sessionID)
 
 		_ = filepath.Walk(sessionRoot, func(path string, fi os.FileInfo, wErr error) error {
+			if len(items) >= maxBackupWalkItems {
+				return filepath.SkipAll
+			}
 			if wErr != nil || fi == nil || fi.IsDir() || fi.Mode()&os.ModeSymlink != 0 {
 				return nil
 			}
@@ -117,12 +120,16 @@ func walkRemoteBackupItems(ctx context.Context, client RemoteListingClient, remo
 		if fullPath == "" {
 			fullPath = currentDir + "/" + e.Name
 		}
-		if e.IsDir {
-			walkRemoteBackupItems(ctx, client, remoteFs, sessionID, sessionPrefix, fullPath, depth+1, out, total)
+		fullSlash := filepath.ToSlash(fullPath)
+		if !strings.HasPrefix(fullSlash, currentDir+"/") {
 			continue
 		}
-		relSlash := strings.TrimPrefix(filepath.ToSlash(fullPath), sessionPrefix+"/")
+		relSlash := strings.TrimPrefix(fullSlash, sessionPrefix+"/")
 		if isUnsafeBackupRelPath(relSlash) {
+			continue
+		}
+		if e.IsDir {
+			walkRemoteBackupItems(ctx, client, remoteFs, sessionID, sessionPrefix, fullSlash, depth+1, out, total)
 			continue
 		}
 		size := e.Size
@@ -185,7 +192,7 @@ func CopyLocalFileNoHardlink(src, dst string, touchModTime bool) error {
 		return err
 	}
 	if info.IsDir() {
-		return fmt.Errorf("source path is a directory: %s", src)
+		return fmt.Errorf("source path is a directory")
 	}
 
 	dstDir := filepath.Dir(dst)

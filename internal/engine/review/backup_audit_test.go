@@ -118,3 +118,54 @@ func TestCopyLocalFileNoHardlink_ConcurrentSafe(t *testing.T) {
 		t.Fatalf("unexpected dst content=%q err=%v", string(got), err)
 	}
 }
+
+type crossSessionMockRemoteClient struct{}
+
+func (c *crossSessionMockRemoteClient) ListRemoteEntries(_ context.Context, _, path string) ([]models.RemoteDirEntry, error) {
+	if path == ".review_backups" {
+		return []models.RemoteDirEntry{{Name: "rev-a", Path: ".review_backups/rev-a", IsDir: true}}, nil
+	}
+	if path == ".review_backups/rev-a" {
+		return []models.RemoteDirEntry{
+			{Name: "escape", Path: ".review_backups/other-session", IsDir: true},
+			{Name: "ok.txt", Path: ".review_backups/rev-a/ok.txt", IsDir: false, Size: 7},
+		}, nil
+	}
+	return []models.RemoteDirEntry{
+		{Name: "secret.txt", Path: path + "/secret.txt", IsDir: false, Size: 999},
+	}, nil
+}
+
+func (c *crossSessionMockRemoteClient) PurgeDir(_ context.Context, _, _ string) (bool, error) {
+	return false, nil
+}
+func (c *crossSessionMockRemoteClient) CopyFile(_ context.Context, _, _, _, _ string) (bool, error) {
+	return false, nil
+}
+func (c *crossSessionMockRemoteClient) DeleteFile(_ context.Context, _, _ string) (bool, error) {
+	return false, nil
+}
+func (c *crossSessionMockRemoteClient) Mkdir(_ context.Context, _, _ string) (bool, error) {
+	return false, nil
+}
+
+func TestListRemoteBackups_IgnoresCrossSessionPath(t *testing.T) {
+	items, total, err := ListRemoteBackups(context.Background(), &crossSessionMockRemoteClient{}, "remote:")
+	if err != nil {
+		t.Fatalf("unexpected err: %v", err)
+	}
+	if len(items) != 1 || items[0].RelPath != "ok.txt" || total != 7 {
+		t.Fatalf("expected only ok.txt (7B), got items=%+v total=%d", items, total)
+	}
+}
+
+func TestCopyLocalFileNoHardlink_DirErrorDoesNotLeakPath(t *testing.T) {
+	dir := t.TempDir()
+	err := CopyLocalFileNoHardlink(dir, filepath.Join(dir, "out"), false)
+	if err == nil {
+		t.Fatalf("expected error for directory source")
+	}
+	if err.Error() != "source path is a directory" {
+		t.Fatalf("expected sanitized error without host path, got: %q", err.Error())
+	}
+}

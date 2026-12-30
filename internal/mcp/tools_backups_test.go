@@ -182,3 +182,67 @@ func TestRestoreReviewBackup_RejectsCanaryAndTraversal(t *testing.T) {
 		}
 	}
 }
+
+func TestRestoreReviewBackup_CanonicalizesEmptyTargetAndSanitizesNotExist(t *testing.T) {
+	srv, localDir, _ := newTestBackupMCPServer(t, false)
+
+	// Phase 1 with empty target_path
+	req1 := mcp.CallToolRequest{}
+	req1.Params.Arguments = map[string]any{
+		"session_id": "rev-2026-01",
+		"side":       "local",
+		"rel_path":   "note.txt",
+	}
+	res1, err := srv.handleRestoreReviewBackup(context.Background(), req1)
+	if err != nil || res1.IsError {
+		t.Fatalf("expected confirmation_required, got err=%v res=%+v", err, res1)
+	}
+	var gate map[string]any
+	if err := json.Unmarshal([]byte(res1.Content[0].(mcp.TextContent).Text), &gate); err != nil {
+		t.Fatalf("invalid json: %v", err)
+	}
+	token, _ := gate["token"].(string)
+
+	// Phase 2 with explicit target_path equal to rel_path must succeed
+	req2 := mcp.CallToolRequest{}
+	req2.Params.Arguments = map[string]any{
+		"session_id":         "rev-2026-01",
+		"side":               "local",
+		"rel_path":           "note.txt",
+		"target_path":        "note.txt",
+		"confirmation_token": token,
+	}
+	res2, err := srv.handleRestoreReviewBackup(context.Background(), req2)
+	if err != nil || res2.IsError {
+		t.Fatalf("expected canonicalized target_path restore success, got err=%v res=%+v", err, res2)
+	}
+	if _, err := os.Stat(filepath.Join(localDir, "note.txt")); err != nil {
+		t.Fatalf("expected restored file at localDir/note.txt: %v", err)
+	}
+
+	// Missing file error must NOT leak localDir path
+	miss1 := mcp.CallToolRequest{}
+	miss1.Params.Arguments = map[string]any{
+		"session_id": "rev-2026-01",
+		"side":       "local",
+		"rel_path":   "missing.txt",
+	}
+	resM1, _ := srv.handleRestoreReviewBackup(context.Background(), miss1)
+	var gateM map[string]any
+	_ = json.Unmarshal([]byte(resM1.Content[0].(mcp.TextContent).Text), &gateM)
+	miss2 := mcp.CallToolRequest{}
+	miss2.Params.Arguments = map[string]any{
+		"session_id":         "rev-2026-01",
+		"side":               "local",
+		"rel_path":           "missing.txt",
+		"confirmation_token": gateM["token"],
+	}
+	resM2, err := srv.handleRestoreReviewBackup(context.Background(), miss2)
+	if err != nil || !resM2.IsError {
+		t.Fatalf("expected error for missing file")
+	}
+	msg := resM2.Content[0].(mcp.TextContent).Text
+	if msg != "failed to restore review backup: backup file not found" {
+		t.Fatalf("expected sanitized error message, got: %q", msg)
+	}
+}

@@ -128,7 +128,10 @@ func (s *ReviewService) RestoreBackup(ctx context.Context, profileID, actor stri
 		if err := review.CopyLocalFileNoHardlink(srcAbs, dstAbs, req.TouchModTime); err != nil {
 			return nil, fmt.Errorf("failed restoring local backup: %w", err)
 		}
-		if req.MirrorToBothSides && s.Client != nil && remotePath != "" {
+		if req.MirrorToBothSides {
+			if s.Client == nil || remotePath == "" {
+				return nil, fmt.Errorf("restored locally, but remote client or remote path is not configured for mirroring")
+			}
 			localFs := review.FormatRemoteFs(localPath)
 			remoteFs := review.FormatRemoteFs(remotePath)
 			ok, err := s.Client.CopyFile(ctx, localFs, targetRel, remoteFs, targetRel)

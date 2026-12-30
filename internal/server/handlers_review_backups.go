@@ -18,7 +18,7 @@ func (s *Server) handleReviewBackupsList(w http.ResponseWriter, r *http.Request)
 	profileID := strings.TrimSpace(r.URL.Query().Get("profile_id"))
 	resp, err := s.ReviewService.ListBackups(r.Context(), profileID)
 	if err != nil {
-		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "failed to list review backups"})
 		return
 	}
 	writeJSON(w, http.StatusOK, resp)
@@ -51,9 +51,12 @@ func (s *Server) handleReviewBackupRestore(w http.ResponseWriter, r *http.Reques
 	resp, err := s.ReviewService.RestoreBackup(r.Context(), profileID, "USER", req)
 	if err != nil {
 		msg := err.Error()
-		if errors.Is(err, os.ErrNotExist) {
+		switch {
+		case errors.Is(err, os.ErrNotExist):
 			msg = "backup file not found"
-		} else if errors.Is(err, context.DeadlineExceeded) {
+		case errors.Is(err, os.ErrPermission):
+			msg = "backup access denied"
+		case errors.Is(err, context.DeadlineExceeded):
 			msg = "backup restore timed out"
 		}
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": msg})

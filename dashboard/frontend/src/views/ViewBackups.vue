@@ -100,8 +100,19 @@ function onModalKeydown(e: KeyboardEvent) {
   }
 }
 
+const targetPathValidationError = computed(() => {
+  const val = targetPath.value.trim()
+  if (!val) return null
+  if (val.includes('\\') || val.includes('\0')) return 'Path cannot contain backslashes or NUL bytes.'
+  if (val.startsWith('/')) return 'Target path must be relative to the sync root.'
+  if (val.split('/').some((seg) => seg === '..')) return 'Target path cannot contain parent traversal (..).'
+  if (val.toUpperCase().includes('RCLONE_TEST')) return 'Refusing to overwrite RCLONE_TEST canary file.'
+  return null
+})
+
 async function submitRestore() {
-  if (!selectedItem.value || restoring.value) return
+  if (!selectedItem.value || restoring.value || targetPathValidationError.value) return
+  const targetProfileId = activeProfileId.value
   restoring.value = true
   restoreError.value = null
   try {
@@ -113,8 +124,8 @@ async function submitRestore() {
       touch_mod_time: touchModTime.value,
       mirror_to_both_sides: mirrorToBothSides.value,
     }
-    const query = activeProfileId.value
-      ? `?profile_id=${encodeURIComponent(activeProfileId.value)}`
+    const query = targetProfileId
+      ? `?profile_id=${encodeURIComponent(targetProfileId)}`
       : ''
     const res = await api.post<RestoreBackupResponse>(
       `/api/review/backups/restore${query}`,
@@ -126,13 +137,22 @@ async function submitRestore() {
     )
     restoreDialogOpen.value = false
     selectedItem.value = null
-    await fetchBackups()
+    if (activeProfileId.value === targetProfileId) {
+      await fetchBackups()
+    }
   } catch (err: any) {
     const msg = err.message || 'Failed to restore backup'
-    restoreError.value = msg
+    if (activeProfileId.value === targetProfileId) {
+      restoreError.value = msg
+    }
     toast.error(msg, 'Restore Failed')
   } finally {
     restoring.value = false
+    if (activeProfileId.value !== targetProfileId) {
+      restoreDialogOpen.value = false
+      selectedItem.value = null
+      restoreError.value = null
+    }
   }
 }
 
@@ -181,7 +201,10 @@ onUnmounted(() => {
         <div class="bg-carbon-950 border border-carbon-800 rounded-lg px-3 py-1.5">
           <span class="text-carbon-400">Retention:</span>
           <span class="ml-1.5 font-mono text-carbon-100">
-            {{ data?.retention_ttl_hours ?? 0 }}h / {{ data?.retention_max_size_mb ? `${data.retention_max_size_mb} MB` : 'unlimited' }}
+            <template v-if="data">
+              {{ data.retention_ttl_hours }}h / {{ data.retention_max_size_mb ? `${data.retention_max_size_mb} MB` : 'unlimited' }}
+            </template>
+            <template v-else>—</template>
           </span>
         </div>
         <div class="bg-carbon-950 border border-carbon-800 rounded-lg px-3 py-1.5">
@@ -297,7 +320,8 @@ onUnmounted(() => {
           <button
             type="button"
             @click="closeRestoreModal"
-            class="text-carbon-400 hover:text-carbon-100 cursor-pointer"
+            :disabled="restoring"
+            class="text-carbon-400 hover:text-carbon-100 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
             aria-label="Close"
           >
             <i class="pi pi-times"></i>
@@ -314,6 +338,12 @@ onUnmounted(() => {
               placeholder="Defaults to original backup path"
               class="w-full bg-carbon-950 border border-carbon-700 rounded-lg px-3 py-2 font-mono text-carbon-100 placeholder-carbon-500 focus:outline-none focus:border-electric-500"
             />
+          </div>
+          <div
+            v-if="targetPathValidationError"
+            class="bg-amber-950/50 border border-amber-800/70 text-amber-200 rounded-lg px-3 py-2"
+          >
+            {{ targetPathValidationError }}
           </div>
           <div
             v-if="restoreError"
@@ -349,7 +379,7 @@ onUnmounted(() => {
           <button
             type="button"
             @click="submitRestore"
-            :disabled="restoring"
+            :disabled="restoring || !!targetPathValidationError"
             class="px-3 py-1.5 rounded-lg bg-electric-600 hover:bg-electric-500 text-white text-xs font-semibold cursor-pointer disabled:opacity-50"
           >
             <i v-if="restoring" class="pi pi-spin pi-spinner mr-1"></i>

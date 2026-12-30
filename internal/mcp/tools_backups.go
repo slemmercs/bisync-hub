@@ -2,7 +2,9 @@ package mcp
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"os"
 	"strings"
 	"time"
 
@@ -83,6 +85,9 @@ func (s *Server) handleRestoreReviewBackup(ctx context.Context, req mcp.CallTool
 	if strings.Contains(strings.ToUpper(targetPath), "RCLONE_TEST") {
 		return mcp.NewToolResultError("refusing to overwrite RCLONE_TEST canary file"), nil
 	}
+	if targetPath == "" {
+		targetPath = relPath
+	}
 
 	touchModTime := req.GetBool("touch_mod_time", false)
 	mirrorBoth := req.GetBool("mirror_to_both_sides", false)
@@ -125,7 +130,16 @@ func (s *Server) handleRestoreReviewBackup(ctx context.Context, req mcp.CallTool
 		MirrorToBothSides: mirrorBoth,
 	})
 	if err != nil {
-		return mcp.NewToolResultError(fmt.Sprintf("failed to restore review backup: %v", err)), nil
+		msg := err.Error()
+		switch {
+		case errors.Is(err, os.ErrNotExist):
+			msg = "backup file not found"
+		case errors.Is(err, os.ErrPermission):
+			msg = "backup access denied"
+		case errors.Is(err, context.DeadlineExceeded):
+			msg = "backup restore timed out"
+		}
+		return mcp.NewToolResultError(fmt.Sprintf("failed to restore review backup: %s", msg)), nil
 	}
 
 	return jsonResult(resp)
