@@ -157,6 +157,104 @@
             </p>
           </div>
         </div>
+
+        <!-- Doctor Self-Check & Redacted Diagnostic Bundle -->
+        <div class="bg-carbon-surface/80 rounded-xl border border-carbon-border p-4 space-y-3">
+          <div class="flex items-start justify-between gap-3 flex-wrap">
+            <div class="min-w-0">
+              <h3 class="text-xs font-bold text-white uppercase tracking-wider">Doctor Self-Check &amp; Redacted Bundle</h3>
+              <p class="text-[10px] text-slate-400 mt-0.5">
+                Read-only health checks plus a shareable diagnostic zip. Excludes rclone.conf, rc-secrets.env, raw bisync.env, and SQLite databases; scrubs webhook &amp; watchdog URLs.
+              </p>
+            </div>
+            <label class="flex items-center gap-1.5 text-[10px] text-slate-300 cursor-pointer select-none shrink-0">
+              <input
+                type="checkbox"
+                v-model="helpStore.selfCheckOffline"
+                class="rounded bg-carbon-canvas border-carbon-border text-electric-blue"
+              />
+              <span>Offline mode</span>
+            </label>
+          </div>
+
+          <div class="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              data-test="run-selfcheck-btn"
+              @click="helpStore.fetchSelfCheck()"
+              :disabled="helpStore.selfCheckLoading"
+              class="px-3 py-1.5 rounded-lg bg-electric-blue hover:bg-sky-400 text-black font-bold text-xs transition-colors flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+            >
+              <i class="pi" :class="helpStore.selfCheckLoading ? 'pi-spin pi-spinner' : 'pi-check-square'"></i>
+              <span>{{ helpStore.selfCheckLoading ? 'Checking...' : 'Run Self-Check' }}</span>
+            </button>
+
+            <button
+              type="button"
+              data-test="export-bundle-btn"
+              @click="helpStore.exportDiagnosticBundle()"
+              :disabled="helpStore.bundleExporting"
+              class="px-3 py-1.5 rounded-lg bg-carbon-canvas border border-carbon-border hover:border-electric-blue text-slate-200 hover:text-white font-bold text-xs transition-colors flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+            >
+              <i class="pi" :class="helpStore.bundleExporting ? 'pi-spin pi-spinner' : 'pi-download'"></i>
+              <span>{{ helpStore.bundleExporting ? 'Building zip...' : 'Download Redacted Bundle' }}</span>
+            </button>
+          </div>
+
+          <div v-if="helpStore.selfCheckError" class="p-2 rounded bg-rose-950/60 border border-rose-500/40 text-[10px] text-rose-300">
+            {{ helpStore.selfCheckError }}
+          </div>
+          <div v-if="helpStore.bundleError" class="p-2 rounded bg-rose-950/60 border border-rose-500/40 text-[10px] text-rose-300">
+            {{ helpStore.bundleError }}
+          </div>
+          <div v-if="helpStore.selfCheck" class="pt-3 border-t border-carbon-border/60 space-y-2.5">
+            <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 text-center text-[11px]">
+              <div class="p-2 rounded-lg bg-carbon-canvas border border-carbon-border">
+                <div class="text-emerald-400 font-bold">{{ helpStore.selfCheck.summary?.pass ?? 0 }}</div>
+                <div class="text-[9px] text-slate-500 uppercase">Pass</div>
+              </div>
+              <div class="p-2 rounded-lg bg-carbon-canvas border border-carbon-border">
+                <div class="text-amber-400 font-bold">{{ helpStore.selfCheck.summary?.warn ?? 0 }}</div>
+                <div class="text-[9px] text-slate-500 uppercase">Warn</div>
+              </div>
+              <div class="p-2 rounded-lg bg-carbon-canvas border border-carbon-border">
+                <div class="text-rose-400 font-bold">{{ helpStore.selfCheck.summary?.fail ?? 0 }}</div>
+                <div class="text-[9px] text-slate-500 uppercase">Fail</div>
+              </div>
+              <div class="p-2 rounded-lg bg-carbon-canvas border border-carbon-border">
+                <div class="text-slate-300 font-bold">{{ helpStore.selfCheck.system_info?.is_container ? 'Docker' : 'Host' }}</div>
+                <div class="text-[9px] text-slate-500 uppercase">Runtime</div>
+              </div>
+            </div>
+
+            <div class="space-y-2">
+              <div
+                v-for="item in helpStore.filteredSelfCheckItems"
+                :key="item.id"
+                class="p-2.5 rounded-lg border bg-carbon-canvas/80 space-y-1"
+                :class="item.status === 'PASS' ? 'border-carbon-border' : (item.status === 'WARN' ? 'border-amber-500/40' : 'border-rose-500/40')"
+              >
+                <div class="flex items-center justify-between gap-2">
+                  <div class="flex items-center gap-2 truncate">
+                    <span
+                      class="text-[9px] uppercase px-1.5 py-0.5 rounded font-bold shrink-0"
+                      :class="item.status === 'PASS' ? 'bg-emerald-950 text-emerald-400' : (item.status === 'WARN' ? 'bg-amber-950 text-amber-400' : 'bg-rose-950 text-rose-400')"
+                    >
+                      {{ item.status }}
+                    </span>
+                    <span class="font-bold text-white text-[11px] truncate">{{ item.name }}</span>
+                  </div>
+                  <span class="text-[9px] text-slate-500 uppercase shrink-0">{{ item.category }}</span>
+                </div>
+                <p class="text-[11px] text-slate-300">{{ item.message }}</p>
+                <p v-if="item.detail" class="text-[10px] text-slate-400 break-words">{{ item.detail }}</p>
+                <p v-if="item.hint && item.status !== 'PASS'" class="text-[10px] text-sky-300 break-words">
+                  Hint: {{ item.hint }}
+                </p>
+              </div>
+            </div>
+          </div>
+        </div>
       </div>
 
       <!-- TAB 2: SAFETY POLICIES -->

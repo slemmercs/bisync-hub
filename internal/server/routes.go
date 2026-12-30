@@ -9,6 +9,8 @@ func (s *Server) routes() {
 
 	s.Mux.HandleFunc("GET /api/health", s.handleDaemonHealth)
 	s.Mux.HandleFunc("GET /api/diagnostics", s.handleDiagnostics)
+	s.Mux.HandleFunc("GET /api/selfcheck", s.handleSelfCheck)
+	s.Mux.HandleFunc("POST /api/selfcheck/export", s.handleSelfCheckExport)
 	s.Mux.HandleFunc("GET /api/mcp/status", s.handleMCPStatus)
 	s.Mux.HandleFunc("GET /api/logs/bisync/raw", s.handleRawBisyncLog)
 	s.Mux.HandleFunc("GET /api/logs/bisync", s.handleBisyncLogs)

@@ -96,7 +96,7 @@ func mapGoTypeToTS(goType string) string {
 	}
 
 	switch t {
-	case "string", "CandidateCondition", "CandidateSide", "DiagnosticCheckStatus",
+	case "string", "CandidateCondition", "CandidateSide", "DiagnosticCheckStatus", "SelfCheckStatus",
 		"ProviderCategory", "SyncFSMState", "ProfileStatus", "ReviewMode",
 		"NotificationPreference", "ActionDecision", "ReviewSessionStatus",
 		"TransferOperation", "TransferStatus":

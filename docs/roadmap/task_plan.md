@@ -1,46 +1,34 @@
-# Task Plan: `.review_backups` Restore Browser UI & Max-Size Retention Pruner (#218)
+# Task Plan: CLI Doctor Self-Check & Redacted Diagnostic Bundle (#220)
 
 ## Goal
-Implement Issue #218: add `REVIEW_BACKUP_MAX_SIZE_MB` retention pruning, safe local/remote `.review_backups` browse & restore APIs (with conflict-mode-aware guidance and no mandatory `--resync`), immutable audit logging (`REVIEW_BACKUP_RESTORED`), and the Cockpit `Backups` UI tab.
+Implement `bisync-hub selfcheck`, Docker/NAS-aware read-only health checks (`audit.db` + `transfers.db`), redacted diagnostic zip export with dynamic webhook/watchdog URL scrubbing, HTTP endpoints, and a Settings Diagnostics tab.
 
 ## Tasks
 
-- [x] Task 1: Add `ReviewBackupMaxSizeMB` config & `RemoteDirEntry.Size` parsing
+- [x] Task 1: Add self-check models and read-only check runner with Docker/NAS checks
+  - **Scope**: `internal/models/selfcheck.go`, `internal/selfcheck/checks.go`, `internal/selfcheck/docker.go`, `internal/selfcheck/selfcheck_test.go`
+  - **Verification**: `go test -count=1 ./internal/selfcheck && go vet ./internal/selfcheck`
 
-  - **Scope**: `internal/config/config.go`, `internal/models/review.go`, `internal/core/client/fs_ops.go`, and tests
-  - **Verification**: `go test -count=1 ./internal/config ./internal/core/client`
+- [x] Task 2: Add redacted diagnostic bundle zip builder with dynamic webhook URL scrubbing
+  - **Scope**: `internal/selfcheck/bundle.go`, `internal/selfcheck/bundle_test.go`
+  - **Verification**: `go test -count=1 ./internal/selfcheck && go vet ./internal/selfcheck`
 
-- [x] Task 2: Implement size-based backup pruners & wire into `ReviewService.PruneBackups()`
+- [x] Task 3: Wire `bisync-hub selfcheck` CLI subcommand
+  - **Scope**: `cli_selfcheck.go`, `cli_selfcheck_test.go`, `main.go`
+  - **Verification**: `go test -count=1 . -run TestSelfCheck && go vet .`
 
-  - **Scope**: `internal/engine/review/backup_prune.go`, `internal/services/review_service.go`, and unit tests
-  - **Verification**: `go test -count=1 ./internal/engine/review ./internal/services -run Prune`
+- [x] Task 4: Add `GET /api/selfcheck` and `POST /api/selfcheck/export` endpoints + regenerate TS contracts
+  - **Scope**: `internal/server/handlers_selfcheck.go`, `internal/server/handlers_selfcheck_test.go`, `internal/server/routes.go`, `dashboard/frontend/src/types/models.gen.ts`
+  - **Verification**: `go test -count=1 ./internal/server -run TestHandleSelfCheck && make generate-ts`
 
-- [x] Task 3: Add `review_backup.go` models, regenerate TS contracts, and add `REVIEW_BACKUP_RESTORED` audit action
-
-  - **Scope**: `internal/models/review_backup.go`, `internal/audit/taxonomy.go`, `dashboard/frontend/src/types/models.gen.ts`
-  - **Verification**: `make generate-ts && go test -count=1 ./internal/models ./internal/audit`
-
-- [x] Task 4: Implement `backup_browse.go` engine helpers and `review_backups.go` service methods
-
-  - **Scope**: `internal/engine/review/backup_browse.go`, `internal/services/review_backups.go`, and unit tests
-  - **Verification**: `go test -count=1 ./internal/engine/review ./internal/services -run Backup`
-
-- [x] Task 5: Add `GET /api/review/backups` and `POST /api/review/backups/restore` HTTP handlers & routes
-
-  - **Scope**: `internal/server/handlers_review_backups.go`, route registration, and handler tests
-  - **Verification**: `go test -count=1 ./internal/server -run Backup`
-
-- [x] Task 6: Add Cockpit `Backups` tab (`ViewBackups.vue`), navigation link, and audit badge styling
-
-  - **Scope**: `dashboard/frontend/src/views/ViewBackups.vue`, `HeaderNavigation.vue`, `App.vue`, `utils/auditBadge.ts`, frontend build
+- [x] Task 5: Integrate Self-Check results & Redacted Bundle download into HelpDrawer Diagnostics tab
+  - **Scope**: `dashboard/frontend/src/components/HelpDrawer.vue` (or its Diagnostics child component) + Vitest test
   - **Verification**: `cd dashboard/frontend && npm run build`
 
-- [x] Task 7: Final verification (`./scripts/check.sh` and `go test -count=1 ./...`)
-
-  - **Scope**: Full repo pre-flight validation
+- [x] Task 6: Final pre-flight verification
+  - **Scope**: Full repository check
   - **Verification**: `./scripts/check.sh`
 
 ## Status Updates
 
-- 2026-12-30: Initialized plan from `implementation_plan.md` on branch `feat/review-backups-restore-and-prune` (branched from `main`).
-- 2026-12-30: All 7 tasks completed and verified (`./scripts/check.sh` 8/8 passed).
+- 2026-12-30: Initialized plan from `implementation_plan.md` on branch `feat/cli-selfcheck-diagnostic-bundle`.

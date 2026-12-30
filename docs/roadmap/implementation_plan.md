@@ -1,33 +1,33 @@
-# Implementation Plan: `.review_backups` Restore Browser UI & Max-Size Retention Pruner (#218)
+# Implementation Plan: CLI Doctor Self-Check (`bisync-hub selfcheck`) & Redacted Diagnostic Bundle (#220)
 
 ## Proposed Changes
 
-Implement Issue #218 on branch `feat/review-backups-restore-and-prune`:
+Implement Issue #220 on branch `feat/cli-selfcheck-diagnostic-bundle` with full Docker/NAS awareness:
 
-1. **Max-Size Retention Pruner**: Add `REVIEW_BACKUP_MAX_SIZE_MB` (default `0` = disabled) so `ReviewService.PruneBackups()` prunes oldest local and remote `.review_backups/` sessions when total size exceeds the cap, complementing `REVIEW_BACKUP_TTL_HOURS`.
-2. **Restore Browser API & Cockpit UI**: Safe browsing and explicit recovery of backed-up items from local `review_backups/` and remote `.review_backups/`, with immutable audit logging (`REVIEW_BACKUP_RESTORED`) and **conflict-mode-aware restore guidance** (no mandatory `--resync`).
+1. **Read-only Self-Check Engine (`internal/selfcheck/`)**: Reusable across CLI, HTTP API, and Settings UI with injectable dependencies for offline-safe and mocked unit testing.
+2. **Docker/NAS Specifics**: Container detection, `PUID` vs `os.Geteuid()` handling (avoiding false-positive `PUID=0` warnings on bare `docker exec`), `/config/rclone` symlink/writability/BOM/CRLF checks, `DASHBOARD_API_KEY` exposure warning when `DASHBOARD_HOST=0.0.0.0`, and Unraid `/mnt/user/` shfs WAL warning.
+3. **SQLite Integrity Checks**: Read-only `PRAGMA journal_mode` + `PRAGMA integrity_check` via `audit.OpenReadOnly` on both `audit.db` and `transfers.db` (skipping cleanly when `transfers.db` does not exist yet).
+4. **Redacted Diagnostic Bundle (`.zip`)**: Packages `selfcheck-report.json`, `config-sanitized.json`, and bounded redacted log tails (`logs/bisync.log`, `logs/rclone-daemon.log`). Runs structured JSON through `security.RedactSecrets`, log lines through `logger.MaskLine`, and dynamically scrubs configured `WebhookURL`, `WebhookURLs`, and `WatchdogPingURL` literal strings with `[REDACTED_URL]`.
+5. **CLI & API & UI**: `bisync-hub selfcheck [--env-file] [--json] [--export <path.zip>] [--offline] [--strict]`, `GET /api/selfcheck`, `POST /api/selfcheck/export`, and `SettingsDiagnosticsTab.vue` inside `ModalGlobalSettings.vue`.
 
 ### Affected Components & Packages
 
-- `internal/config/config.go`: Add `ReviewBackupMaxSizeMB float64` (`REVIEW_BACKUP_MAX_SIZE_MB`, default `0`).
-- `internal/models/review.go`: Add `Size int64` (`json:"size"`) to `RemoteDirEntry`.
-- `internal/core/client/fs_ops.go`: Parse `Size` from rclone RC `/operations/list` JSON in `ListRemoteEntries`.
-- `internal/engine/review/backup_prune.go`: Add `PruneBackupsBySize` and `PruneRemoteBackupsBySize` (oldest sessions first, canary/traversal safe, purge empty parent `.review_backups`).
-- `internal/services/review_service.go`: Wire size-based pruners into `PruneBackups()` when `ReviewBackupMaxSizeMB > 0`.
-- `internal/models/review_backup.go` (new): `ReviewBackupItem`, `ReviewBackupListResponse`, `RestoreBackupRequest`, `RestoreBackupResponse`.
-- `internal/engine/review/backup_browse.go` (new): `ListLocalBackups`, `ListRemoteBackups`, `CopyLocalFileNoHardlink`.
-- `internal/audit/taxonomy.go`: Add `ActionReviewBackupRestored Action = "REVIEW_BACKUP_RESTORED"`.
-- `internal/services/review_backups.go` (new): `ListBackups` and `RestoreBackup` supporting sibling copy default, `mirror_to_both_sides`, and opt-in `touch_mod_time`.
-- `internal/server/handlers_review_backups.go` (new): `GET /api/review/backups` and `POST /api/review/backups/restore`.
-- `dashboard/frontend/src/types/models.gen.ts`: Regenerated via `make generate-ts` (no shadow types).
-- `dashboard/frontend/src/views/ViewBackups.vue` (new), `HeaderNavigation.vue`, `App.vue`, `utils/auditBadge.ts`.
+- `internal/models/selfcheck.go` (new): `SelfCheckStatus`, `SelfCheckItem`, `SelfCheckSummary`, `SelfCheckSystemInfo`, `SelfCheckReport`.
+- `internal/selfcheck/checks.go` (new): Read-only check runner for `rclone`, remote OAuth probes (`preflight.ProbeRemoteHealth`), `RCLONE_TEST` canaries (`os.OpenRoot`), `audit.db` + `transfers.db` integrity, `ALLOWED_LOCAL_ROOTS` permissions + disk space (`preflight.CheckFreeDiskSpace`), and daemon/lock PID health (`lock.CheckPIDExists`).
+- `internal/selfcheck/docker.go` (new): Container detection, `PUID`/`PGID` vs `os.Geteuid()` check, `rclone.conf` symlink/writability/BOM/CRLF inspection via `os.OpenRoot`, `DASHBOARD_API_KEY` warning, and Unraid `/mnt/user/` hint.
+- `internal/selfcheck/bundle.go` (new): `BuildDiagnosticBundle` writing redacted zip bytes with atomic `.tmp.<pid>` + `os.Rename` helper for CLI export.
+- `internal/selfcheck/selfcheck_test.go` (new): Unit tests covering all check statuses, offline mode, SQLite integrity, Docker `PUID` vs `geteuid`, and planted secrets + webhook URLs.
+- `cli_selfcheck.go` (new) & `main.go`: Wire `selfcheck` subcommand.
+- `internal/server/handlers_selfcheck.go` (new) & `internal/server/routes.go`: `GET /api/selfcheck` and `POST /api/selfcheck/export`.
+- `dashboard/frontend/src/types/models.gen.ts`: Regenerated via `make generate-ts`.
+- `dashboard/frontend/src/components/settings/SettingsDiagnosticsTab.vue` (new) & `ModalGlobalSettings.vue`: Diagnostics tab to run self-check and download redacted zip.
 
-### Technical Strategy & Safety
+### Safety & Error Handling
 
-- **No mandatory `--resync`**: `rclone bisync` keeps its `.lst` baseline valid after single-file restores.
-- **Conflict-Mode-Agnostic Safety**: API returns effective `conflict_resolve` (`path1`, `path2`, `newer`, `older`, `larger`, `smaller`). UI defaults target path to a sibling copy (`<name>.restored-<timestamp>.<ext>`), offers `mirror_to_both_sides` when overwriting the original path, and keeps `touch_mod_time` opt-in (recommended for `newer`, warned against for `older`).
-- **Hardlink Isolation**: When `touch_mod_time` is true, local restore copies bytes instead of `os.Link` so the backup inode timestamp is never mutated.
-- **Confinement & Canary Protection**: Strict `IsValidSessionID`, `ResolveSafePath`, and `RCLONE_TEST` rejection on both browse/prune and restore.
+- All file checks/reads use `os.OpenRoot` to avoid symlink escapes and satisfy CodeQL `go/path-injection`.
+- Never bundles `rclone.conf`, `rc-secrets.env`, raw `bisync.env`, `audit.db`, or `transfers.db`.
+- Strictly read-only: never creates or migrates SQLite DBs, never truncates lockfiles, never mutates `rclone.conf`.
+- Non-zero exit code (`1`) on `FAIL` (or `WARN` when `--strict` is set).
 
 ## Verification Plan
 
