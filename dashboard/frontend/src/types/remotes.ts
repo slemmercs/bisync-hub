@@ -50,11 +50,9 @@ export interface CreateRemotePayload {
   remote_subpath?: string
   // Virtual encrypted overlay support
   encrypt_remote?: boolean
-  encrypted_overlay?: boolean
   crypt_password?: string
   crypt_password2?: string
   crypt_filename_encryption?: 'standard' | 'obfuscate' | 'off'
-  crypt_directory_name_encryption?: boolean
   // Hasher acceleration overlay support
   accelerate_hasher?: boolean
   hasher_hashes?: string[]

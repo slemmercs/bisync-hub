@@ -231,8 +231,9 @@ const canProceedToStep3 = computed(() => {
 })
 
 function selectProvider(p: ProviderCatalogItem) {
+  const prevDefaultName = selectedProvider.value ? `${selectedProvider.value.name}_remote` : ''
   selectedProvider.value = p
-  if (!form.value.remoteName) {
+  if (!form.value.remoteName || form.value.remoteName === prevDefaultName) {
     form.value.remoteName = `${p.name}_remote`
   }
   form.value.authMode = 'browser'
@@ -280,7 +281,6 @@ async function handleDeploy() {
     schedule: form.value.schedule,
     remote_subpath: form.value.remoteSubpath.trim() || undefined,
     encrypt_remote: form.value.encryptRemote,
-    encrypted_overlay: form.value.encryptRemote,
     crypt_password: form.value.encryptRemote ? form.value.cryptPassword.trim() : undefined,
     crypt_password2: form.value.encryptRemote && form.value.cryptPassword2.trim() ? form.value.cryptPassword2.trim() : undefined,
     crypt_filename_encryption: form.value.encryptRemote ? form.value.cryptFilenameEncryption : undefined,
