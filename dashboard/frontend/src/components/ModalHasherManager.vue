@@ -246,12 +246,27 @@
 </template>
 
 <script setup lang="ts">
-import { ref, computed, watch } from 'vue'
+import { ref, computed, watch, onUnmounted } from 'vue'
 import Dialog from 'primevue/dialog'
 import { useRemotesStore } from '../stores/remotes'
 import type { HasherWrapRequest } from '../types'
 
 const remotesStore = useRemotesStore()
+let autoCloseTimer: ReturnType<typeof setTimeout> | null = null
+let copyTimer: ReturnType<typeof setTimeout> | null = null
+
+function clearTimers() {
+  if (autoCloseTimer) {
+    clearTimeout(autoCloseTimer)
+    autoCloseTimer = null
+  }
+  if (copyTimer) {
+    clearTimeout(copyTimer)
+    copyTimer = null
+  }
+}
+
+onUnmounted(clearTimers)
 
 const activeTab = ref<'commands' | 'wrap'>('commands')
 
@@ -360,7 +375,9 @@ async function handleWrap() {
   try {
     await remotesStore.wrapHasher(req)
     wrapSuccess.value = `Successfully created Hasher accelerated remote "${req.name}" wrapping "${req.remote}"!`
-    setTimeout(() => {
+    if (autoCloseTimer) clearTimeout(autoCloseTimer)
+    autoCloseTimer = setTimeout(() => {
+      autoCloseTimer = null
       remotesStore.closeHasherManager()
     }, 1500)
   } catch (err: any) {
@@ -375,8 +392,10 @@ function copyOutput() {
   if (!text) return
   navigator.clipboard.writeText(text)
   copied.value = true
-  setTimeout(() => {
+  if (copyTimer) clearTimeout(copyTimer)
+  copyTimer = setTimeout(() => {
     copied.value = false
+    copyTimer = null
   }, 2000)
 }
 </script>

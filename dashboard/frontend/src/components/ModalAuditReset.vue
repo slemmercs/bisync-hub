@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref } from 'vue'
+import { ref, onUnmounted } from 'vue'
 import Dialog from 'primevue/dialog'
 import { useAuditStore } from '../stores/audit'
 
@@ -7,9 +7,20 @@ const auditStore = useAuditStore()
 const resetting = ref(false)
 const error = ref<string | null>(null)
 const backupArchive = ref<string | null>(null)
+let autoCloseTimer: ReturnType<typeof setTimeout> | null = null
+
+function clearAutoCloseTimer() {
+  if (autoCloseTimer) {
+    clearTimeout(autoCloseTimer)
+    autoCloseTimer = null
+  }
+}
+
+onUnmounted(clearAutoCloseTimer)
 
 function handleClose() {
   if (resetting.value) return
+  clearAutoCloseTimer()
   auditStore.resetModalOpen = false
   error.value = null
   backupArchive.value = null
@@ -23,7 +34,9 @@ async function handleConfirmReset() {
     if (res.backup) {
       backupArchive.value = res.backup
     }
-    setTimeout(() => {
+    clearAutoCloseTimer()
+    autoCloseTimer = setTimeout(() => {
+      autoCloseTimer = null
       handleClose()
     }, 1500)
   } catch (err: any) {

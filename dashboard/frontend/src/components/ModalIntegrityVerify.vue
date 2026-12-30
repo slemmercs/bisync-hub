@@ -14,6 +14,7 @@ const loading = ref(false)
 const polling = ref(false)
 const checkResult = ref<IntegrityCheckResult | null>(null)
 let pollTimer: ReturnType<typeof setInterval> | null = null
+let pollInFlight = false
 
 const profileId = computed(() => profilesStore.integrityTargetProfileId || '')
 
@@ -39,9 +40,11 @@ function startPolling() {
   stopPolling()
   polling.value = true
   pollTimer = setInterval(async () => {
-    if (!profileId.value) return
+    if (!profileId.value || pollInFlight) return
+    pollInFlight = true
     try {
       const res = await profilesStore.fetchIntegrityStatus(profileId.value)
+      if (!pollTimer || !profilesStore.integrityModalOpen) return
       checkResult.value = res
       if (res.status !== 'running') {
         stopPolling()
@@ -53,6 +56,8 @@ function startPolling() {
       }
     } catch (_) {
       stopPolling()
+    } finally {
+      pollInFlight = false
     }
   }, 1500)
 }

@@ -48,6 +48,7 @@ export const useRemoteAuthStore = defineStore('remoteAuth', () => {
   })
 
   let migrationTimer: ReturnType<typeof setTimeout> | null = null
+  let reconnectSeq = 0
 
   function clearMigrationTimer() {
     if (migrationTimer) {
@@ -69,6 +70,7 @@ export const useRemoteAuthStore = defineStore('remoteAuth', () => {
   }
 
   async function reconnectRemote(name: string, onRefresh: () => Promise<void>) {
+    const seq = ++reconnectSeq
     reconnecting.value = { ...reconnecting.value, [name]: true }
     reconnectModal.value = {
       show: true,
@@ -91,10 +93,12 @@ export const useRemoteAuthStore = defineStore('remoteAuth', () => {
         undefined,
         { timeoutMs: 185000 }
       )
+      if (seq !== reconnectSeq) return
       if (data && data.status === 'success') {
         reconnectModal.value.msg = data.msg || `Re-authenticated "${name}" successfully.`
         reconnectModal.value.authUrl = data.auth_url || null
         await onRefresh()
+        if (seq !== reconnectSeq) return
         if (auditModal.value.show) await viewAuthAudit()
       } else if (data && data.status === 'headless_required') {
         reconnectModal.value.headlessRequired = true
@@ -108,10 +112,13 @@ export const useRemoteAuthStore = defineStore('remoteAuth', () => {
         reconnectModal.value.authUrl = data?.auth_url || null
       }
     } catch (err: any) {
+      if (seq !== reconnectSeq) return
       reconnectModal.value.error = 'Network error: ' + (err.message || 'Unknown error')
     } finally {
       reconnecting.value = { ...reconnecting.value, [name]: false }
-      reconnectModal.value.loading = false
+      if (seq === reconnectSeq) {
+        reconnectModal.value.loading = false
+      }
     }
   }
 

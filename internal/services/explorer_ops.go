@@ -78,7 +78,7 @@ func (e *ExplorerService) DeleteItem(ctx context.Context, remote, path string, i
 				}
 			} else {
 				canaryBlocked := false
-				_ = fs.WalkDir(root.FS(), normRel, func(p string, d fs.DirEntry, err error) error {
+				walkErr := fs.WalkDir(root.FS(), normRel, func(p string, d fs.DirEntry, err error) error {
 					if err != nil {
 						return err
 					}
@@ -88,6 +88,9 @@ func (e *ExplorerService) DeleteItem(ctx context.Context, remote, path string, i
 					}
 					return nil
 				})
+				if walkErr != nil {
+					return models.DeleteResponse{Status: "error", Error: fmt.Sprintf("Canary check failed: %v", walkErr)}, nil
+				}
 				if canaryBlocked {
 					return models.DeleteResponse{Status: "error", Error: "Directory contains canary test file (RCLONE_TEST) and cannot be deleted"}, nil
 				}
@@ -120,27 +123,28 @@ func (e *ExplorerService) DeleteItem(ctx context.Context, remote, path string, i
 
 	remoteName := strings.TrimRight(remoteClean, ":") + ":"
 	if isDir {
-		if e.Canary != nil {
-			hasCanary, err := e.Canary.CheckCanaryInDir(ctx, remoteClean, cleanPath)
-			if err != nil {
-				return models.DeleteResponse{Status: "error", Error: fmt.Sprintf("Canary check failed: %v", err)}, nil
-			}
-			if hasCanary {
-				return models.DeleteResponse{Status: "error", Error: "Directory contains canary test file (RCLONE_TEST) and cannot be deleted"}, nil
-			}
+		if e.Canary == nil {
+			return models.DeleteResponse{Status: "error", Error: "Canary check failed: canary service not configured"}, nil
+		}
+		hasCanary, err := e.Canary.CheckCanaryInDir(ctx, remoteClean, cleanPath)
+		if err != nil {
+			return models.DeleteResponse{Status: "error", Error: fmt.Sprintf("Canary check failed: %v", err)}, nil
+		}
+		if hasCanary {
+			return models.DeleteResponse{Status: "error", Error: "Directory contains canary test file (RCLONE_TEST) and cannot be deleted"}, nil
 		}
 		ok, err := e.Client.PurgeDir(ctx, remoteName, cleanPath)
 		if err != nil || !ok {
 			return models.DeleteResponse{Status: "error", Error: fmt.Sprintf("Purge failed: %v", err)}, nil
 		}
-		return models.DeleteResponse{Status: "success", Fs: remoteName, Remote: cleanPath, Path: cleanPath}, nil
+		return models.DeleteResponse{Status: "success", Fs: remoteName, Remote: remoteClean, Path: cleanPath}, nil
 	}
 
 	ok, err := e.Client.DeleteFile(ctx, remoteName, cleanPath)
 	if err != nil || !ok {
 		return models.DeleteResponse{Status: "error", Error: fmt.Sprintf("Delete file failed: %v", err)}, nil
 	}
-	return models.DeleteResponse{Status: "success", Fs: remoteName, Remote: cleanPath, Path: cleanPath}, nil
+	return models.DeleteResponse{Status: "success", Fs: remoteName, Remote: remoteClean, Path: cleanPath}, nil
 }
 
 // UploadFile saves a streamed file to the specified remote directory, enforcing path jails and canary protection.
