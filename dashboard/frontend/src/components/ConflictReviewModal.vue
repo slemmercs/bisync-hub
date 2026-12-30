@@ -10,6 +10,7 @@ import { useAuditStore } from '../stores/audit'
 import { useExplorerStore } from '../stores/explorer'
 import { useToastNotification } from '../composables/useToastNotification'
 import { formatBytes } from '../composables/useFormatters'
+import { useConflictReviewFilters } from '../composables/useConflictReviewFilters'
 import ModalCompare from './ModalCompare.vue'
 import ModalFilePreview from './ModalFilePreview.vue'
 import {
@@ -22,7 +23,7 @@ import {
   joinRemotePath,
   normalizeProfileRemote,
 } from '../utils/conflict-metadata'
-import type { ActionDecision, ConflictCandidate, DeletionCandidate } from '../types/models'
+import type { ActionDecision, ConflictCandidate } from '../types/models'
 import type { FileCompareResponse, FilePreviewResponse } from '../types/explorer'
 
 const props = defineProps<{
@@ -278,19 +279,26 @@ watch(
   }
 )
 
-const isResyncBaseline = computed(() => {
-  return telemetryStore.pendingDeletions?.condition === 'RESYNC_BASELINE'
-})
+const pendingDeletions = computed(() => telemetryStore.pendingDeletions)
 
-const resyncConfirmationToken = computed<string | undefined>(() => {
-  return telemetryStore.pendingDeletions?.condition === 'RESYNC_BASELINE'
-    ? (telemetryStore.pendingDeletions?.ticket_id || telemetryStore.pendingDeletions?.confirmation_token)
-    : undefined
-})
-
-const resyncZeroDelta = computed<boolean>(() => {
-  return telemetryStore.pendingDeletions?.condition === 'RESYNC_BASELINE' && telemetryStore.pendingDeletions?.zero_delta === true
-})
+const {
+  isResyncBaseline,
+  resyncConfirmationToken,
+  resyncZeroDelta,
+  normalConflicts,
+  normalDeletions,
+  resyncItems,
+  hasSyntheticResync,
+  filteredConflicts,
+  filteredDeletions,
+  filteredRawDeletions,
+  filteredResyncItems,
+  conflictsCount,
+  deletionsCount,
+  resyncCount,
+  stagedCount,
+  canRollback,
+} = useConflictReviewFilters(session, pendingDeletions, searchQuery)
 
 watch(
   [() => props.visible, activeTab, isResyncBaseline, resyncConfirmationToken],
@@ -303,98 +311,6 @@ watch(
   },
   { immediate: true }
 )
-
-// Normal conflicts
-const normalConflicts = computed<ConflictCandidate[]>(() => {
-  if (isResyncBaseline.value) return []
-  return (session.value?.conflicts || []).filter((c) => c.condition !== 'RESYNC_BASELINE')
-})
-
-// Normal deletions
-const normalDeletions = computed<DeletionCandidate[]>(() => {
-  if (isResyncBaseline.value) return []
-  return (session.value?.deletions || []).filter((d) => d.condition !== 'RESYNC_BASELINE')
-})
-
-// Resync items
-const resyncItems = computed<Array<{ id: string; name: string; path: string; type: 'conflict' | 'deletion'; decision?: ActionDecision | string; size?: number; recommendation?: any; isSynthetic?: boolean }>>(() => {
-  const list: Array<{ id: string; name: string; path: string; type: 'conflict' | 'deletion'; decision?: ActionDecision | string; size?: number; recommendation?: any; isSynthetic?: boolean }> = []
-  for (const c of session.value?.conflicts || []) {
-    if (isResyncBaseline.value || c.condition === 'RESYNC_BASELINE') {
-      list.push({ id: c.id, name: c.name || c.path, path: c.path, type: 'conflict', decision: c.decision, size: c.local_size || c.remote_size, recommendation: c.recommendation, isSynthetic: false })
-    }
-  }
-  for (const d of session.value?.deletions || []) {
-    if (isResyncBaseline.value || d.condition === 'RESYNC_BASELINE') {
-      list.push({ id: d.id, name: d.name || d.path, path: d.path, type: 'deletion', decision: d.decision, size: d.size, recommendation: d.recommendation, isSynthetic: false })
-    }
-  }
-
-  if (list.length === 0 && telemetryStore.pendingDeletions?.files) {
-    const seen = new Set<string>()
-    for (let i = 0; i < telemetryStore.pendingDeletions.files.length; i++) {
-      const f = telemetryStore.pendingDeletions.files[i]?.trim()
-      if (!f || seen.has(f)) continue
-      seen.add(f)
-      list.push({
-        id: `resync-file-${seen.size - 1}`,
-        name: f,
-        path: f,
-        type: 'conflict',
-        isSynthetic: true,
-      })
-    }
-  }
-  return list
-})
-
-const hasSyntheticResync = computed<boolean>(() => {
-  return resyncItems.value.some((r) => r.isSynthetic)
-})
-
-// Search filtered lists
-const filteredConflicts = computed(() => {
-  const q = searchQuery.value.trim().toLowerCase()
-  if (!q) return normalConflicts.value
-  return normalConflicts.value.filter((c) => (c.path && c.path.toLowerCase().includes(q)) || (c.name && c.name.toLowerCase().includes(q)))
-})
-
-const filteredDeletions = computed(() => {
-  const q = searchQuery.value.trim().toLowerCase()
-  if (!q) return normalDeletions.value
-  return normalDeletions.value.filter((d) => (d.path && d.path.toLowerCase().includes(q)) || (d.name && d.name.toLowerCase().includes(q)))
-})
-
-const filteredRawDeletions = computed(() => {
-  const q = searchQuery.value.trim().toLowerCase()
-  const files = telemetryStore.pendingDeletions?.files || []
-  if (!q) return files
-  return files.filter((f) => f.toLowerCase().includes(q))
-})
-
-const filteredResyncItems = computed(() => {
-  const q = searchQuery.value.trim().toLowerCase()
-  if (!q) return resyncItems.value
-  return resyncItems.value.filter((item) => (item.path && item.path.toLowerCase().includes(q)) || (item.name && item.name.toLowerCase().includes(q)))
-})
-
-// Counts
-const conflictsCount = computed(() => normalConflicts.value.length)
-const deletionsCount = computed(() => normalDeletions.value.length || (telemetryStore.pendingDeletions?.total_count || 0))
-const resyncCount = computed(() => resyncItems.value.length)
-
-const stagedCount = computed(() => {
-  const cCount = (session.value?.conflicts || []).filter((c) => !!c.decision).length
-  const dCount = (session.value?.deletions || []).filter((d) => !!d.decision).length
-  return cCount + dCount
-})
-
-const canRollback = computed<boolean>(() => {
-  if (!session.value) return false
-  const status = (session.value.status || '').toUpperCase()
-  const hasWal = Array.isArray(session.value.actions) && session.value.actions.length > 0
-  return status === 'APPLIED' || status === 'RESOLVED' || hasWal
-})
 
 // Multi-select helpers
 function toggleSelect(set: Set<string>, id: string) {
