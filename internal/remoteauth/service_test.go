@@ -781,6 +781,43 @@ func TestContinueConfig_MultiStepOneDriveFlow(t *testing.T) {
 	}
 }
 
+func TestContinueConfig_ValidationAndRedaction(t *testing.T) {
+	rcCalled := false
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		rcCalled = true
+		_ = json.NewEncoder(w).Encode(map[string]any{
+			"Error": "token rejected: bearer ya29.secret_token_value",
+		})
+	}))
+	defer server.Close()
+
+	svc := NewRemoteAuthService(&config.Config{}, client.NewRcloneClient(server.URL, "", ""), nil)
+
+	// SEC-P1-01: Empty state -> ErrInvalidConfigState, no RC call
+	if _, err := svc.ContinueConfig(context.Background(), "onedrive_remote", "", "foo"); !errors.Is(err, ErrInvalidConfigState) {
+		t.Fatalf("expected ErrInvalidConfigState for empty state, got %v", err)
+	}
+	// SEC-P1-02: Control char / oversized state -> ErrInvalidConfigState, no RC call
+	if _, err := svc.ContinueConfig(context.Background(), "onedrive_remote", "choose_drive\n--rc-no-auth", "foo"); !errors.Is(err, ErrInvalidConfigState) {
+		t.Fatalf("expected ErrInvalidConfigState for newline state, got %v", err)
+	}
+	if _, err := svc.ContinueConfig(context.Background(), "onedrive_remote", strings.Repeat("a", maxConfigStateLen+1), "foo"); !errors.Is(err, ErrInvalidConfigState) {
+		t.Fatalf("expected ErrInvalidConfigState for oversized state, got %v", err)
+	}
+	if rcCalled {
+		t.Fatal("expected RC /config/update not to be called for invalid states")
+	}
+
+	// SEC-P2-01: RC resp.Error secret is redacted before returning/logging
+	resp, err := svc.ContinueConfig(context.Background(), "onedrive_remote", "choose_drive", "drv-123")
+	if err == nil {
+		t.Fatal("expected error when RC returns Error field")
+	}
+	if strings.Contains(resp.Error, "ya29.secret_token_value") || strings.Contains(err.Error(), "ya29.secret_token_value") {
+		t.Fatalf("expected bearer token to be redacted, got resp.Error=%q err=%q", resp.Error, err.Error())
+	}
+}
+
 func TestUpdateCredentials_CacheInvalidation(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")

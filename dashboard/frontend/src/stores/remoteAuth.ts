@@ -177,6 +177,7 @@ export const useRemoteAuthStore = defineStore('remoteAuth', () => {
     result: string,
     onRefresh: () => Promise<void>
   ): Promise<ReconnectResponse | null> {
+    const seq = ++reconnectSeq
     reconnectModal.value.submittingConfig = true
     reconnectModal.value.configError = null
     try {
@@ -184,11 +185,13 @@ export const useRemoteAuthStore = defineStore('remoteAuth', () => {
         `/api/remotes/${encodeURIComponent(name)}/config/continue`,
         { state, result }
       )
+      if (seq !== reconnectSeq) return null
       if (data && data.status === 'config_step_required') {
         reconnectModal.value.configState = data.config_state || null
         reconnectModal.value.configOption = data.config_option || null
         reconnectModal.value.msg = data.msg || `Additional configuration step required (${data.config_state || 'pending'}).`
         await onRefresh()
+        if (seq !== reconnectSeq) return null
         if (auditModal.value.show) await viewAuthAudit()
         return data
       }
@@ -199,17 +202,21 @@ export const useRemoteAuthStore = defineStore('remoteAuth', () => {
         reconnectModal.value.error = null
         reconnectModal.value.msg = data.msg || `Configuration completed for "${name}".`
         await onRefresh()
+        if (seq !== reconnectSeq) return null
         if (auditModal.value.show) await viewAuthAudit()
         return data
       }
       reconnectModal.value.configError = data?.error || 'Failed to continue configuration.'
       return null
     } catch (err: any) {
+      if (seq !== reconnectSeq) return null
       reconnectModal.value.configError =
         err?.data?.error || err?.message || 'Failed to continue configuration.'
       return null
     } finally {
-      reconnectModal.value.submittingConfig = false
+      if (seq === reconnectSeq) {
+        reconnectModal.value.submittingConfig = false
+      }
     }
   }
 

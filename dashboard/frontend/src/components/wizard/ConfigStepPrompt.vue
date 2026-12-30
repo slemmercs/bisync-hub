@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, watch } from 'vue'
+import { computed, ref, watch } from 'vue'
 import type { ConfigOption } from '../../types/models.gen'
 
 const props = defineProps<{
@@ -34,7 +34,12 @@ watch(
   { immediate: true }
 )
 
+const isSubmitDisabled = computed(
+  () => Boolean(props.loading) || (Boolean(props.configOption?.required) && !selectedValue.value.trim())
+)
+
 function handleSubmit() {
+  if (isSubmitDisabled.value) return
   emit('submit', selectedValue.value)
 }
 </script>
@@ -92,7 +97,7 @@ function handleSubmit() {
       </button>
       <button
         type="button"
-        :disabled="loading"
+        :disabled="isSubmitDisabled"
         @click="handleSubmit"
         class="px-3.5 py-1.5 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-black font-bold text-[11px] font-mono cursor-pointer disabled:opacity-40 flex items-center gap-1.5"
       >

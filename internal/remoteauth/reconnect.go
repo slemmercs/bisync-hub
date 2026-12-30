@@ -13,13 +13,18 @@ import (
 	"strings"
 	"time"
 
+	"github.com/slemmercs/rclone-bisync/internal/core/logger"
 	"github.com/slemmercs/rclone-bisync/internal/core/notifier"
 	"github.com/slemmercs/rclone-bisync/internal/models"
 )
 
+const maxConfigStateLen = 128
+
 var (
 	// ErrInvalidToken indicates a malformed or empty OAuth token JSON payload.
 	ErrInvalidToken = errors.New("invalid OAuth token JSON")
+	// ErrInvalidConfigState indicates an empty, oversized, or malformed multi-step config state.
+	ErrInvalidConfigState = errors.New("invalid config continuation state")
 	// ErrClientNotConfigured indicates the Rclone RC client is nil.
 	ErrClientNotConfigured = errors.New("rclone client not configured")
 )
@@ -259,8 +264,12 @@ func (s *RemoteAuthService) ContinueConfig(ctx context.Context, remoteName, stat
 	cleanName := strings.TrimRight(strings.TrimSpace(remoteName), ":")
 	cleanState := strings.TrimSpace(state)
 	if cleanState == "" {
-		err := fmt.Errorf("%w: config state cannot be empty", ErrInvalidToken)
+		err := fmt.Errorf("%w: config state cannot be empty", ErrInvalidConfigState)
 		return models.ReconnectResponse{Status: "error", Remote: cleanName, Error: "Config state cannot be empty"}, err
+	}
+	if len(cleanState) > maxConfigStateLen || strings.ContainsAny(cleanState, "\r\n") {
+		err := fmt.Errorf("%w: config state is malformed", ErrInvalidConfigState)
+		return models.ReconnectResponse{Status: "error", Remote: cleanName, Error: "Config state is malformed"}, err
 	}
 	if s.Client == nil {
 		return models.ReconnectResponse{Status: "error", Remote: cleanName, Error: ErrClientNotConfigured.Error()}, ErrClientNotConfigured
@@ -281,8 +290,9 @@ func (s *RemoteAuthService) ContinueConfig(ctx context.Context, remoteName, stat
 		return models.ReconnectResponse{Status: "error", Remote: cleanName, Error: fmt.Sprintf("Failed to continue configuration: %v", err)}, err
 	}
 	if resp != nil && strings.TrimSpace(resp.Error) != "" {
-		s.logAuditEvent("oauth_config_step_failed", cleanName, "failed", resp.Error)
-		return models.ReconnectResponse{Status: "error", Remote: cleanName, Error: resp.Error}, fmt.Errorf("%s", resp.Error)
+		safeErr := logger.RedactString(strings.TrimSpace(resp.Error))
+		s.logAuditEvent("oauth_config_step_failed", cleanName, "failed", safeErr)
+		return models.ReconnectResponse{Status: "error", Remote: cleanName, Error: safeErr}, fmt.Errorf("%s", safeErr)
 	}
 
 	if resp != nil && strings.TrimSpace(resp.State) != "" {

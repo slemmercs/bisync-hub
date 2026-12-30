@@ -249,6 +249,7 @@ const showPendingToken = ref<boolean>(false)
 const submittingPendingToken = ref<boolean>(false)
 const copiedPendingCmd = ref<boolean>(false)
 let copyTimer: ReturnType<typeof setTimeout> | null = null
+let wizardConfigSeq = 0
 
 const pendingAuthorizeCommand = computed(() => {
   const raw = selectedProvider.value?.name || ''
@@ -272,6 +273,7 @@ async function copyPendingAuthorizeCommand() {
 
 async function handleContinuePendingConfig(result: string) {
   if (!pendingConfigRemote.value || !pendingConfigState.value) return
+  const seq = ++wizardConfigSeq
   submittingPendingConfig.value = true
   pendingConfigError.value = null
   try {
@@ -280,6 +282,7 @@ async function handleContinuePendingConfig(result: string) {
       pendingConfigState.value,
       result
     )
+    if (seq !== wizardConfigSeq) return
     if (!res) {
       pendingConfigError.value =
         remotesStore.reconnectModal.configError || 'Failed to continue configuration.'
@@ -298,9 +301,12 @@ async function handleContinuePendingConfig(result: string) {
     infoMsg.value = null
     remotesStore.closeWizard()
   } catch (e: any) {
+    if (seq !== wizardConfigSeq) return
     pendingConfigError.value = e?.message || 'Failed to continue configuration.'
   } finally {
-    submittingPendingConfig.value = false
+    if (seq === wizardConfigSeq) {
+      submittingPendingConfig.value = false
+    }
   }
 }
 
@@ -375,6 +381,7 @@ function clearSensitiveFields() {
 }
 
 onUnmounted(() => {
+  wizardConfigSeq++
   if (copyTimer) {
     clearTimeout(copyTimer)
     copyTimer = null
@@ -390,6 +397,7 @@ watch(
         selectProvider(remotesStore.selectedProvider)
       }
     } else {
+      wizardConfigSeq++
       if (copyTimer) {
         clearTimeout(copyTimer)
         copyTimer = null
@@ -403,6 +411,7 @@ watch(
       pendingConfigState.value = null
       pendingConfigOption.value = null
       pendingConfigError.value = null
+      submittingPendingConfig.value = false
       copiedPendingCmd.value = false
       form.value = defaultForm()
     }

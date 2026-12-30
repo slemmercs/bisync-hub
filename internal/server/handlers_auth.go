@@ -141,7 +141,7 @@ func (s *Server) handleRemoteConfigContinue(w http.ResponseWriter, r *http.Reque
 	resp, err := s.AuthService.ContinueConfig(r.Context(), name, req.State, req.Result)
 	if err != nil {
 		status := http.StatusInternalServerError
-		if errors.Is(err, remoteauth.ErrInvalidToken) {
+		if errors.Is(err, remoteauth.ErrInvalidConfigState) || errors.Is(err, remoteauth.ErrInvalidToken) {
 			status = http.StatusBadRequest
 		}
 		writeJSON(w, status, resp)

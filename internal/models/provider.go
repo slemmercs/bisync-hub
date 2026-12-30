@@ -1,6 +1,8 @@
 package models
 
 import (
+	"math"
+	"strconv"
 	"strings"
 )
 
@@ -187,6 +189,12 @@ func ParseConfigOption(raw map[string]any) *ConfigOption {
 				opt.Default = "true"
 			} else {
 				opt.Default = "false"
+			}
+		case float64:
+			if tv == math.Trunc(tv) {
+				opt.Default = strconv.FormatInt(int64(tv), 10)
+			} else {
+				opt.Default = strconv.FormatFloat(tv, 'f', -1, 64)
 			}
 		}
 	}
