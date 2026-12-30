@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -286,11 +287,14 @@ func (s *RemoteAuthService) ContinueConfig(ctx context.Context, remoteName, stat
 		},
 	)
 	if err != nil {
+		safeErr := logger.RedactString(err.Error())
+		slog.Warn("remote config continue failed", "remote", cleanName, "state", cleanState, "error", safeErr)
 		s.logAuditEvent("oauth_config_step_failed", cleanName, "failed", "Failed to advance remote configuration step")
-		return models.ReconnectResponse{Status: "error", Remote: cleanName, Error: fmt.Sprintf("Failed to continue configuration: %v", err)}, err
+		return models.ReconnectResponse{Status: "error", Remote: cleanName, Error: fmt.Sprintf("Failed to continue configuration: %s", safeErr)}, err
 	}
 	if resp != nil && strings.TrimSpace(resp.Error) != "" {
 		safeErr := logger.RedactString(strings.TrimSpace(resp.Error))
+		slog.Warn("remote config continue rejected by rclone", "remote", cleanName, "state", cleanState, "error", safeErr)
 		s.logAuditEvent("oauth_config_step_failed", cleanName, "failed", safeErr)
 		return models.ReconnectResponse{Status: "error", Remote: cleanName, Error: safeErr}, fmt.Errorf("%s", safeErr)
 	}
