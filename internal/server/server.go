@@ -28,6 +28,7 @@ type Server struct {
 	inflightMu              sync.RWMutex
 	configMu                sync.RWMutex
 	backupBusy              atomic.Bool
+	selfCheckBusy           atomic.Bool
 	Container               *app.Container
 	Config                  *config.Config
 	SyncService             *services.SyncService

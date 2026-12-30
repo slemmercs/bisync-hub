@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -122,21 +123,39 @@ func BuildDiagnosticBundle(opts BundleOptions) ([]byte, error) {
 	return buf.Bytes(), nil
 }
 
-// WriteBundleAtomic writes diagnostic bundle bytes atomically with mode 0600.
+// WriteBundleAtomic writes diagnostic bundle bytes atomically with mode 0600 using a random temp file.
 func WriteBundleAtomic(targetPath string, data []byte) error {
 	clean := filepath.Clean(targetPath)
 	dir := filepath.Dir(clean)
 	if err := os.MkdirAll(dir, 0700); err != nil {
 		return err
 	}
-	tmpPath := fmt.Sprintf("%s.tmp.%d", clean, os.Getpid())
-	if err := os.WriteFile(tmpPath, data, 0600); err != nil {
+	tmp, err := os.CreateTemp(dir, filepath.Base(clean)+".tmp.*")
+	if err != nil {
+		return err
+	}
+	tmpPath := tmp.Name()
+	cleanup := true
+	defer func() {
+		if cleanup {
+			_ = os.Remove(tmpPath)
+		}
+	}()
+	if _, err := tmp.Write(data); err != nil {
+		_ = tmp.Close()
+		return err
+	}
+	if err := tmp.Chmod(0600); err != nil {
+		_ = tmp.Close()
+		return err
+	}
+	if err := tmp.Close(); err != nil {
 		return err
 	}
 	if err := os.Rename(tmpPath, clean); err != nil {
-		_ = os.Remove(tmpPath)
 		return err
 	}
+	cleanup = false
 	return nil
 }
 
@@ -179,6 +198,17 @@ func collectSecretURLs(cfg *config.Config) []string {
 		add(entry)
 	}
 	add(cfg.WatchdogPingURL)
+	for _, h := range strings.Split(cfg.WebhookHeaders, "\n") {
+		if _, val, ok := strings.Cut(h, ":"); ok {
+			add(val)
+		}
+	}
+	// Also strip trailing-slash variants so slightly normalized URLs are redacted.
+	for _, u := range append([]string(nil), out...) {
+		if trimmed := strings.TrimRight(u, "/"); trimmed != "" && trimmed != u {
+			add(trimmed)
+		}
+	}
 	return out
 }
 
@@ -197,14 +227,14 @@ func scrubLine(line string, secretURLs []string) string {
 
 func marshalRedactedJSON(v interface{}, secretURLs []string) ([]byte, error) {
 	redacted := security.RedactSecrets(v)
-	raw, err := json.MarshalIndent(redacted, "", "  ")
-	if err != nil {
+	var buf bytes.Buffer
+	enc := json.NewEncoder(&buf)
+	enc.SetEscapeHTML(false)
+	enc.SetIndent("", "  ")
+	if err := enc.Encode(redacted); err != nil {
 		return nil, err
 	}
-	if len(secretURLs) == 0 {
-		return raw, nil
-	}
-	s := string(raw)
+	s := buf.String()
 	for _, u := range secretURLs {
 		if u != "" && strings.Contains(s, u) {
 			s = strings.ReplaceAll(s, u, redactedURL)
@@ -220,15 +250,28 @@ func readRedactedLogTail(logPath string, maxLines, maxBytes int, secretURLs []st
 	}
 	defer root.Close()
 
-	data, err := root.ReadFile(filepath.Base(logPath))
+	f, err := root.Open(filepath.Base(logPath))
 	if err != nil {
 		if os.IsNotExist(err) {
 			return nil, false, nil
 		}
 		return nil, false, err
 	}
-	if len(data) > maxBytes {
-		data = data[len(data)-maxBytes:]
+	defer f.Close()
+
+	info, err := f.Stat()
+	if err != nil {
+		return nil, false, err
+	}
+	limit := int64(maxBytes)
+	if info.Size() > limit {
+		if _, err := f.Seek(info.Size()-limit, io.SeekStart); err != nil {
+			return nil, false, err
+		}
+	}
+	data, err := io.ReadAll(io.LimitReader(f, limit))
+	if err != nil {
+		return nil, false, err
 	}
 
 	lines := strings.Split(string(data), "\n")

@@ -111,4 +111,15 @@ func TestHandleSelfCheck_GetAndExport(t *testing.T) {
 	if !foundReport {
 		t.Error("expected selfcheck-report.json in diagnostic bundle")
 	}
+
+	// 3. Concurrent export while busy returns HTTP 429.
+	srv.selfCheckBusy.Store(true)
+	busyReq := httptest.NewRequest(http.MethodPost, "/api/selfcheck/export?offline=true", nil)
+	busyReq.Header.Set("X-Dashboard-Request", "1")
+	busyRec := httptest.NewRecorder()
+	srv.ServeHTTP(busyRec, busyReq)
+	srv.selfCheckBusy.Store(false)
+	if busyRec.Code != http.StatusTooManyRequests {
+		t.Fatalf("expected 429 when export already in progress, got %d", busyRec.Code)
+	}
 }

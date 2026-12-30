@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/slemmercs/rclone-bisync/internal/config"
@@ -104,5 +105,96 @@ func TestBuildDiagnosticBundle_RedactsPlantedSecretsAndWebhookURLs(t *testing.T)
 	}
 	if !strings.Contains(files["logs/bisync.log"], "[REDACTED_URL]") {
 		t.Fatalf("expected [REDACTED_URL] marker in logs/bisync.log, got:\n%s", files["logs/bisync.log"])
+	}
+}
+
+func TestBuildDiagnosticBundle_BoundedTailAndAmpersandURLRedaction(t *testing.T) {
+	tmp := t.TempDir()
+	logFile := filepath.Join(tmp, "bisync.log")
+	bigLog := strings.Repeat("A", 16*1024) + "\nTAIL_MARKER\n"
+	if err := os.WriteFile(logFile, []byte(bigLog), 0600); err != nil {
+		t.Fatal(err)
+	}
+
+	plantedURL := "https://example.test/hook?k=1&token=supersecretvalue/"
+	plantedHeaderVal := "hdr-secret-998877"
+	cfg := &config.Config{
+		BaseDir:        tmp,
+		LogFile:        logFile,
+		WebhookURL:     plantedURL,
+		WebhookHeaders: "X-Custom-Auth: " + plantedHeaderVal,
+	}
+	report := models.SelfCheckReport{
+		Status: models.SelfCheckStatusWarn,
+		Checks: []models.SelfCheckItem{{
+			ID:      "url_amp",
+			Name:    "URL Ampersand Test",
+			Status:  models.SelfCheckStatusWarn,
+			Message: "failed calling " + plantedURL + " header=" + plantedHeaderVal,
+		}},
+	}
+
+	data, err := BuildDiagnosticBundle(BundleOptions{
+		Report:      report,
+		Config:      cfg,
+		MaxLogBytes: 1024,
+	})
+	if err != nil {
+		t.Fatalf("BuildDiagnosticBundle: %v", err)
+	}
+	zr, err := zip.NewReader(bytes.NewReader(data), int64(len(data)))
+	if err != nil {
+		t.Fatalf("invalid zip: %v", err)
+	}
+	for _, f := range zr.File {
+		rc, err := f.Open()
+		if err != nil {
+			t.Fatal(err)
+		}
+		b, _ := io.ReadAll(rc)
+		_ = rc.Close()
+		content := string(b)
+		if f.Name == "logs/bisync.log" {
+			if len(b) > 1024 {
+				t.Fatalf("expected tail <= 1024 bytes, got %d", len(b))
+			}
+			if !strings.Contains(content, "TAIL_MARKER") {
+				t.Fatalf("expected TAIL_MARKER in bounded tail, got %q", content)
+			}
+		}
+		if strings.Contains(content, "supersecretvalue") || strings.Contains(content, plantedHeaderVal) {
+			t.Fatalf("secret leaked in %s: %s", f.Name, content)
+		}
+	}
+}
+
+func TestWriteBundleAtomic_ConcurrentNoLeftoverTempFiles(t *testing.T) {
+	tmp := t.TempDir()
+	target := filepath.Join(tmp, "diag.zip")
+	payload := []byte("zip-bytes")
+
+	var wg sync.WaitGroup
+	errs := make(chan error, 8)
+	for i := 0; i < 8; i++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			if err := WriteBundleAtomic(target, payload); err != nil {
+				errs <- err
+			}
+		}()
+	}
+	wg.Wait()
+	close(errs)
+	for err := range errs {
+		t.Fatalf("WriteBundleAtomic failed: %v", err)
+	}
+
+	entries, err := os.ReadDir(tmp)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(entries) != 1 || entries[0].Name() != "diag.zip" {
+		t.Fatalf("expected only diag.zip with no leftover temp files, got %v", entries)
 	}
 }

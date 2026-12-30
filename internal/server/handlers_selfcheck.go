@@ -24,6 +24,9 @@ func (s *Server) selfCheckOptions(cfg *config.Config, offline bool) selfcheck.Op
 		Version:  s.Version,
 		Offline:  offline,
 	}
+	if s.Container != nil && s.Container.Client != nil {
+		opts.ProbeClient = s.Container.Client
+	}
 	if s.TelemetryService != nil {
 		opts.DaemonPing = func(ctx context.Context) error {
 			health := s.TelemetryService.GetDaemonHealth(ctx)
@@ -59,6 +62,12 @@ func (s *Server) handleSelfCheck(w http.ResponseWriter, r *http.Request) {
 
 // handleSelfCheckExport serves POST /api/selfcheck/export, returning a redacted diagnostic zip bundle.
 func (s *Server) handleSelfCheckExport(w http.ResponseWriter, r *http.Request) {
+	if !s.selfCheckBusy.CompareAndSwap(false, true) {
+		writeJSONError(w, http.StatusTooManyRequests, "diagnostic bundle export already in progress")
+		return
+	}
+	defer s.selfCheckBusy.Store(false)
+
 	offline := r.URL.Query().Get("offline") == "true"
 	cfg := s.currentConfig()
 	if cfg == nil {
@@ -78,7 +87,7 @@ func (s *Server) handleSelfCheckExport(w http.ResponseWriter, r *http.Request) {
 		Profiles: opts.Profiles,
 	})
 	if err != nil {
-		writeJSONError(w, http.StatusInternalServerError, fmt.Sprintf("failed to build diagnostic bundle: %v", err))
+		writeJSONError(w, http.StatusInternalServerError, "failed to build diagnostic bundle")
 		return
 	}
 

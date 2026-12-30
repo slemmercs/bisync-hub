@@ -30,6 +30,7 @@ export const useHelpStore = defineStore('help', () => {
   const selfCheckOffline = ref<boolean>(false)
   const bundleExporting = ref<boolean>(false)
   const bundleError = ref<string | null>(null)
+  let selfCheckSeq = 0
 
   function openDrawer(tab?: HelpTab, searchTopic: string = '', activeContext?: { id: string; title: string }) {
     if (activeContext) {
@@ -77,16 +78,23 @@ export const useHelpStore = defineStore('help', () => {
   }
 
   async function fetchSelfCheck(offline: boolean = selfCheckOffline.value) {
+    const seq = ++selfCheckSeq
     selfCheckLoading.value = true
     selfCheckError.value = null
     try {
       const qs = offline ? '?offline=true' : ''
       const data = await api.get<SelfCheckReport>(`/api/selfcheck${qs}`)
-      selfCheck.value = data
+      if (seq === selfCheckSeq) {
+        selfCheck.value = data
+      }
     } catch (e: any) {
-      selfCheckError.value = e.message || 'Failed to run self-check'
+      if (seq === selfCheckSeq) {
+        selfCheckError.value = e.message || 'Failed to run self-check'
+      }
     } finally {
-      selfCheckLoading.value = false
+      if (seq === selfCheckSeq) {
+        selfCheckLoading.value = false
+      }
     }
   }
 
@@ -100,6 +108,7 @@ export const useHelpStore = defineStore('help', () => {
         headers: {
           'X-Dashboard-Request': '1',
         },
+        signal: AbortSignal.timeout(35_000),
       })
       if (!res.ok) {
         let msg = `Export failed (${res.status})`
@@ -124,7 +133,7 @@ export const useHelpStore = defineStore('help', () => {
         a.click()
         document.body.removeChild(a)
       } finally {
-        URL.revokeObjectURL(url)
+        setTimeout(() => URL.revokeObjectURL(url), 1000)
       }
       return true
     } catch (e: any) {

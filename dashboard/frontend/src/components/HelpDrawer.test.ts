@@ -73,6 +73,7 @@ describe('HelpDrawer - Self-Check & Redacted Diagnostic Bundle', () => {
   })
 
   it('exports redacted diagnostic bundle with X-Dashboard-Request CSRF header', async () => {
+    vi.useFakeTimers()
     const createObjectURL = vi.fn().mockReturnValue('blob:http://localhost/diag-zip')
     const revokeObjectURL = vi.fn()
     vi.stubGlobal('URL', { createObjectURL, revokeObjectURL })
@@ -105,6 +106,51 @@ describe('HelpDrawer - Self-Check & Redacted Diagnostic Bundle', () => {
     )
     expect(createObjectURL).toHaveBeenCalled()
     expect(clickSpy).toHaveBeenCalled()
+    expect(revokeObjectURL).not.toHaveBeenCalled()
+    vi.advanceTimersByTime(1000)
     expect(revokeObjectURL).toHaveBeenCalledWith('blob:http://localhost/diag-zip')
+    vi.useRealTimers()
+  })
+
+  it('ignores stale out-of-order fetchSelfCheck responses', async () => {
+    let resolveFirst!: (val: any) => void
+    const firstPromise = new Promise((r) => { resolveFirst = r })
+    const secondReport = {
+      status: 'PASS',
+      summary: { pass: 1, warn: 0, fail: 0, total: 1 },
+      checks: [{ id: 'fresh', category: 'rclone', name: 'Fresh Check', status: 'PASS', message: 'latest result' }],
+      system_info: { version: 'v1.0.0', go_version: 'go1.24', os: 'linux', arch: 'amd64', is_container: false, is_headless: true, euid: 1000, offline: true },
+      timestamp: '2026-12-30T00:00:01Z',
+    }
+    const staleReport = {
+      ...secondReport,
+      checks: [{ id: 'stale', category: 'rclone', name: 'Stale Check', status: 'FAIL', message: 'older result' }],
+    }
+
+    const fetchMock = vi.fn()
+      .mockImplementationOnce(() => firstPromise)
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        headers: new Headers({ 'Content-Type': 'application/json' }),
+        json: async () => secondReport,
+        text: async () => JSON.stringify(secondReport),
+      })
+    globalThis.fetch = fetchMock as any
+
+    const store = useHelpStore()
+    const p1 = store.fetchSelfCheck(false)
+    const p2 = store.fetchSelfCheck(true)
+    await p2
+    resolveFirst({
+      ok: true,
+      status: 200,
+      headers: new Headers({ 'Content-Type': 'application/json' }),
+      json: async () => staleReport,
+      text: async () => JSON.stringify(staleReport),
+    })
+    await p1
+
+    expect(store.selfCheck?.checks?.[0]?.id).toBe('fresh')
   })
 })
