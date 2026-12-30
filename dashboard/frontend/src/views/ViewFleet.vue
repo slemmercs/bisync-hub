@@ -40,7 +40,7 @@ const searchQuery = ref<string>('')
 
 function getProfileState(profile: Profile): SyncFSMState {
   const fsm = fsmStore.statuses[profile.id]
-  if (fsm) return fsm.current_state
+  if (fsm) return fsm.current_state as SyncFSMState
   if (profile.state?.is_syncing) return 'RUNNING'
   if (profile.state?.last_run_status === 'failed') return 'ABORTED'
   if (profile.state?.last_run_status === 'success') return 'COMPLETED'

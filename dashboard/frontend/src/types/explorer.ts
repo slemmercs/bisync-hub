@@ -16,6 +16,8 @@ export type {
   MkdirResponse,
   DeleteRequest,
   DeleteResponse,
+  UploadQueueItem,
+  UploadDockStatus,
 } from './models.gen'
 
 export interface CompareSelectItem {
@@ -25,24 +27,6 @@ export interface CompareSelectItem {
   size: number
   modTime?: string
   pane: 'left' | 'right'
-}
-
-export interface UploadQueueItem {
-  id: string
-  profile_id: string
-  remote: string
-  path: string
-  file_name: string
-  size: number
-  status: 'queued' | 'waiting_for_sync' | 'uploading' | 'completed' | 'failed' | string
-  error?: string
-  created_at?: string
-}
-
-export interface UploadDockStatus {
-  pending_count: number
-  is_sync_active: boolean
-  items: UploadQueueItem[]
 }
 
 export const PREVIEWABLE_EXTENSIONS = new Set([

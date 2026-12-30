@@ -1,6 +1,6 @@
-import type { CreateRemoteBridgeRequest } from './models.gen'
+import type { CreateRemoteBridgeRequest, ProviderCatalogResponse } from './models.gen'
 
-export type { CreateRemoteBridgeRequest }
+export type { CreateRemoteBridgeRequest, ProviderCatalogResponse }
 /**
  * Canonical remote creation payload, aliased directly from the Go AST-generated
  * `CreateRemoteBridgeRequest` in `models.gen.ts` to prevent schema drift.
@@ -41,11 +41,6 @@ export interface ProviderCatalogItem {
   options?: ProviderOption[]
   oauth_supported?: boolean
   supports_oauth?: boolean
-}
-
-export interface ProviderCatalogResponse {
-  providers: ProviderCatalogItem[]
-  categories: string[]
 }
 
 export interface WizardConfigForm {

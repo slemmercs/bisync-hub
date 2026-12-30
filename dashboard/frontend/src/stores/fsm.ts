@@ -20,7 +20,7 @@ export const useFSMStore = defineStore('fsm', () => {
     )
   })
 
-  const currentState = computed<SyncFSMState>(() => currentStatus.value.current_state)
+  const currentState = computed<SyncFSMState>(() => currentStatus.value.current_state as SyncFSMState)
   const isActive = computed<boolean>(() => isFSMActive(currentState.value))
   const canTrigger = computed<boolean>(() => canFSMTrigger(currentState.value))
   const pendingReview = computed<boolean>(() => currentState.value === 'REVIEW_REQUIRED')

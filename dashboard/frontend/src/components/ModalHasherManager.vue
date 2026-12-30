@@ -335,7 +335,7 @@ async function runCommand() {
     } else {
       cmdOutput.value = typeof res.result === 'string'
         ? res.result
-        : JSON.stringify(res.result || res.output || res, null, 2)
+        : JSON.stringify(res.result || res, null, 2)
     }
   } catch (err: any) {
     cmdError.value = err.message || 'Hasher command failed'
@@ -353,7 +353,7 @@ async function handleWrap() {
   const req: HasherWrapRequest = {
     name: wrapHasherName.value.trim(),
     remote: wrapBaseRemote.value.trim(),
-    hashes: selectedHashes.value,
+    hashes: selectedHashes.value.join(','),
     max_age: wrapMaxAge.value.trim() || 'off',
   }
 

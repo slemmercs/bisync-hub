@@ -354,7 +354,7 @@ export const useRemotesStore = defineStore('remotes', () => {
     providersLoading.value = true
     try {
       const data = await api.get<ProviderCatalogResponse>('/api/remotes/providers')
-      providers.value = data.providers || []
+      providers.value = (data.providers || []) as ProviderCatalogItem[]
     } catch (e: any) {
       console.error('Failed to load provider catalog:', e)
     } finally {
