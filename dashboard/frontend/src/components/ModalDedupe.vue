@@ -308,7 +308,7 @@ function confirmExecute() {
       `Execute ${dedupeStore.mode.toUpperCase()} deduplication on ${dedupeStore.remote}:${dedupeStore.path || '/'}? This may permanently remove redundant duplicate files.`
     )
   ) {
-    dedupeStore.runDedupe(false)
+    dedupeStore.runDedupe(false, true)
     toast.warn(`Executing ${dedupeStore.mode.toUpperCase()} deduplication resolution`, 'Dedupe Execution')
   }
 }

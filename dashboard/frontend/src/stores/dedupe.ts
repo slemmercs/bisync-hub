@@ -209,7 +209,7 @@ export const useDedupeStore = defineStore('dedupe', () => {
     return matchedProfile?.id || profilesStore.selectedProfileId || undefined
   }
 
-  async function runDedupe(dryRun: boolean = true) {
+  async function runDedupe(dryRun: boolean = true, confirmed: boolean = false) {
     if (!remote.value) return
     loading.value = true
     if (!dryRun) executing.value = true
@@ -228,7 +228,7 @@ export const useDedupeStore = defineStore('dedupe', () => {
     try {
       let res = await api.post<DedupeResponse>('/api/remotes/dedupe', payload)
       const confirmationToken = res?.ticket_id || res?.token
-      if (res && res.status === 'confirmation_required' && confirmationToken) {
+      if (confirmed && res && res.status === 'confirmation_required' && confirmationToken) {
         payload.confirmation_token = confirmationToken
         res = await api.post<DedupeResponse>('/api/remotes/dedupe', payload)
       }
