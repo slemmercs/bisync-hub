@@ -2,17 +2,22 @@
 import { ref, onUnmounted } from 'vue'
 import Dialog from 'primevue/dialog'
 import { useRemotesStore } from '../stores/remotes'
+import { usePendingConfigFlow } from '../composables/usePendingConfigFlow'
 import ConfigStepPrompt from './wizard/ConfigStepPrompt.vue'
 
 const remotesStore = useRemotesStore()
 const copied = ref(false)
 const showToken = ref(false)
-const configStepCount = ref(1)
 let copyTimer: ReturnType<typeof setTimeout> | null = null
-let reconnectConfigSeq = 0
+
+const pendingConfigFlow = usePendingConfigFlow({
+  continueConfig: (remote, state, result) =>
+    remotesStore.continueRemoteConfig(remote, state, result),
+})
+const configStepCount = pendingConfigFlow.stepCount
 
 onUnmounted(() => {
-  reconnectConfigSeq += 1
+  pendingConfigFlow.invalidate()
   if (copyTimer) {
     clearTimeout(copyTimer)
     copyTimer = null
@@ -20,13 +25,12 @@ onUnmounted(() => {
 })
 
 function handleClose() {
-  reconnectConfigSeq += 1
+  pendingConfigFlow.reset()
   remotesStore.reconnectModal.tokenInput = ''
   remotesStore.reconnectModal.tokenError = null
   remotesStore.reconnectModal.configState = null
   remotesStore.reconnectModal.configOption = null
   remotesStore.reconnectModal.configError = null
-  configStepCount.value = 1
   remotesStore.reconnectModal.show = false
 }
 
@@ -57,14 +61,7 @@ async function handleSaveToken() {
 async function handleContinueConfig(result: string) {
   const modal = remotesStore.reconnectModal
   if (!modal.remote || !modal.configState) return
-  const seq = ++reconnectConfigSeq
-  const res = await remotesStore.continueRemoteConfig(modal.remote, modal.configState, result)
-  if (seq !== reconnectConfigSeq) return
-  if (res?.status === 'config_step_required') {
-    configStepCount.value += 1
-  } else if (res) {
-    configStepCount.value = 1
-  }
+  await pendingConfigFlow.submitStep(result, modal.remote, modal.configState)
 }
 
 async function handleCancel() {
