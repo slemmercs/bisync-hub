@@ -12,6 +12,7 @@ const tabs = [
   { id: 'telemetry', label: 'Engine & Telemetry', icon: 'pi pi-chart-line' },
   { id: 'remotes', label: 'Storage Remotes', icon: 'pi pi-cloud' },
   { id: 'explorer', label: 'File Explorer', icon: 'pi pi-folder' },
+  { id: 'backups', label: 'Backups', icon: 'pi pi-history' },
   { id: 'audit', label: 'Audit Trail', icon: 'pi pi-shield' },
 ]
 </script>

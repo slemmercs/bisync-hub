@@ -69,6 +69,10 @@ func (s *AuditService) RecordEvent(profileID string, action audit.Action, actor 
 			objectTarget = p
 		} else if p, ok := details["file"].(string); ok && p != "" {
 			objectTarget = p
+		} else if p, ok := details["restored_path"].(string); ok && p != "" {
+			objectTarget = p
+		} else if p, ok := details["rel_path"].(string); ok && p != "" {
+			objectTarget = p
 		}
 
 		msg := fmt.Sprintf("[%s] %s by %s", record.ProfileID, record.Action, record.Actor)

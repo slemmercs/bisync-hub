@@ -13,14 +13,20 @@ type timeExtractor struct {
 
 type runIDMatch struct {
 	RunID     string `json:"run_id"`
+	SessionID string `json:"session_id"`
 	StartTime string `json:"start_time"`
 	EndTime   string `json:"end_time"`
 	Time      string `json:"time"`
 	Details   struct {
 		RunID     string `json:"run_id"`
+		SessionID string `json:"session_id"`
 		StartTime string `json:"start_time"`
 		EndTime   string `json:"end_time"`
 	} `json:"details"`
+}
+
+func (r runIDMatch) matchesCorrelationID(id string) bool {
+	return r.RunID == id || r.Details.RunID == id || r.SessionID == id || r.Details.SessionID == id
 }
 
 func appendWithLimit(list *[]string, item string, limit int) {

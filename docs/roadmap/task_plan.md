@@ -1,45 +1,46 @@
-# Task Plan: High-Leverage Module Decomposition
+# Task Plan: `.review_backups` Restore Browser UI & Max-Size Retention Pruner (#218)
 
 ## Goal
-Decompose the largest, multi-responsibility files identified in the architecture review (starting with `ConflictReviewModal.vue` at 1,443 LOC) with behavior-preserving extractions.
+Implement Issue #218: add `REVIEW_BACKUP_MAX_SIZE_MB` retention pruning, safe local/remote `.review_backups` browse & restore APIs (with conflict-mode-aware guidance and no mandatory `--resync`), immutable audit logging (`REVIEW_BACKUP_RESTORED`), and the Cockpit `Backups` UI tab.
 
 ## Tasks
 
-- [x] Task 1: Extract `useConflictReviewFilters.ts` composable from `ConflictReviewModal.vue`
-  - **Scope**: `dashboard/frontend/src/composables/useConflictReviewFilters.ts`, `dashboard/frontend/src/components/ConflictReviewModal.vue`
-  - **Verification**: `cd dashboard/frontend && npm run test -- ConflictReviewModal && npm run build`
+- [x] Task 1: Add `ReviewBackupMaxSizeMB` config & `RemoteDirEntry.Size` parsing
 
-- [x] Task 2: Extract `ConflictItemsTab.vue` from `ConflictReviewModal.vue`
-  - **Scope**: `dashboard/frontend/src/components/review/ConflictItemsTab.vue`, `dashboard/frontend/src/components/ConflictReviewModal.vue`
-  - **Verification**: `cd dashboard/frontend && npm run test -- ConflictReviewModal && npm run build`
+  - **Scope**: `internal/config/config.go`, `internal/models/review.go`, `internal/core/client/fs_ops.go`, and tests
+  - **Verification**: `go test -count=1 ./internal/config ./internal/core/client`
 
-- [x] Task 3: Extract `DeletionsReviewTab.vue` and `ResyncBaselineTab.vue` from `ConflictReviewModal.vue`
-  - **Scope**: `dashboard/frontend/src/components/review/DeletionsReviewTab.vue`, `dashboard/frontend/src/components/review/ResyncBaselineTab.vue`, `dashboard/frontend/src/components/ConflictReviewModal.vue`
-  - **Verification**: `cd dashboard/frontend && npm run test -- ConflictReviewModal && npm run build`
+- [x] Task 2: Implement size-based backup pruners & wire into `ReviewService.PruneBackups()`
 
-- [x] Task 4: Decompose `ProfileFormTab.vue` (769 LOC)
-  - **Scope**: `useProfileCliPreview.ts`, `ProfileEncryptionBanner.vue`, `ProfileCliPreviewPanel.vue`, `ProfileFormTab.vue`
-  - **Verification**: `cd dashboard/frontend && npm run test -- ProfileFormTab && npm run build`
+  - **Scope**: `internal/engine/review/backup_prune.go`, `internal/services/review_service.go`, and unit tests
+  - **Verification**: `go test -count=1 ./internal/engine/review ./internal/services -run Prune`
 
-- [x] Task 5: Decompose `stores/remotes.ts` (558 LOC)
-  - **Scope**: `stores/remoteAuth.ts`, `stores/remoteWrappers.ts`, `stores/remotes.ts`, updated callers/tests
-  - **Verification**: `cd dashboard/frontend && npm run test && npm run build`
+- [x] Task 3: Add `review_backup.go` models, regenerate TS contracts, and add `REVIEW_BACKUP_RESTORED` audit action
 
-- [x] Task 6: Decompose `WizardStepConfigure.vue` (517 LOC)
-  - **Scope**: `WizardAuthModeSection.vue`, `WizardProviderNoticeBanner.vue`, `WizardStepConfigure.vue`
-  - **Verification**: `cd dashboard/frontend && npm run test && npm run build`
+  - **Scope**: `internal/models/review_backup.go`, `internal/audit/taxonomy.go`, `dashboard/frontend/src/types/models.gen.ts`
+  - **Verification**: `make generate-ts && go test -count=1 ./internal/models ./internal/audit`
 
-- [x] Task 7: Tier 2 Frontend cleanups (`stores/dedupe.ts` cache/explorer helpers)
-  - **Scope**: `dashboard/frontend/src/utils/dedupeCache.ts`, `dashboard/frontend/src/stores/dedupe.ts`
-  - **Verification**: `cd dashboard/frontend && npm run test && npm run build`
+- [x] Task 4: Implement `backup_browse.go` engine helpers and `review_backups.go` service methods
+
+  - **Scope**: `internal/engine/review/backup_browse.go`, `internal/services/review_backups.go`, and unit tests
+  - **Verification**: `go test -count=1 ./internal/engine/review ./internal/services -run Backup`
+
+- [x] Task 5: Add `GET /api/review/backups` and `POST /api/review/backups/restore` HTTP handlers & routes
+
+  - **Scope**: `internal/server/handlers_review_backups.go`, route registration, and handler tests
+  - **Verification**: `go test -count=1 ./internal/server -run Backup`
+
+- [x] Task 6: Add Cockpit `Backups` tab (`ViewBackups.vue`), navigation link, and audit badge styling
+
+  - **Scope**: `dashboard/frontend/src/views/ViewBackups.vue`, `HeaderNavigation.vue`, `App.vue`, `utils/auditBadge.ts`, frontend build
+  - **Verification**: `cd dashboard/frontend && npm run build`
+
+- [x] Task 7: Final verification (`./scripts/check.sh` and `go test -count=1 ./...`)
+
+  - **Scope**: Full repo pre-flight validation
+  - **Verification**: `./scripts/check.sh`
 
 ## Status Updates
 
-- 2026-12-30: Initialized task plan from `docs/roadmap/implementation_plan.md`.
-- 2026-12-30: Completed Task 1 (`useConflictReviewFilters.ts` extraction; 15/15 `ConflictReviewModal` tests + build passed).
-- 2026-12-30: Completed Task 2 (`ConflictItemsTab.vue` extraction; 15/15 `ConflictReviewModal` tests + build passed).
-- 2026-12-30: Completed Task 3 (`DeletionsReviewTab.vue` + `ResyncBaselineTab.vue` extraction; `ConflictReviewModal.vue` down to 833 LOC; 15/15 tests + build passed).
-- 2026-12-30: Completed Task 4 (`useProfileCliPreview.ts`, `ProfileEncryptionBanner.vue`, `ProfileCliPreviewPanel.vue` extracted from `ProfileFormTab.vue`; test + build passed).
-- 2026-12-30: Completed Task 5 (`stores/remoteAuth.ts` + `stores/remoteWrappers.ts` extracted; `stores/remotes.ts` down to 319 LOC with full API compatibility; 35/35 test files, 192/192 tests + build passed).
-- 2026-12-30: Completed Task 6 (`WizardAuthModeSection.vue` + `WizardProviderNoticeBanner.vue` extracted; `WizardStepConfigure.vue` down to 337 LOC; 35/35 test files, 192/192 tests + build passed).
-- 2026-12-30: Completed Task 7 (`utils/dedupeCache.ts` + `composables/useDedupeExplorer.ts` extracted from `stores/dedupe.ts`; 35/35 test files, 192/192 tests + build passed).
+- 2026-12-30: Initialized plan from `implementation_plan.md` on branch `feat/review-backups-restore-and-prune` (branched from `main`).
+- 2026-12-30: All 7 tasks completed and verified (`./scripts/check.sh` 8/8 passed).
