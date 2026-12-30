@@ -71,105 +71,112 @@ async function openResyncPreview() {
 <template>
   <div class="space-y-4">
     <!-- Safety & Excludes -->
-    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 p-3 bg-carbon-surface/60 border border-carbon-border rounded-xl">
-      <div class="space-y-2.5">
-        <div>
-          <div class="flex items-center justify-between mb-1">
-            <label class="text-[11px] text-slate-400 font-semibold">Max Delete Threshold (%)</label>
-            <span class="text-[10px] text-slate-500 font-mono">{{ editingProfile.safety?.delete_threshold_pct ?? 10 }}%</span>
-          </div>
-          <input
-            v-if="editingProfile.safety"
-            v-model.number="editingProfile.safety.delete_threshold_pct"
-            type="number"
-            min="0"
-            max="100"
-            class="w-full bg-carbon-bg border border-carbon-border rounded-md px-2 py-1 text-xs text-white font-mono focus:outline-none focus:border-electric-blue"
-          />
+    <div class="grid grid-cols-1 sm:grid-cols-2 gap-x-3 gap-y-2.5 p-3 bg-carbon-surface/60 border border-carbon-border rounded-xl">
+      <!-- Row 1 Left: Max Delete Threshold -->
+      <div>
+        <div class="flex items-center justify-between mb-1">
+          <label class="text-[11px] text-slate-400 font-semibold">Max Delete Threshold (%)</label>
+          <span class="text-[10px] text-slate-500 font-mono">{{ editingProfile.safety?.delete_threshold_pct ?? 10 }}%</span>
         </div>
-        <div>
-          <div class="flex items-center justify-between mb-1">
-            <label class="text-[11px] text-slate-400 font-semibold">Failure Threshold (Consecutive)</label>
-            <span class="text-[10px] text-slate-500 font-mono">{{ editingProfile.safety?.failure_threshold ?? 3 }}</span>
-          </div>
-          <input
-            v-if="editingProfile.safety"
-            v-model.number="editingProfile.safety.failure_threshold"
-            type="number"
-            min="1"
-            max="20"
-            class="w-full bg-carbon-bg border border-carbon-border rounded-md px-2 py-1 text-xs text-white font-mono focus:outline-none focus:border-electric-blue"
-          />
-        </div>
-        <div class="flex flex-wrap items-center gap-x-4 gap-y-1.5 pt-0.5">
-          <label class="flex items-center gap-1.5 cursor-pointer text-[11px] text-slate-300">
-            <input
-              v-if="editingProfile.safety"
-              type="checkbox"
-              v-model="editingProfile.safety.canary_validation"
-              class="rounded bg-carbon-bg border-carbon-border text-electric-blue focus:ring-0"
-            />
-            <span>Canary Validation</span>
-          </label>
-          <label class="flex items-center gap-1.5 cursor-pointer text-[11px] text-slate-300">
-            <input
-              v-if="editingProfile.safety"
-              type="checkbox"
-              v-model="editingProfile.safety.deep_verify_after_sync"
-              class="rounded bg-carbon-bg border-carbon-border text-electric-blue focus:ring-0"
-            />
-            <span>Deep Verify After Sync</span>
-          </label>
-        </div>
+        <input
+          v-if="editingProfile.safety"
+          v-model.number="editingProfile.safety.delete_threshold_pct"
+          type="number"
+          min="0"
+          max="100"
+          class="w-full bg-carbon-bg border border-carbon-border rounded-md px-2 py-1 text-xs text-white font-mono focus:outline-none focus:border-electric-blue"
+        />
       </div>
-      <div class="space-y-2.5">
-        <div>
-          <div class="flex items-center justify-between mb-1">
-            <label class="block text-[11px] text-slate-400 font-semibold">Exclude Patterns</label>
-            <button
-              type="button"
-              @click="showFilterSimulator = !showFilterSimulator"
-              class="text-[10px] text-electric-400 hover:underline flex items-center gap-1 cursor-pointer"
-            >
-              <i class="pi pi-filter text-[9px]"></i>
-              <span>{{ showFilterSimulator ? 'Hide Simulator' : 'Simulate Rules' }}</span>
-            </button>
-          </div>
+
+      <!-- Row 1 Right: Exclude Patterns -->
+      <div>
+        <div class="flex items-center justify-between mb-1">
+          <label class="block text-[11px] text-slate-400 font-semibold">Exclude Patterns</label>
+          <button
+            type="button"
+            @click="showFilterSimulator = !showFilterSimulator"
+            class="text-[10px] text-electric-400 hover:underline flex items-center gap-1 cursor-pointer"
+          >
+            <i class="pi pi-filter text-[9px]"></i>
+            <span>{{ showFilterSimulator ? 'Hide Simulator' : 'Simulate Rules' }}</span>
+          </button>
+        </div>
+        <input
+          :value="excludeInput"
+          @input="emit('update:excludeInput', ($event.target as HTMLInputElement).value)"
+          type="text"
+          placeholder=".git/**, *.tmp, .DS_Store"
+          class="w-full bg-carbon-bg border border-carbon-border rounded-md px-2 py-1 text-xs text-white font-mono focus:outline-none focus:border-electric-blue"
+        />
+      </div>
+
+      <!-- Row 2 Left: Failure Threshold -->
+      <div>
+        <div class="flex items-center justify-between mb-1">
+          <label class="text-[11px] text-slate-400 font-semibold">Failure Threshold (Consecutive)</label>
+          <span class="text-[10px] text-slate-500 font-mono">{{ editingProfile.safety?.failure_threshold ?? 3 }}</span>
+        </div>
+        <input
+          v-if="editingProfile.safety"
+          v-model.number="editingProfile.safety.failure_threshold"
+          type="number"
+          min="1"
+          max="20"
+          class="w-full bg-carbon-bg border border-carbon-border rounded-md px-2 py-1 text-xs text-white font-mono focus:outline-none focus:border-electric-blue"
+        />
+      </div>
+
+      <!-- Row 2 Right: Notifications -->
+      <div>
+        <label class="block text-[11px] text-slate-400 font-semibold mb-1">Notifications</label>
+        <select
+          v-model="editingProfile.notification_pref"
+          class="w-full bg-carbon-bg border border-carbon-border rounded-md px-2 py-1 text-xs text-white focus:outline-none focus:border-electric-blue"
+        >
+          <option value="all">All Events</option>
+          <option value="failures-only">Failures Only</option>
+          <option value="review-required">Review Required</option>
+          <option value="disabled">Disabled</option>
+        </select>
+      </div>
+
+      <!-- Row 3: Safety toggles -->
+      <div class="sm:col-span-2 flex flex-wrap items-center gap-x-4 gap-y-1.5 pt-0.5">
+        <label class="flex items-center gap-1.5 cursor-pointer text-[11px] text-slate-300">
           <input
-            :value="excludeInput"
-            @input="emit('update:excludeInput', ($event.target as HTMLInputElement).value)"
-            type="text"
-            placeholder=".git/**, *.tmp, .DS_Store"
-            class="w-full bg-carbon-bg border border-carbon-border rounded-md px-2 py-1 text-xs text-white font-mono focus:outline-none focus:border-electric-blue"
+            v-if="editingProfile.safety"
+            type="checkbox"
+            v-model="editingProfile.safety.canary_validation"
+            class="rounded bg-carbon-bg border border-carbon-border text-electric-blue focus:ring-0"
           />
-          <div
-            v-if="autoExcludes.length > 0"
-            data-testid="auto-excludes-list"
-            class="mt-1.5 flex flex-wrap items-center gap-1 text-[10px] text-slate-400"
-          >
-            <span class="text-slate-500">Auto-excluded:</span>
-            <span
-              v-for="item in autoExcludes"
-              :key="item.pattern"
-              :title="`Automatically excluded (${item.reason})`"
-              class="px-1.5 py-0.5 rounded bg-carbon-bg border border-carbon-border font-mono text-slate-300"
-            >
-              {{ item.pattern }}<span class="text-slate-500 ml-1">({{ item.reason }})</span>
-            </span>
-          </div>
-        </div>
-        <div>
-          <label class="block text-[11px] text-slate-400 font-semibold mb-1">Notifications</label>
-          <select
-            v-model="editingProfile.notification_pref"
-            class="w-full bg-carbon-bg border border-carbon-border rounded-md px-2 py-1 text-xs text-white focus:outline-none focus:border-electric-blue"
-          >
-            <option value="all">All Events</option>
-            <option value="failures-only">Failures Only</option>
-            <option value="review-required">Review Required</option>
-            <option value="disabled">Disabled</option>
-          </select>
-        </div>
+          <span>Canary Validation</span>
+        </label>
+        <label class="flex items-center gap-1.5 cursor-pointer text-[11px] text-slate-300">
+          <input
+            v-if="editingProfile.safety"
+            type="checkbox"
+            v-model="editingProfile.safety.deep_verify_after_sync"
+            class="rounded bg-carbon-bg border border-carbon-border text-electric-blue focus:ring-0"
+          />
+          <span>Deep Verify After Sync</span>
+        </label>
+      </div>
+
+      <!-- Row 4: Full-width Auto-excluded pills -->
+      <div
+        v-if="autoExcludes.length > 0"
+        data-testid="auto-excludes-list"
+        class="sm:col-span-2 pt-1.5 border-t border-carbon-border/60 flex flex-wrap items-center gap-1.5 text-[10px] text-slate-400"
+      >
+        <span class="text-slate-500">Auto-excluded:</span>
+        <span
+          v-for="item in autoExcludes"
+          :key="item.pattern"
+          :title="`Automatically excluded (${item.reason})`"
+          class="px-1.5 py-0.5 rounded bg-carbon-bg border border-carbon-border font-mono text-slate-300"
+        >
+          {{ item.pattern }}<span class="text-slate-500 ml-1">({{ item.reason }})</span>
+        </span>
       </div>
     </div>
 

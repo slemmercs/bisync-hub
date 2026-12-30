@@ -79,21 +79,32 @@
 
         <!-- Canary Guard Pill -->
         <span
-          class="text-[10px] font-mono px-2 py-0.5 rounded flex items-center gap-1"
-          :class="canary ? 'bg-emerald-950 text-emerald-400 border border-emerald-700' : 'bg-amber-950 text-amber-400 border border-amber-700'"
-          :title="canary ? 'Canary Active: RCLONE_TEST verified' : 'Canary Missing: Click Touch Canary to provision'"
+          v-if="isExcludedPath"
+          data-testid="explorer-excluded-pill"
+          class="text-[10px] font-mono px-2 py-0.5 rounded flex items-center gap-1 bg-carbon-800 text-slate-400 border border-carbon-700"
+          :title="`Excluded from sync (${excludedReason}): canary validation does not apply`"
         >
-          <i :class="canary ? 'pi pi-check' : 'pi pi-exclamation-triangle'" class="text-[9px]"></i>
-          {{ canary ? 'Canary OK' : 'No Canary' }}
+          <i class="pi pi-ban text-[9px]"></i>
+          Excluded from Sync
         </span>
-        <button
-          v-if="!canary"
-          @click="$emit('touchCanary')"
-          class="text-[10px] px-1.5 py-0.5 rounded bg-amber-900/60 hover:bg-amber-800 text-amber-200 border border-amber-700 cursor-pointer"
-          title="Create RCLONE_TEST canary file"
-        >
-          Touch Canary
-        </button>
+        <template v-else>
+          <span
+            class="text-[10px] font-mono px-2 py-0.5 rounded flex items-center gap-1"
+            :class="canary ? 'bg-emerald-950 text-emerald-400 border border-emerald-700' : 'bg-amber-950 text-amber-400 border border-amber-700'"
+            :title="canary ? 'Canary Active: RCLONE_TEST verified' : 'Canary Missing: Click Touch Canary to provision'"
+          >
+            <i :class="canary ? 'pi pi-check' : 'pi pi-exclamation-triangle'" class="text-[9px]"></i>
+            {{ canary ? 'Canary OK' : 'No Canary' }}
+          </span>
+          <button
+            v-if="!canary"
+            @click="$emit('touchCanary')"
+            class="text-[10px] px-1.5 py-0.5 rounded bg-amber-900/60 hover:bg-amber-800 text-amber-200 border border-amber-700 cursor-pointer"
+            title="Create RCLONE_TEST canary file"
+          >
+            Touch Canary
+          </button>
+        </template>
       </div>
 
       <!-- Pane Action Icons -->
@@ -165,6 +176,7 @@ import ExplorerBreadcrumbs from './ExplorerBreadcrumbs.vue'
 import ExplorerTable from './ExplorerTable.vue'
 import { useExplorerStore } from '../../stores/explorer'
 import { useClipboard } from '../../composables/useClipboard'
+import { getAutoExcludePatterns } from '../../composables/useProfileCliPreview'
 import type { BrowseItem, RemoteEntry, Profile } from '../../types/models'
 import type { BreadcrumbItem, ExplorerDragPayload } from '../../types/explorer'
 
@@ -204,6 +216,25 @@ const explorerStore = useExplorerStore()
 const fileInputRef = ref<HTMLInputElement | null>(null)
 const isDragOver = ref(false)
 const { copyToClipboard, copied } = useClipboard()
+
+const excludedReason = computed<string | null>(() => {
+  const normPath = (props.path || '').replace(/^\/+|\/+$/g, '')
+  if (!normPath || !props.activeProfile) return null
+  const matchingRemote = props.remotes.find(
+    (r: any) => (r.name || '').replace(/:$/, '') === (props.remote || '').replace(/:$/, '')
+  ) as any
+  const remoteType = matchingRemote?.type
+  const autoPatterns = getAutoExcludePatterns(props.activeProfile, remoteType, [])
+  for (const entry of autoPatterns) {
+    const prefix = entry.pattern.replace(/^\/+/, '').replace(/\/\*\*$/, '')
+    if (prefix && (normPath === prefix || normPath.startsWith(prefix + '/'))) {
+      return entry.reason
+    }
+  }
+  return null
+})
+
+const isExcludedPath = computed(() => excludedReason.value !== null)
 
 const displayPath = computed(() => {
   if (props.isLocal) {
