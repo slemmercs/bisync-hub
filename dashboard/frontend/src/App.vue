@@ -5,6 +5,7 @@ import ViewFleet from './views/ViewFleet.vue'
 import ViewTelemetry from './views/ViewTelemetry.vue'
 import ViewRemotes from './views/ViewRemotes.vue'
 import ViewExplorer from './views/ViewExplorer.vue'
+import ViewBackups from './views/ViewBackups.vue'
 import ViewAudit from './views/ViewAudit.vue'
 import LogDock from './components/LogDock.vue'
 import ConflictReviewModal from './components/ConflictReviewModal.vue'
@@ -169,6 +170,7 @@ onUnmounted(() => {
       <ViewTelemetry v-else-if="activeTab === 'telemetry'" />
       <ViewRemotes v-else-if="activeTab === 'remotes'" />
       <ViewExplorer v-else-if="activeTab === 'explorer'" />
+      <ViewBackups v-else-if="activeTab === 'backups'" />
       <ViewAudit v-else-if="activeTab === 'audit'" />
     </main>
 

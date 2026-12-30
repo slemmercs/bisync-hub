@@ -30,7 +30,7 @@ Implement Issue #218: add `REVIEW_BACKUP_MAX_SIZE_MB` retention pruning, safe lo
   - **Scope**: `internal/server/handlers_review_backups.go`, route registration, and handler tests
   - **Verification**: `go test -count=1 ./internal/server -run Backup`
 
-- [ ] Task 6: Add Cockpit `Backups` tab (`ViewBackups.vue`), navigation link, and audit badge styling
+- [x] Task 6: Add Cockpit `Backups` tab (`ViewBackups.vue`), navigation link, and audit badge styling
 
   - **Scope**: `dashboard/frontend/src/views/ViewBackups.vue`, `HeaderNavigation.vue`, `App.vue`, `utils/auditBadge.ts`, frontend build
   - **Verification**: `cd dashboard/frontend && npm run build`
