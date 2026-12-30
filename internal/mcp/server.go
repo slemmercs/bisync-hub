@@ -71,6 +71,7 @@ func NewServer(ctr *app.Container, cfg ServerConfig) (*Server, error) {
 	s.registerProfileTools()
 	s.registerExplorerOpsTools()
 	s.registerIntegrityTools()
+	s.registerBackupTools()
 	s.registerResources()
 
 	return s, nil

@@ -1505,6 +1505,7 @@ export interface RemoteDirEntry {
   name: string
   path: string
   is_dir: boolean
+  size?: number
   mod_time: string
 }
 
@@ -1561,6 +1562,31 @@ export interface ResolvedFlags {
 }
 
 /**
+ * RestoreBackupRequest specifies a backup entry to restore and how to place it.
+ */
+export interface RestoreBackupRequest {
+  session_id: string
+  /** "local" or "remote" */
+  side: string
+  rel_path: string
+  target_path?: string
+  mirror_to_both_sides?: boolean
+  touch_mod_time?: boolean
+}
+
+/**
+ * RestoreBackupResponse summarizes a completed backup restore operation.
+ */
+export interface RestoreBackupResponse {
+  restored_path: string
+  mirrored: boolean
+  side: string
+  session_id: string
+  conflict_resolve: string
+  touch_mod_time: boolean
+}
+
+/**
  * ResyncGateResponse is returned when a live --resync is intercepted by the service-layer safety gate.
  */
 export interface ResyncGateResponse {
@@ -1576,6 +1602,30 @@ export interface ResyncGateResponse {
   changes_detected: number
   session?: ReviewSession
   msg: string
+}
+
+/**
+ * ReviewBackupItem represents a single backed-up file stored in local or remote .review_backups.
+ */
+export interface ReviewBackupItem {
+  session_id: string
+  /** "local" or "remote" */
+  side: string
+  rel_path: string
+  size: number
+  mod_time: string
+}
+
+/**
+ * ReviewBackupListResponse is the response envelope for GET /api/review/backups.
+ */
+export interface ReviewBackupListResponse {
+  items: ReviewBackupItem[]
+  local_total_bytes: number
+  remote_total_bytes: number
+  retention_ttl_hours: number
+  retention_max_size_mb: number
+  conflict_resolve: string
 }
 
 /**

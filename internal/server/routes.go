@@ -52,6 +52,8 @@ func (s *Server) routes() {
 	s.Mux.HandleFunc("POST /api/review/execute", s.handleReviewExecute)
 	s.Mux.HandleFunc("POST /api/review/rollback", s.handleReviewRollback)
 	s.Mux.HandleFunc("POST /api/review/dismiss", s.handleReviewDismiss)
+	s.Mux.HandleFunc("GET /api/review/backups", s.handleReviewBackupsList)
+	s.Mux.HandleFunc("POST /api/review/backups/restore", s.handleReviewBackupRestore)
 
 	// Immutable Audit Ledger Endpoints
 	s.Mux.HandleFunc("GET /api/audit/records", s.handleAuditRecords)

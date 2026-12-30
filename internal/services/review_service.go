@@ -284,6 +284,10 @@ func (s *ReviewService) PruneBackups() (int, error) {
 		ttlHours = 48.0
 	}
 	ttl := time.Duration(ttlHours * float64(time.Hour))
+	maxBytes := int64(0)
+	if s.Config.ReviewBackupMaxSizeMB > 0 {
+		maxBytes = int64(s.Config.ReviewBackupMaxSizeMB * 1024 * 1024)
+	}
 
 	prunedLocal := 0
 	backupsDir := s.backupsDirPath()
@@ -293,6 +297,13 @@ func (s *ReviewService) PruneBackups() (int, error) {
 			return 0, err
 		}
 		prunedLocal = n
+		if maxBytes > 0 {
+			nSize, err := review.PruneBackupsBySize(backupsDir, maxBytes)
+			if err != nil {
+				return prunedLocal, err
+			}
+			prunedLocal += nSize
+		}
 	}
 
 	prunedRemote := 0
@@ -302,6 +313,12 @@ func (s *ReviewService) PruneBackups() (int, error) {
 		n, err := review.PruneExpiredRemoteBackups(ctx, s.Client, s.Config.RemotePath, ttl)
 		if err == nil {
 			prunedRemote = n
+		}
+		if maxBytes > 0 {
+			nSize, err := review.PruneRemoteBackupsBySize(ctx, s.Client, s.Config.RemotePath, maxBytes)
+			if err == nil {
+				prunedRemote += nSize
+			}
 		}
 	}
 

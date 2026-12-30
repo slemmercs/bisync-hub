@@ -43,7 +43,7 @@
     />
 
     <!-- Pane Header -->
-    <div class="flex items-center justify-between gap-2 mb-2 pb-2 border-b border-carbon-700">
+    <div class="flex items-center justify-between gap-2 mb-2 pb-2 border-b border-carbon-700 min-h-[36px]">
       <div class="flex items-center gap-2">
         <i :class="isLocal ? 'pi pi-desktop text-indigo-400' : 'pi pi-cloud text-emerald-400'"></i>
         <template v-if="isLocal">

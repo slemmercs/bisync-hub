@@ -120,6 +120,9 @@ func TestLoadConfigSuccess(t *testing.T) {
 	if cfg.ReviewBackupTTLHours != 48.0 {
 		t.Errorf("expected default 48.0 review backup TTL hours, got %f", cfg.ReviewBackupTTLHours)
 	}
+	if cfg.ReviewBackupMaxSizeMB != 0 {
+		t.Errorf("expected default 0 review backup max size MB, got %f", cfg.ReviewBackupMaxSizeMB)
+	}
 	if cfg.GlobalDefaults.MaxDelete != 50 || !cfg.GlobalDefaults.CanaryValidation || cfg.GlobalDefaults.ConflictResolve != "newer" || !cfg.GlobalDefaults.LockExplorerRemote {
 		t.Errorf("expected canonical global defaults, got: %+v", cfg.GlobalDefaults)
 	}
