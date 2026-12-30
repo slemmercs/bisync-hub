@@ -219,4 +219,3 @@ func TestParseConfigOption_Defaults(t *testing.T) {
 		})
 	}
 }
-
