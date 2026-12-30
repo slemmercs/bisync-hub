@@ -13,7 +13,7 @@ Implement `bisync-hub selfcheck`, Docker/NAS-aware read-only health checks (`aud
   - **Scope**: `internal/selfcheck/bundle.go`, `internal/selfcheck/bundle_test.go`
   - **Verification**: `go test -count=1 ./internal/selfcheck && go vet ./internal/selfcheck`
 
-- [ ] Task 3: Wire `bisync-hub selfcheck` CLI subcommand
+- [x] Task 3: Wire `bisync-hub selfcheck` CLI subcommand
   - **Scope**: `cli_selfcheck.go`, `cli_selfcheck_test.go`, `main.go`
   - **Verification**: `go test -count=1 . -run TestSelfCheck && go vet .`
 
