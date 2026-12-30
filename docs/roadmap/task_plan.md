@@ -17,7 +17,7 @@ Make the Docker/headless deployment of `bisync-hub` fully functional for OAuth r
   - **Scope**: `internal/remoteauth/reconnect.go`, `internal/server/handlers_remotes_mgmt.go`, `internal/server/server.go`, tests
   - **Verification**: `go test -count=1 ./internal/remoteauth ./internal/server -run "TestReconnect|TestRemote"`
 
-- [ ] Task 4 (Phase 2C): Frontend Headless Token-Paste UI & Multi-Step Handling
+- [x] Task 4 (Phase 2C): Frontend Headless Token-Paste UI & Multi-Step Handling
   - **Scope**: `dashboard/frontend/src/stores/remotes.ts`, `dashboard/frontend/src/components/ModalRemoteWizard.vue`, `dashboard/frontend/src/components/ModalRemoteReconnect.vue`, Vitest tests, rebuilt `dist/`
   - **Verification**: `cd dashboard/frontend && npm run test && npm run build`
 
@@ -35,3 +35,4 @@ Make the Docker/headless deployment of `bisync-hub` fully functional for OAuth r
 - 2026-12-30: Completed Task 1 (Phase 1): exposed `is_headless` via `DiagnosticSystemInfo` and regenerated `models.gen.ts`.
 - 2026-12-30: Completed Task 2 (Phase 2A): added `CreateRemoteWithResponse`, `nonInteractive` default for headless/token creates, OAuth token JSON validation, and multi-step `config_state` handling.
 - 2026-12-30: Completed Task 3 (Phase 2B): added headless `ReconnectRemote` (`headless_required` + `authorize_command`), `SubmitToken`, and `POST /api/remotes/{name}/token`.
+- 2026-12-30: Completed Task 4 (Phase 2C): added frontend headless token-paste UI, multi-step `config_step_required` handling, `185s` reconnect timeout, Vitest coverage, and rebuilt `dashboard/frontend/dist/`.

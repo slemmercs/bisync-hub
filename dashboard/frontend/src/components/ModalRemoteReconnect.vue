@@ -1,11 +1,38 @@
 <script setup lang="ts">
+import { ref } from 'vue'
 import Dialog from 'primevue/dialog'
 import { useRemotesStore } from '../stores/remotes'
 
 const remotesStore = useRemotesStore()
+const copied = ref(false)
+const showToken = ref(false)
 
 function handleClose() {
+  remotesStore.reconnectModal.tokenInput = ''
+  remotesStore.reconnectModal.tokenError = null
   remotesStore.reconnectModal.show = false
+}
+
+async function copyAuthorizeCommand() {
+  const cmd = remotesStore.reconnectModal.authorizeCommand
+  if (!cmd) return
+  try {
+    await navigator.clipboard.writeText(cmd)
+    copied.value = true
+    setTimeout(() => {
+      copied.value = false
+    }, 2000)
+  } catch {
+    copied.value = false
+  }
+}
+
+async function handleSaveToken() {
+  if (!remotesStore.reconnectModal.remote) return
+  await remotesStore.submitRemoteToken(
+    remotesStore.reconnectModal.remote,
+    remotesStore.reconnectModal.tokenInput
+  )
 }
 
 async function handleCancel() {
@@ -51,6 +78,8 @@ async function handleCancel() {
             ? 'bg-rose-500/10 text-rose-400 border border-rose-500/20'
             : remotesStore.reconnectModal.loading
             ? 'bg-electric-blue/10 text-electric-blue border border-electric-blue/20'
+            : remotesStore.reconnectModal.headlessRequired
+            ? 'bg-amber-500/10 text-amber-400 border border-amber-500/20'
             : 'bg-emerald-500/10 text-emerald-400 border border-emerald-500/20'
         "
       >
@@ -61,6 +90,10 @@ async function handleCancel() {
         <i
           v-else-if="remotesStore.reconnectModal.error"
           class="pi pi-exclamation-circle text-xl"
+        ></i>
+        <i
+          v-else-if="remotesStore.reconnectModal.headlessRequired"
+          class="pi pi-key text-xl"
         ></i>
         <i
           v-else
@@ -76,6 +109,8 @@ async function handleCancel() {
               ? 'Authorizing in Browser...'
               : remotesStore.reconnectModal.error
               ? 'Reconnect Failed'
+              : remotesStore.reconnectModal.headlessRequired
+              ? 'Paste OAuth Token'
               : 'Re-Authentication Successful'
           }}
         </h4>
@@ -93,6 +128,45 @@ async function handleCancel() {
             'Please grant access in the browser window that opened.'
           }}
         </p>
+
+        <div v-if="remotesStore.reconnectModal.headlessRequired" class="pt-2 border-t border-carbon-border/80 space-y-2.5">
+          <div v-if="remotesStore.reconnectModal.authorizeCommand">
+            <span class="text-[11px] text-slate-400 block mb-1">Run on a machine with a browser:</span>
+            <div class="flex items-center gap-2 bg-carbon-canvas border border-carbon-border rounded-lg px-2.5 py-1.5">
+              <code class="text-[11px] text-emerald-300 flex-1 break-all select-all">{{ remotesStore.reconnectModal.authorizeCommand }}</code>
+              <button
+                type="button"
+                @click="copyAuthorizeCommand"
+                class="px-2 py-1 text-[10px] rounded bg-carbon-elevated hover:bg-slate-700 text-slate-200 border border-carbon-border cursor-pointer shrink-0"
+              >
+                {{ copied ? 'Copied' : 'Copy' }}
+              </button>
+            </div>
+          </div>
+
+          <div>
+            <div class="flex items-center justify-between mb-1">
+              <label class="text-[11px] text-slate-300">Pasted JSON Token</label>
+              <button
+                type="button"
+                @click="showToken = !showToken"
+                class="text-[10px] text-electric-blue hover:text-sky-300 cursor-pointer font-sans"
+              >
+                {{ showToken ? 'Hide' : 'Show' }}
+              </button>
+            </div>
+            <textarea
+              v-model="remotesStore.reconnectModal.tokenInput"
+              rows="3"
+              placeholder='{"access_token":"...","refresh_token":"...","expiry":"..."}'
+              :style="showToken ? undefined : '-webkit-text-security: disc'"
+              class="w-full bg-carbon-canvas border border-carbon-border rounded-lg px-2.5 py-1.5 text-[11px] text-slate-200 focus:outline-none focus:border-electric-blue font-mono"
+            ></textarea>
+            <p v-if="remotesStore.reconnectModal.tokenError" class="text-[11px] text-rose-400 mt-1">
+              {{ remotesStore.reconnectModal.tokenError }}
+            </p>
+          </div>
+        </div>
 
         <div v-if="remotesStore.reconnectModal.authUrl" class="pt-2 border-t border-carbon-border/80">
           <span class="text-[11px] text-slate-400 block mb-1">If the browser did not open automatically:</span>
@@ -118,6 +192,23 @@ async function handleCancel() {
         >
           Cancel Authorization
         </button>
+        <template v-else-if="remotesStore.reconnectModal.headlessRequired">
+          <button
+            type="button"
+            @click="handleClose"
+            class="px-4 py-2 bg-carbon-elevated hover:bg-slate-800 text-slate-300 border border-carbon-border rounded-xl text-xs font-semibold transition-colors cursor-pointer"
+          >
+            Close
+          </button>
+          <button
+            type="button"
+            @click="handleSaveToken"
+            :disabled="remotesStore.reconnectModal.submittingToken"
+            class="px-5 py-2 bg-emerald-500 hover:bg-emerald-400 text-black rounded-xl text-xs font-bold font-mono transition-colors cursor-pointer shadow disabled:opacity-50"
+          >
+            {{ remotesStore.reconnectModal.submittingToken ? 'Saving...' : 'Save Token' }}
+          </button>
+        </template>
         <button
           v-else
           type="button"

@@ -11,7 +11,9 @@ import type {
   AuditEventsResponse,
   ReconnectResponse,
   ValidateResponse,
+  DiagnosticsResponse,
 } from '../types/models'
+import type { CreateRemoteResult } from '../types/models.gen'
 import type {
   HasherWrapRequest,
   HasherCommandResponse,
@@ -41,9 +43,30 @@ export const useRemotesStore = defineStore('remotes', () => {
     remote: '',
     loading: false,
     authUrl: null as string | null,
+    headlessRequired: false,
+    authorizeCommand: null as string | null,
+    tokenInput: '',
+    submittingToken: false,
+    tokenError: null as string | null,
     msg: null as string | null,
     error: null as string | null,
   })
+
+  // Runtime environment capability (populated via GET /api/diagnostics)
+  const isHeadless = ref<boolean>(false)
+  let headlessFetched = false
+
+  async function fetchHeadlessStatus(force = false): Promise<boolean> {
+    if (headlessFetched && !force) return isHeadless.value
+    try {
+      const diag = await api.get<DiagnosticsResponse>('/api/diagnostics')
+      isHeadless.value = Boolean(diag?.system_info?.is_headless)
+      headlessFetched = true
+    } catch {
+      // Keep default false on transient diagnostic errors
+    }
+    return isHeadless.value
+  }
 
   // Migration / OAuth App Config Modal State
   const migrationModal = ref({
@@ -221,17 +244,34 @@ export const useRemotesStore = defineStore('remotes', () => {
       remote: name,
       loading: true,
       authUrl: null,
-      msg: 'Initiating desktop OAuth reconnect flow...',
+      headlessRequired: false,
+      authorizeCommand: null,
+      tokenInput: '',
+      submittingToken: false,
+      tokenError: null,
+      msg: 'Initiating OAuth reconnect flow...',
       error: null,
     }
 
     try {
-      const data = await api.post<ReconnectResponse>(`/api/remotes/${encodeURIComponent(name)}/reconnect`)
+      // Allow up to 185s for interactive desktop browser authorization before timing out.
+      const data = await api.post<ReconnectResponse>(
+        `/api/remotes/${encodeURIComponent(name)}/reconnect`,
+        undefined,
+        { timeoutMs: 185000 }
+      )
       if (data && data.status === 'success') {
         reconnectModal.value.msg = data.msg || `Re-authenticated "${name}" successfully.`
         reconnectModal.value.authUrl = data.auth_url || null
         await fetchRemotes(false)
         if (auditModal.value.show) await viewAuthAudit()
+      } else if (data && data.status === 'headless_required') {
+        reconnectModal.value.headlessRequired = true
+        reconnectModal.value.authorizeCommand = data.authorize_command || null
+        reconnectModal.value.msg =
+          data.msg ||
+          'Headless/Docker environment detected. Run the command below on a machine with a browser and paste the JSON token.'
+        reconnectModal.value.error = null
       } else {
         reconnectModal.value.error = data?.error || data?.msg || 'Re-authentication failed.'
         reconnectModal.value.authUrl = data?.auth_url || null
@@ -241,6 +281,39 @@ export const useRemotesStore = defineStore('remotes', () => {
     } finally {
       reconnecting.value = { ...reconnecting.value, [name]: false }
       reconnectModal.value.loading = false
+    }
+  }
+
+  async function submitRemoteToken(name: string, token: string): Promise<boolean> {
+    const trimmed = token.trim()
+    if (!trimmed) {
+      reconnectModal.value.tokenError = 'Please paste the complete JSON token output from rclone authorize.'
+      return false
+    }
+    reconnectModal.value.submittingToken = true
+    reconnectModal.value.tokenError = null
+    try {
+      const data = await api.post<ReconnectResponse>(
+        `/api/remotes/${encodeURIComponent(name)}/token`,
+        { token: trimmed }
+      )
+      if (data && data.status === 'success') {
+        reconnectModal.value.tokenInput = ''
+        reconnectModal.value.headlessRequired = false
+        reconnectModal.value.authorizeCommand = null
+        reconnectModal.value.error = null
+        reconnectModal.value.msg = data.msg || `OAuth token updated for "${name}".`
+        await fetchRemotes(false)
+        if (auditModal.value.show) await viewAuthAudit()
+        return true
+      }
+      reconnectModal.value.tokenError = data?.error || 'Failed to save OAuth token.'
+      return false
+    } catch (err: any) {
+      reconnectModal.value.tokenError = err?.data?.error || err?.message || 'Failed to save OAuth token.'
+      return false
+    } finally {
+      reconnectModal.value.submittingToken = false
     }
   }
 
@@ -365,6 +438,7 @@ export const useRemotesStore = defineStore('remotes', () => {
 
   function openWizard(defaultProvider?: string) {
     wizardOpen.value = true
+    void fetchHeadlessStatus()
     fetchProviders().then(() => {
       if (defaultProvider && providers.value.length > 0) {
         const found = providers.value.find((p) => p.name === defaultProvider || p.prefix === defaultProvider)
@@ -378,10 +452,10 @@ export const useRemotesStore = defineStore('remotes', () => {
     selectedProvider.value = null
   }
 
-  async function createRemote(payload: CreateRemotePayload) {
+  async function createRemote(payload: CreateRemotePayload): Promise<CreateRemoteResult> {
     loading.value = true
     try {
-      const res = await api.post<ActionResponse>('/api/remotes/create', payload)
+      const res = await api.post<CreateRemoteResult>('/api/remotes/create', payload)
       await fetchRemotes(true)
       return res
     } finally {
@@ -465,7 +539,10 @@ export const useRemotesStore = defineStore('remotes', () => {
     checkAuth,
     validateRemote,
     clearValidationTimers,
+    isHeadless,
+    fetchHeadlessStatus,
     reconnectRemote,
+    submitRemoteToken,
     cancelReconnect,
     stopOAuth,
     openMigrationWizard,

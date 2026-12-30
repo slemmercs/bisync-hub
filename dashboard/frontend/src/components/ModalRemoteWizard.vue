@@ -77,6 +77,7 @@
       v-else-if="step === 2"
       :provider="selectedProvider"
       :form="form"
+      :is-headless="remotesStore.isHeadless"
       @change-provider="step = 1"
     />
 
@@ -149,9 +150,10 @@ const submitting = ref<boolean>(false)
 function defaultForm(): WizardConfigForm {
   return {
     remoteName: '',
-    authMode: 'browser',
+    authMode: remotesStore.isHeadless ? 'token' : 'browser',
     customClientId: '',
     customClientSecret: '',
+    oauthToken: '',
     providerParams: {},
     encryptRemote: false,
     cryptPassword: '',
@@ -173,6 +175,7 @@ function clearSensitiveFields() {
   form.value.cryptPassword2 = ''
   form.value.customClientSecret = ''
   form.value.customClientId = ''
+  form.value.oauthToken = ''
   if (form.value.providerParams) {
     for (const key of Object.keys(form.value.providerParams)) {
       form.value.providerParams[key] = ''
@@ -236,9 +239,10 @@ function selectProvider(p: ProviderCatalogItem) {
   if (!form.value.remoteName || form.value.remoteName === prevDefaultName) {
     form.value.remoteName = `${p.name}_remote`
   }
-  form.value.authMode = 'browser'
+  form.value.authMode = remotesStore.isHeadless && isOAuthProvider(p) ? 'token' : 'browser'
   form.value.customClientId = ''
   form.value.customClientSecret = ''
+  form.value.oauthToken = ''
   form.value.providerParams = {}
   form.value.encryptRemote = false
   form.value.cryptPassword = ''
@@ -260,10 +264,14 @@ async function handleDeploy() {
   const cleanName = form.value.remoteName.trim()
   const params: Record<string, any> = {}
 
+  let hasToken = false
   if (isOAuthProvider(selectedProvider.value)) {
     if (form.value.authMode === 'custom') {
       if (form.value.customClientId.trim()) params.client_id = form.value.customClientId.trim()
       if (form.value.customClientSecret.trim()) params.client_secret = form.value.customClientSecret.trim()
+    } else if (form.value.authMode === 'token' && form.value.oauthToken.trim()) {
+      params.token = form.value.oauthToken.trim()
+      hasToken = true
     }
   } else {
     Object.entries(form.value.providerParams).forEach(([k, v]) => {
@@ -289,16 +297,26 @@ async function handleDeploy() {
   }
 
   try {
-    await remotesStore.createRemote(payload)
+    const res = await remotesStore.createRemote(payload)
     clearSensitiveFields()
     await remotesStore.fetchRemotes(true)
     if (form.value.createProfile) {
       await profilesStore.fetchProfiles()
     }
+
+    // Multi-step OAuth providers return non-empty config_state requiring follow-up.
+    // Keep the wizard open and display the exact guidance instead of launching browser reconnect.
+    if (res && res.status === 'config_step_required') {
+      errorMsg.value =
+        res.next_step ||
+        `Additional configuration step required (${res.config_state || 'pending'}). Finish setup with 'rclone config' or paste a completed token.`
+      return
+    }
+
     remotesStore.closeWizard()
 
-    // If OAuth browser authentication was requested or required, launch interactive OAuth reconnect modal
-    if (isOAuthProvider(selectedProvider.value)) {
+    // Skip auto-reconnect when a token was already supplied during creation.
+    if (isOAuthProvider(selectedProvider.value) && !hasToken) {
       await remotesStore.reconnectRemote(cleanName)
     }
   } catch (e: any) {
