@@ -135,7 +135,7 @@
 </template>
 
 <script setup lang="ts">
-import { ref, computed, onMounted, onUnmounted } from 'vue'
+import { ref, computed, watch, onMounted, onUnmounted } from 'vue'
 import { useProfilesStore } from '../stores/profiles'
 import { useTelemetryStore } from '../stores/telemetry'
 import { useFSMStore } from '../stores/fsm'
@@ -174,6 +174,24 @@ const isSyncing = computed(() => telemetryStore.isSyncing)
 const actionLoading = ref<string | null>(null)
 const actionNotice = ref<string | null>(null)
 const actionNoticeShowReview = ref<boolean>(false)
+
+watch(
+  () => fsmStore.currentState,
+  (state) => {
+    if (actionNoticeShowReview.value && (state === 'RUNNING' || state === 'COMPLETED')) {
+      actionNotice.value = null
+      actionNoticeShowReview.value = false
+    }
+  }
+)
+
+watch(
+  () => profilesStore.selectedProfileId,
+  () => {
+    actionNotice.value = null
+    actionNoticeShowReview.value = false
+  }
+)
 
 async function openResyncReview() {
   const profileId = profilesStore.selectedProfileId || 'default'

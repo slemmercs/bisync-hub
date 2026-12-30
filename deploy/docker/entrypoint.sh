@@ -273,6 +273,79 @@ shutdown() {
 
 trap shutdown TERM INT
 
+# Normalize rclone --use-json-log lines to bisync-hub's slog JSON schema
+# ({"time":"...","level":"INFO|WARN|ERROR|DEBUG","source":"rclone","msg":"..."}).
+# Non-JSON fallback lines are JSON-escaped and wrapped safely so container logs stay valid JSON.
+json_escape() {
+    local s="$1"
+    s="${s//\\/\\\\}"
+    s="${s//\"/\\\"}"
+    s="${s//$'\t'/\\t}"
+    s="${s//$'\r'/}"
+    printf '%s' "${s}"
+}
+
+emit_rclone_entry() {
+    local raw="$1" time_raw level_raw msg_raw level_out
+    [ -z "${raw}" ] && return
+    if [[ "${raw}" == \{*\"msg\":\"* ]]; then
+        if [[ "${raw}" =~ \"time\":\"(([^\"\\]|\\.)*)\" ]]; then
+            time_raw="${BASH_REMATCH[1]}"
+        else
+            time_raw="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+        fi
+        if [[ "${raw}" =~ \"level\":\"(([^\"\\]|\\.)*)\" ]]; then
+            level_raw="${BASH_REMATCH[1]}"
+        else
+            level_raw=""
+        fi
+        if [[ "${raw}" =~ \"msg\":\"(([^\"\\]|\\.)*)\" ]]; then
+            msg_raw="${BASH_REMATCH[1]}"
+        else
+            msg_raw=""
+        fi
+        # Unpack escaped ANSI color codes emitted by rclone inside JSON messages
+        msg_raw="$(printf '%s' "${msg_raw}" | sed -E 's/\\u001b\[[0-9;]*m//g')"
+        # Strip trailing escaped newline emitted by rclone messages
+        msg_raw="${msg_raw%\\n}"
+        case "${level_raw,,}" in
+            debug) level_out="DEBUG" ;;
+            warning|warn) level_out="WARN" ;;
+            error|critical|fatal) level_out="ERROR" ;;
+            notice|info|"") level_out="INFO" ;;
+            *) level_out="INFO" ;;
+        esac
+        printf '{"time":"%s","level":"%s","source":"rclone","msg":"%s"}\n' \
+            "${time_raw}" "${level_out}" "${msg_raw}"
+    else
+        printf '{"time":"%s","level":"INFO","source":"rclone","msg":"%s"}\n' \
+            "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$(json_escape "${raw}")"
+    fi
+}
+
+format_rclone_json_log() {
+    local line msg_raw inner_blob inner_line
+    while IFS= read -r line || [ -n "${line}" ]; do
+        [ -z "${line}" ] && continue
+        # When rclone rcd buffers multi-line job logs, it embeds escaped JSONL inside "msg".
+        if [[ "${line}" == *'\"time\":\"'* && "${line}" == \{*\"msg\":\"* ]]; then
+            if [[ "${line}" =~ \"msg\":\"(([^\"\\]|\\.)*)\" ]]; then
+                msg_raw="${BASH_REMATCH[1]}"
+                # Unescape one JSON string layer (\", \\, \n) so each inner line parses cleanly
+                inner_blob="${msg_raw//\\\"/\"}"
+                inner_blob="${inner_blob//\\\\/\\}"
+                inner_blob="${inner_blob//\\n/$'\n'}"
+                while IFS= read -r inner_line || [ -n "${inner_line}" ]; do
+                    [ -z "${inner_line}" ] && continue
+                    emit_rclone_entry "${inner_line}"
+                done <<< "${inner_blob}"
+                continue
+            fi
+        fi
+        emit_rclone_entry "${line}"
+    done
+}
+
 start_rcd() {
     RCLONE_RC_PASS="${RC_PASS}" \
     run_unprivileged /usr/local/bin/rclone rcd \
@@ -281,7 +354,9 @@ start_rcd() {
         --config "${RCLONE_CONFIG}" \
         --rc-no-auth=false \
         --rc-serve=false \
-        --log-level "${RCLONE_LOG_LEVEL:-NOTICE}" &
+        --use-json-log \
+        --log-level "${RCLONE_LOG_LEVEL:-NOTICE}" \
+        > >(format_rclone_json_log) 2>&1 &
     RCD_PID=$!
 }
 
