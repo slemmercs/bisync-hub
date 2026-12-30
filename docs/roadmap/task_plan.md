@@ -10,7 +10,7 @@ Implement Issue #218: add `REVIEW_BACKUP_MAX_SIZE_MB` retention pruning, safe lo
   - **Scope**: `internal/config/config.go`, `internal/models/review.go`, `internal/core/client/fs_ops.go`, and tests
   - **Verification**: `go test -count=1 ./internal/config ./internal/core/client`
 
-- [ ] Task 2: Implement size-based backup pruners & wire into `ReviewService.PruneBackups()`
+- [x] Task 2: Implement size-based backup pruners & wire into `ReviewService.PruneBackups()`
 
   - **Scope**: `internal/engine/review/backup_prune.go`, `internal/services/review_service.go`, and unit tests
   - **Verification**: `go test -count=1 ./internal/engine/review ./internal/services -run Prune`

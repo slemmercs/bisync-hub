@@ -679,6 +679,39 @@ func TestReviewService_PruneBackups_LocalAndRemote(t *testing.T) {
 	}
 }
 
+func TestReviewService_PruneBackups_ByMaxSize(t *testing.T) {
+	cfg, _ := createTestConfig(t)
+	cfg.ReviewBackupTTLHours = 720.0
+	cfg.ReviewBackupMaxSizeMB = 0.00015 // ~157 bytes
+
+	sOld := filepath.Join(cfg.ReviewBackupsDir, "sess-size-old")
+	sNew := filepath.Join(cfg.ReviewBackupsDir, "sess-size-new")
+	_ = os.MkdirAll(sOld, 0755)
+	_ = os.MkdirAll(sNew, 0755)
+	_ = os.WriteFile(filepath.Join(sOld, "old.bin"), make([]byte, 120), 0644)
+	_ = os.WriteFile(filepath.Join(sNew, "new.bin"), make([]byte, 120), 0644)
+	past := time.Now().Add(-2 * time.Hour)
+	_ = os.Chtimes(sOld, past, past)
+
+	rcClient := client.NewRcloneClient("http://127.0.0.1:1", "", "")
+	cfg.RemotePath = ""
+	svc := NewReviewService(cfg, rcClient)
+
+	pruned, err := svc.PruneBackups()
+	if err != nil {
+		t.Fatalf("unexpected prune error: %v", err)
+	}
+	if pruned != 1 {
+		t.Fatalf("expected 1 pruned local backup by size, got %d", pruned)
+	}
+	if _, err := os.Stat(sOld); !os.IsNotExist(err) {
+		t.Errorf("expected oldest session removed by size cap")
+	}
+	if _, err := os.Stat(sNew); err != nil {
+		t.Errorf("expected newest session retained: %v", err)
+	}
+}
+
 func TestReviewService_RollbackArchivedSessionDoesNotClobberActive(t *testing.T) {
 	cfg, tmpDir := createTestConfig(t)
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

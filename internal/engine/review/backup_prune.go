@@ -4,6 +4,7 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"sort"
 	"strings"
 	"time"
 )
@@ -108,6 +109,196 @@ func PruneExpiredRemoteBackups(ctx context.Context, client RemoteListingClient, 
 	}
 
 	// If all sessions have been pruned and none remain, purge the parent .review_backups folder
+	if pruned > 0 && remaining == 0 {
+		_, _ = client.PurgeDir(ctx, remoteFs, ".review_backups")
+	}
+
+	return pruned, nil
+}
+
+type backupSessionStat struct {
+	name    string
+	path    string
+	modTime time.Time
+	size    int64
+}
+
+func isSafeBackupSessionName(name string) bool {
+	if !IsValidSessionID(name) {
+		return false
+	}
+	if strings.Contains(name, "/") || strings.Contains(name, "\\") || strings.Contains(name, "..") {
+		return false
+	}
+	return !strings.Contains(strings.ToUpper(name), "RCLONE_TEST")
+}
+
+// PruneBackupsBySize removes oldest local review backup sessions until total size is <= maxBytes.
+func PruneBackupsBySize(backupsDir string, maxBytes int64) (int, error) {
+	if backupsDir == "" || maxBytes <= 0 {
+		return 0, nil
+	}
+
+	entries, err := os.ReadDir(backupsDir)
+	if err != nil {
+		if os.IsNotExist(err) {
+			return 0, nil
+		}
+		return 0, err
+	}
+
+	var sessions []backupSessionStat
+	var totalBytes int64
+
+	for _, entry := range entries {
+		if !entry.IsDir() || !isSafeBackupSessionName(entry.Name()) {
+			continue
+		}
+		info, err := entry.Info()
+		if err != nil {
+			continue
+		}
+		dirPath := filepath.Join(backupsDir, entry.Name())
+		var dirSize int64
+		_ = filepath.Walk(dirPath, func(_ string, fi os.FileInfo, wErr error) error {
+			if wErr != nil || fi == nil || fi.IsDir() || fi.Mode()&os.ModeSymlink != 0 {
+				return nil
+			}
+			if fi.Size() > 0 {
+				dirSize += fi.Size()
+			}
+			return nil
+		})
+		sessions = append(sessions, backupSessionStat{
+			name:    entry.Name(),
+			path:    dirPath,
+			modTime: info.ModTime(),
+			size:    dirSize,
+		})
+		totalBytes += dirSize
+	}
+
+	if totalBytes <= maxBytes {
+		return 0, nil
+	}
+
+	sort.Slice(sessions, func(i, j int) bool {
+		if !sessions[i].modTime.Equal(sessions[j].modTime) {
+			return sessions[i].modTime.Before(sessions[j].modTime)
+		}
+		return sessions[i].name < sessions[j].name
+	})
+
+	pruned := 0
+	for _, sess := range sessions {
+		if totalBytes <= maxBytes {
+			break
+		}
+		if err := os.RemoveAll(sess.path); err == nil {
+			totalBytes -= sess.size
+			pruned++
+		}
+	}
+
+	return pruned, nil
+}
+
+func remoteDirSizeAndModTime(ctx context.Context, client RemoteListingClient, remoteFs, relPath string) (int64, time.Time) {
+	entries, err := client.ListRemoteEntries(ctx, remoteFs, relPath)
+	if err != nil {
+		return 0, time.Time{}
+	}
+	var total int64
+	var maxMod time.Time
+	for _, e := range entries {
+		if e.ModTime.After(maxMod) {
+			maxMod = e.ModTime
+		}
+		if e.IsDir {
+			subPath := e.Path
+			if subPath == "" {
+				subPath = relPath + "/" + e.Name
+			}
+			subSize, subMod := remoteDirSizeAndModTime(ctx, client, remoteFs, subPath)
+			total += subSize
+			if subMod.After(maxMod) {
+				maxMod = subMod
+			}
+		} else if e.Size > 0 {
+			total += e.Size
+		}
+	}
+	return total, maxMod
+}
+
+// PruneRemoteBackupsBySize removes oldest remote backup sessions under .review_backups/ until total size is <= maxBytes.
+// If all valid sessions are pruned and none remain, the parent .review_backups directory is purged as well.
+func PruneRemoteBackupsBySize(ctx context.Context, client RemoteListingClient, remoteName string, maxBytes int64) (int, error) {
+	if client == nil || remoteName == "" || maxBytes <= 0 {
+		return 0, nil
+	}
+
+	remoteFs := FormatRemoteFs(remoteName)
+	entries, err := client.ListRemoteEntries(ctx, remoteFs, ".review_backups")
+	if err != nil {
+		return 0, nil
+	}
+
+	var sessions []backupSessionStat
+	var totalBytes int64
+	nonPrunable := 0
+
+	for _, entry := range entries {
+		if !entry.IsDir {
+			continue
+		}
+		sessionID := entry.Name
+		if !isSafeBackupSessionName(sessionID) {
+			nonPrunable++
+			continue
+		}
+		targetPath := ".review_backups/" + sessionID
+		dirSize, maxMod := remoteDirSizeAndModTime(ctx, client, remoteFs, targetPath)
+		modTime := entry.ModTime
+		if modTime.IsZero() {
+			modTime = maxMod
+		}
+		sessions = append(sessions, backupSessionStat{
+			name:    sessionID,
+			path:    targetPath,
+			modTime: modTime,
+			size:    dirSize,
+		})
+		totalBytes += dirSize
+	}
+
+	if totalBytes <= maxBytes {
+		return 0, nil
+	}
+
+	sort.Slice(sessions, func(i, j int) bool {
+		if !sessions[i].modTime.Equal(sessions[j].modTime) {
+			return sessions[i].modTime.Before(sessions[j].modTime)
+		}
+		return sessions[i].name < sessions[j].name
+	})
+
+	pruned := 0
+	remaining := nonPrunable
+	for _, sess := range sessions {
+		if totalBytes <= maxBytes {
+			remaining++
+			continue
+		}
+		ok, err := client.PurgeDir(ctx, remoteFs, sess.path)
+		if err == nil && ok {
+			totalBytes -= sess.size
+			pruned++
+		} else {
+			remaining++
+		}
+	}
+
 	if pruned > 0 && remaining == 0 {
 		_, _ = client.PurgeDir(ctx, remoteFs, ".review_backups")
 	}
