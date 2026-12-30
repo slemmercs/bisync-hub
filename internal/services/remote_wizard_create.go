@@ -2,11 +2,13 @@ package services
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"path/filepath"
 	"strings"
 
 	"github.com/slemmercs/rclone-bisync/internal/audit"
+	"github.com/slemmercs/rclone-bisync/internal/core/notifier"
 	"github.com/slemmercs/rclone-bisync/internal/core/security"
 	"github.com/slemmercs/rclone-bisync/internal/models"
 	"github.com/slemmercs/rclone-bisync/internal/profiles"
@@ -91,25 +93,88 @@ func (s *RemoteWizardService) CreateRemote(ctx context.Context, req models.Creat
 		}
 	}
 
-	// Issue Rclone RC config/create
-	if err := s.Client.CreateRemote(ctx, cleanName, cleanType, req.Parameters, req.Opt); err != nil {
+	// Validate pasted OAuth token JSON shape before sending to rclone (never echo token content in errors)
+	hasToken := false
+	if rawToken, ok := req.Parameters["token"].(string); ok && strings.TrimSpace(rawToken) != "" {
+		if models.IsOAuthProvider(cleanType) {
+			var parsed map[string]any
+			if err := json.Unmarshal([]byte(strings.TrimSpace(rawToken)), &parsed); err != nil || len(parsed) == 0 {
+				return nil, fmt.Errorf("invalid OAuth token JSON: paste the complete JSON object output by 'rclone authorize %q'", cleanType)
+			}
+		}
+		hasToken = true
+	}
+
+	// Build effective options; force nonInteractive in headless mode or when a token is already supplied
+	// so rclone rcd never blocks waiting for xdg-open / a local browser on 127.0.0.1:53682.
+	effectiveOpt := make(map[string]interface{}, len(req.Opt)+1)
+	for k, v := range req.Opt {
+		effectiveOpt[k] = v
+	}
+	isHeadless := notifier.IsHeadless()
+	if _, explicit := effectiveOpt["nonInteractive"]; !explicit && (isHeadless || hasToken) {
+		effectiveOpt["nonInteractive"] = true
+	}
+
+	// Issue Rclone RC config/create and inspect follow-up State for multi-step OAuth providers
+	createResp, err := s.Client.CreateRemoteWithResponse(ctx, cleanName, cleanType, req.Parameters, effectiveOpt)
+	if err != nil {
 		return nil, fmt.Errorf("failed to create remote %q: %w", cleanName, err)
+	}
+	if createResp != nil && strings.TrimSpace(createResp.Error) != "" {
+		return nil, fmt.Errorf("failed to create remote %q: %s", cleanName, createResp.Error)
 	}
 
 	if s.Telemetry != nil {
 		s.Telemetry.FlushRemotesCache()
 	}
 
+	// Safeguard #1: Surface non-empty follow-up State from multi-step OAuth providers (OneDrive/SharePoint/Drive)
+	if createResp != nil && strings.TrimSpace(createResp.State) != "" {
+		nextStep := fmt.Sprintf("Additional provider configuration is required (state: %s). Run 'rclone config update %s:' to finish setup.", createResp.State, cleanName)
+		if helpStr, ok := createResp.Option["Help"].(string); ok && strings.TrimSpace(helpStr) != "" {
+			nextStep = strings.TrimSpace(helpStr)
+		}
+		res := &models.CreateRemoteResult{
+			RemoteName:  cleanName,
+			RemoteType:  cleanType,
+			NeedsAuth:   false,
+			ConfigState: createResp.State,
+			NextStep:    nextStep,
+			Status:      "config_step_required",
+			Success:     true,
+			Message:     fmt.Sprintf("Remote %q created, but requires an additional configuration step: %s", cleanName, nextStep),
+		}
+		if s.Logger != nil {
+			s.Logger.Info("[remotes] Remote %q (type: %s) created by %s (status: %s, state: %s)", cleanName, cleanType, actor, res.Status, res.ConfigState)
+		}
+		if s.Audit != nil {
+			redactedParams := security.RedactSecrets(req.Parameters)
+			_, _ = s.Audit.RecordEvent("", audit.ActionRemoteCreated, actor, map[string]any{
+				"remote":       cleanName,
+				"type":         cleanType,
+				"config_state": createResp.State,
+				"parameters":   redactedParams,
+			})
+		}
+		return res, nil
+	}
+
 	// Probe OAuth status in case this provider initiated an interactive OAuth flow
 	needsAuth := false
 	authURL := ""
 	status := "created"
-	if s.Client != nil {
+	if s.Client != nil && !hasToken {
 		if oStatus, oURL, err := s.Client.OAuthStatus(ctx); err == nil && (oStatus == "running" || oURL != "") {
 			needsAuth = true
 			authURL = oURL
 			status = "oauth_pending"
 		}
+	}
+
+	if !needsAuth && !hasToken && isHeadless && models.IsOAuthProvider(cleanType) {
+		needsAuth = true
+		status = "headless_auth_required"
 	}
 
 	if s.Logger != nil {
@@ -127,6 +192,8 @@ func (s *RemoteWizardService) CreateRemote(ctx context.Context, req models.Creat
 	}
 	if needsAuth && authURL != "" {
 		res.Message = fmt.Sprintf("Remote %q created. Browser authorization required at: %s", cleanName, authURL)
+	} else if status == "headless_auth_required" {
+		res.Message = fmt.Sprintf("Remote %q created. Headless mode requires pasting a token from: rclone authorize %q", cleanName, cleanType)
 	}
 
 	targetRemoteForProfile, targetRemoteSubpath, cryptErr := s.applyCryptOverlay(ctx, req, cleanName, subpathClean, actor, res)

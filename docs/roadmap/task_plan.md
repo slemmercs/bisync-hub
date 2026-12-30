@@ -9,7 +9,7 @@ Make the Docker/headless deployment of `bisync-hub` fully functional for OAuth r
   - **Scope**: `internal/models/api_diagnostics.go`, `internal/server/handlers_diagnostics.go`, `internal/server/handlers_diagnostics_test.go`, `dashboard/frontend/src/types/models.gen.ts`
   - **Verification**: `go test -count=1 ./internal/server ./internal/models -run "Test.*Diagnostics" && ./scripts/check.sh contracts -v`
 
-- [ ] Task 2 (Phase 2A): Backend Non-Blocking / Multi-Step OAuth `CreateRemote`
+- [x] Task 2 (Phase 2A): Backend Non-Blocking / Multi-Step OAuth `CreateRemote`
   - **Scope**: `internal/core/client/remotes.go`, `internal/models/provider.go`, `internal/services/remote_wizard_create.go`, tests
   - **Verification**: `go test -count=1 ./internal/core/client ./internal/services -run "TestCreateRemote|TestRemoteWizard"`
 
@@ -33,3 +33,4 @@ Make the Docker/headless deployment of `bisync-hub` fully functional for OAuth r
 
 - 2026-12-30: Created branch `fix/headless-docker-oauth-and-sync` and initialized plan with all 3 safeguards.
 - 2026-12-30: Completed Task 1 (Phase 1): exposed `is_headless` via `DiagnosticSystemInfo` and regenerated `models.gen.ts`.
+- 2026-12-30: Completed Task 2 (Phase 2A): added `CreateRemoteWithResponse`, `nonInteractive` default for headless/token creates, OAuth token JSON validation, and multi-step `config_state` handling.

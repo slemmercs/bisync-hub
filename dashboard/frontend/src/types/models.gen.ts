@@ -482,6 +482,8 @@ export interface CreateRemoteResult {
   profile_name?: string
   needs_auth?: boolean
   auth_url?: string
+  config_state?: string
+  next_step?: string
   status?: string
   success: boolean
   message: string
@@ -1673,6 +1675,13 @@ export interface StateChangeEvent {
   reason?: string
   error_type?: string
   timestamp: string
+}
+
+/**
+ * SubmitRemoteTokenRequest defines the payload for pasting an OAuth token JSON into a remote.
+ */
+export interface SubmitRemoteTokenRequest {
+  token: string
 }
 
 /**
