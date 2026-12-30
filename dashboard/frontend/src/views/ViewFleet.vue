@@ -147,9 +147,9 @@ async function handleSync(event: FleetProfileSyncEvent) {
     if (res?.status === 'requires_resync' || res?.requires_resync) {
       return
     }
-    toast.success(
+    toast.info(
       `${dryRun ? 'Dry-run' : 'Sync'} dispatched for "${profile.name || profile.id}"`,
-      'Sync Triggered'
+      dryRun ? 'Dry-run Started' : 'Sync Started'
     )
   } catch (err: any) {
     console.error('Trigger sync error:', err)

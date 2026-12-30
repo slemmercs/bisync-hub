@@ -273,6 +273,55 @@ shutdown() {
 
 trap shutdown TERM INT
 
+# Normalize rclone --use-json-log lines to bisync-hub's slog JSON schema
+# ({"time":"...","level":"INFO|WARN|ERROR|DEBUG","source":"rclone","msg":"..."}).
+# Non-JSON fallback lines are JSON-escaped and wrapped safely so container logs stay valid JSON.
+json_escape() {
+    local s="$1"
+    s="${s//\\/\\\\}"
+    s="${s//\"/\\\"}"
+    s="${s//$'\t'/\\t}"
+    s="${s//$'\r'/}"
+    printf '%s' "${s}"
+}
+
+format_rclone_json_log() {
+    local line time_raw level_raw msg_raw level_out
+    while IFS= read -r line || [ -n "${line}" ]; do
+        [ -z "${line}" ] && continue
+        if [[ "${line}" == \{*\"msg\":\"* ]]; then
+            time_raw=""
+            level_raw=""
+            msg_raw=""
+            if [[ "${line}" =~ \"time\":\"(([^\"\\]|\\.)*)\" ]]; then
+                time_raw="${BASH_REMATCH[1]}"
+            else
+                time_raw="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+            fi
+            if [[ "${line}" =~ \"level\":\"(([^\"\\]|\\.)*)\" ]]; then
+                level_raw="${BASH_REMATCH[1]}"
+            fi
+            if [[ "${line}" =~ \"msg\":\"(([^\"\\]|\\.)*)\" ]]; then
+                msg_raw="${BASH_REMATCH[1]}"
+            fi
+            # Strip trailing escaped newline emitted by rclone messages
+            msg_raw="${msg_raw%\\n}"
+            case "${level_raw,,}" in
+                debug) level_out="DEBUG" ;;
+                warning|warn) level_out="WARN" ;;
+                error|critical|fatal) level_out="ERROR" ;;
+                notice|info|"") level_out="INFO" ;;
+                *) level_out="INFO" ;;
+            esac
+            printf '{"time":"%s","level":"%s","source":"rclone","msg":"%s"}\n' \
+                "${time_raw}" "${level_out}" "${msg_raw}"
+        else
+            printf '{"time":"%s","level":"INFO","source":"rclone","msg":"%s"}\n' \
+                "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$(json_escape "${line}")"
+        fi
+    done
+}
+
 start_rcd() {
     RCLONE_RC_PASS="${RC_PASS}" \
     run_unprivileged /usr/local/bin/rclone rcd \
@@ -281,7 +330,9 @@ start_rcd() {
         --config "${RCLONE_CONFIG}" \
         --rc-no-auth=false \
         --rc-serve=false \
-        --log-level "${RCLONE_LOG_LEVEL:-NOTICE}" &
+        --use-json-log \
+        --log-level "${RCLONE_LOG_LEVEL:-NOTICE}" \
+        > >(format_rclone_json_log) 2>&1 &
     RCD_PID=$!
 }
 
