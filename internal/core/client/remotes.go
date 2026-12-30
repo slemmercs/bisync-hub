@@ -272,14 +272,29 @@ func (c *RcloneClient) GetProviders(ctx context.Context) ([]models.Provider, err
 	return res.Providers, nil
 }
 
+// CreateRemoteResponse represents the structured JSON response from Rclone RC /config/create.
+type CreateRemoteResponse struct {
+	State  string                 `json:"State,omitempty"`
+	Option map[string]interface{} `json:"Option,omitempty"`
+	Error  string                 `json:"Error,omitempty"`
+	Result string                 `json:"Result,omitempty"`
+}
+
 // CreateRemote creates a new remote configuration via /config/create.
 func (c *RcloneClient) CreateRemote(ctx context.Context, name, remoteType string, parameters map[string]interface{}, opt map[string]interface{}) error {
+	_, err := c.CreateRemoteWithResponse(ctx, name, remoteType, parameters, opt)
+	return err
+}
+
+// CreateRemoteWithResponse creates a new remote via /config/create and returns Rclone's structured response
+// so callers can inspect follow-up config State values for multi-step OAuth providers.
+func (c *RcloneClient) CreateRemoteWithResponse(ctx context.Context, name, remoteType string, parameters map[string]interface{}, opt map[string]interface{}) (*CreateRemoteResponse, error) {
 	cleanName := strings.TrimRight(name, ":")
 	if cleanName == "" {
-		return fmt.Errorf("remote name cannot be empty")
+		return nil, fmt.Errorf("remote name cannot be empty")
 	}
 	if remoteType == "" {
-		return fmt.Errorf("remote type cannot be empty")
+		return nil, fmt.Errorf("remote type cannot be empty")
 	}
 
 	payload := map[string]interface{}{
@@ -291,19 +306,32 @@ func (c *RcloneClient) CreateRemote(ctx context.Context, name, remoteType string
 		payload["opt"] = opt
 	}
 
+	timeout := 120 * time.Second
+	if nonInteractive, ok := opt["nonInteractive"].(bool); ok && nonInteractive {
+		timeout = 15 * time.Second
+	}
+
 	policy := CallPolicy{
 		Idempotent: false,
-		Timeout:    15 * time.Second,
+		Timeout:    timeout,
 		UseGrace:   false,
 	}
 	resp, body, err := c.postWithPolicy(ctx, "config/create", payload, policy)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	if resp.StatusCode != http.StatusOK {
-		return ExtractRCError("config/create", resp.StatusCode, body)
+		return nil, ExtractRCError("config/create", resp.StatusCode, body)
 	}
-	return nil
+
+	var result CreateRemoteResponse
+	trimmed := strings.TrimSpace(string(body))
+	if trimmed != "" && trimmed != "{}" {
+		if err := json.Unmarshal(body, &result); err != nil {
+			return nil, fmt.Errorf("failed to decode config/create response: %w", err)
+		}
+	}
+	return &result, nil
 }
 
 // DeleteRemote deletes a remote configuration via /config/delete.
@@ -313,15 +341,8 @@ func (c *RcloneClient) DeleteRemote(ctx context.Context, name string) error {
 		return fmt.Errorf("remote name cannot be empty")
 	}
 
-	payload := map[string]interface{}{
-		"name": cleanName,
-	}
-
-	deletePolicy := CallPolicy{
-		Idempotent: false,
-		Timeout:    10 * time.Second,
-		UseGrace:   false,
-	}
+	payload := map[string]interface{}{"name": cleanName}
+	deletePolicy := CallPolicy{Idempotent: false, Timeout: 10 * time.Second, UseGrace: false}
 	resp, body, err := c.postWithPolicy(ctx, "config/delete", payload, deletePolicy)
 	if err != nil {
 		return err

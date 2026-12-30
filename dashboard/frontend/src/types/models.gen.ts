@@ -482,6 +482,8 @@ export interface CreateRemoteResult {
   profile_name?: string
   needs_auth?: boolean
   auth_url?: string
+  config_state?: string
+  next_step?: string
   status?: string
   success: boolean
   message: string
@@ -716,6 +718,7 @@ export interface DiagnosticSystemInfo {
   base_dir: string
   log_file_path: string
   is_systemd: boolean
+  is_headless: boolean
 }
 
 /**
@@ -1425,6 +1428,7 @@ export interface ReconnectResponse {
   status: string
   remote: string
   auth_url?: string
+  authorize_command?: string
   msg?: string
   error?: string
 }
@@ -1672,6 +1676,13 @@ export interface StateChangeEvent {
   reason?: string
   error_type?: string
   timestamp: string
+}
+
+/**
+ * SubmitRemoteTokenRequest defines the payload for pasting an OAuth token JSON into a remote.
+ */
+export interface SubmitRemoteTokenRequest {
+  token: string
 }
 
 /**

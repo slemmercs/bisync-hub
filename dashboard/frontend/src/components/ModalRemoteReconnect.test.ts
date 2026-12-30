@@ -33,6 +33,11 @@ describe('ModalRemoteReconnect.vue (FINDING-FE-23)', () => {
       show: true,
       remote: 'my-drive',
       loading: true,
+      headlessRequired: false,
+      authorizeCommand: null,
+      tokenInput: '',
+      submittingToken: false,
+      tokenError: null,
       error: null,
       msg: 'Waiting for authorization...',
       authUrl: 'http://localhost:53682/auth',
@@ -60,6 +65,11 @@ describe('ModalRemoteReconnect.vue (FINDING-FE-23)', () => {
       show: true,
       remote: '',
       loading: true,
+      headlessRequired: false,
+      authorizeCommand: null,
+      tokenInput: '',
+      submittingToken: false,
+      tokenError: null,
       error: null,
       msg: 'Authorizing...',
       authUrl: null,
@@ -87,6 +97,11 @@ describe('ModalRemoteReconnect.vue (FINDING-FE-23)', () => {
       show: true,
       remote: 'failing-remote',
       loading: true,
+      headlessRequired: false,
+      authorizeCommand: null,
+      tokenInput: '',
+      submittingToken: false,
+      tokenError: null,
       error: null,
       msg: 'Waiting...',
       authUrl: null,
@@ -105,5 +120,68 @@ describe('ModalRemoteReconnect.vue (FINDING-FE-23)', () => {
     await cancelBtn!.trigger('click')
 
     expect(remotesStore.reconnectModal.show).toBe(false)
+  })
+
+  it('renders copyable authorize command and submits pasted token in headless mode', async () => {
+    const remotesStore = useRemotesStore()
+    remotesStore.reconnectModal = {
+      show: true,
+      remote: 'gdrive',
+      loading: false,
+      headlessRequired: true,
+      authorizeCommand: 'rclone authorize "drive"',
+      tokenInput: '{"access_token":"tok123"}',
+      submittingToken: false,
+      tokenError: null,
+      error: null,
+      msg: 'Headless/Docker environment detected.',
+      authUrl: null,
+    }
+
+    const submitSpy = vi.spyOn(remotesStore, 'submitRemoteToken').mockResolvedValue(true)
+
+    const wrapper = mount(ModalRemoteReconnect, {
+      global: {
+        plugins: [pinia],
+      },
+    })
+
+    expect(wrapper.text()).toContain('Paste OAuth Token')
+    expect(wrapper.text()).toContain('rclone authorize "drive"')
+
+    const saveBtn = wrapper.findAll('button').find((b) => b.text().includes('Save Token'))
+    expect(saveBtn).toBeDefined()
+    await saveBtn!.trigger('click')
+
+    expect(submitSpy).toHaveBeenCalledWith('gdrive', '{"access_token":"tok123"}')
+  })
+
+  it('clears pasted token and error when dismissed via dialog update:visible', async () => {
+    const remotesStore = useRemotesStore()
+    remotesStore.reconnectModal = {
+      show: true,
+      remote: 'gdrive',
+      loading: false,
+      headlessRequired: true,
+      authorizeCommand: 'rclone authorize "drive"',
+      tokenInput: '{"access_token":"secret-tok"}',
+      submittingToken: false,
+      tokenError: 'Previous error',
+      error: null,
+      msg: 'Paste token',
+      authUrl: null,
+    }
+
+    const wrapper = mount(ModalRemoteReconnect, {
+      global: { plugins: [pinia] },
+    })
+
+    const dialog = wrapper.findComponent({ name: 'Dialog' })
+    dialog.vm.$emit('update:visible', false)
+    await wrapper.vm.$nextTick()
+
+    expect(remotesStore.reconnectModal.show).toBe(false)
+    expect(remotesStore.reconnectModal.tokenInput).toBe('')
+    expect(remotesStore.reconnectModal.tokenError).toBeNull()
   })
 })

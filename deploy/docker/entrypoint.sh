@@ -233,15 +233,19 @@ shutdown() {
 
 trap shutdown TERM INT
 
-RCLONE_RC_PASS="${RC_PASS}" \
-gosu "${PUID}:${PGID}" /usr/local/bin/rclone rcd \
-    --rc-addr "${RC_HOST}:${RC_PORT}" \
-    --rc-user "${RC_USER}" \
-    --config "${RCLONE_CONFIG}" \
-    --rc-no-auth=false \
-    --rc-serve=false \
-    --log-level "${RCLONE_LOG_LEVEL:-NOTICE}" &
-RCD_PID=$!
+start_rcd() {
+    RCLONE_RC_PASS="${RC_PASS}" \
+    gosu "${PUID}:${PGID}" /usr/local/bin/rclone rcd \
+        --rc-addr "${RC_HOST}:${RC_PORT}" \
+        --rc-user "${RC_USER}" \
+        --config "${RCLONE_CONFIG}" \
+        --rc-no-auth=false \
+        --rc-serve=false \
+        --log-level "${RCLONE_LOG_LEVEL:-NOTICE}" &
+    RCD_PID=$!
+}
+
+start_rcd
 
 # Escape backslashes and double quotes for curl -K config syntax (avoids credentials in /proc/<pid>/cmdline)
 curl_escape() {
@@ -254,24 +258,62 @@ curl_escape() {
 CURL_RC_USER="$(curl_escape "${RC_USER}")"
 CURL_RC_PASS="$(curl_escape "${RC_PASS}")"
 
-# Wait up to 15s for rclone rcd loopback listener
-for _ in $(seq 1 30); do
+wait_for_rcd() {
+    for _ in $(seq 1 30); do
+        if [ "${SHUTTING_DOWN}" -eq 1 ]; then
+            return 1
+        fi
+        if ! kill -0 "${RCD_PID}" 2>/dev/null; then
+            echo "ERROR: rclone rcd exited unexpectedly during startup." >&2
+            return 1
+        fi
+        if printf 'user = "%s:%s"\n' "${CURL_RC_USER}" "${CURL_RC_PASS}" | curl -fsS -K - -X POST "http://${RC_HOST}:${RC_PORT}/rc/noop" >/dev/null 2>&1; then
+            return 0
+        fi
+        sleep 0.5
+    done
+    echo "WARN: rclone rcd did not respond to /rc/noop within 15s." >&2
+    return 1
+}
+
+if ! wait_for_rcd; then
     if ! kill -0 "${RCD_PID}" 2>/dev/null; then
-        echo "ERROR: rclone rcd exited unexpectedly during startup." >&2
         exit 1
     fi
-    if printf 'user = "%s:%s"\n' "${CURL_RC_USER}" "${CURL_RC_PASS}" | curl -fsS -K - -X POST "http://${RC_HOST}:${RC_PORT}/rc/noop" >/dev/null 2>&1; then
-        break
-    fi
-    sleep 0.5
-done
+fi
 
 gosu "${PUID}:${PGID}" /usr/local/bin/bisync-hub "${HUB_ARGS[@]}" &
 HUB_PID=$!
 
+RCD_RESTART_DELAY=1
+EXIT_CODE=0
 set +e
-wait -n "${HUB_PID}" "${RCD_PID}"
-EXIT_CODE=$?
+while [ "${SHUTTING_DOWN}" -eq 0 ]; do
+    if ! kill -0 "${HUB_PID}" 2>/dev/null; then
+        wait "${HUB_PID}"
+        EXIT_CODE=$?
+        break
+    fi
+    if ! kill -0 "${RCD_PID}" 2>/dev/null; then
+        wait "${RCD_PID}" 2>/dev/null || true
+        if [ "${SHUTTING_DOWN}" -eq 1 ]; then
+            break
+        fi
+        echo "WARN: rclone rcd exited unexpectedly; restarting in ${RCD_RESTART_DELAY}s..." >&2
+        sleep "${RCD_RESTART_DELAY}"
+        if [ "${SHUTTING_DOWN}" -eq 1 ]; then
+            break
+        fi
+        start_rcd
+        if wait_for_rcd; then
+            RCD_RESTART_DELAY=1
+        elif [ "${RCD_RESTART_DELAY}" -lt 10 ]; then
+            RCD_RESTART_DELAY=$((RCD_RESTART_DELAY * 2))
+        fi
+        continue
+    fi
+    sleep 1
+done
 set -e
 
 shutdown

@@ -4,6 +4,8 @@ import (
 	"bufio"
 	"bytes"
 	"context"
+	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"os/exec"
@@ -11,8 +13,19 @@ import (
 	"strings"
 	"time"
 
+	"github.com/slemmercs/rclone-bisync/internal/core/notifier"
 	"github.com/slemmercs/rclone-bisync/internal/models"
 )
+
+var (
+	// ErrInvalidToken indicates a malformed or empty OAuth token JSON payload.
+	ErrInvalidToken = errors.New("invalid OAuth token JSON")
+	// ErrClientNotConfigured indicates the Rclone RC client is nil.
+	ErrClientNotConfigured = errors.New("rclone client not configured")
+)
+
+// isHeadlessFn allows tests to override headless detection deterministically.
+var isHeadlessFn = notifier.IsHeadless
 
 // CommandRunner defines the execution contract for running external CLI processes.
 type CommandRunner func(ctx context.Context, name string, env []string, args ...string) (string, error)
@@ -73,6 +86,27 @@ func (s *RemoteAuthService) ReconnectRemote(ctx context.Context, remoteName stri
 	}
 	cleanName := strings.TrimRight(strings.TrimSpace(remoteName), ":")
 
+	// In headless/Docker environments, do not invoke `rclone config reconnect` (no browser / xdg-open).
+	// Return immediately with an exact copyable `rclone authorize` command for token-paste flow.
+	if isHeadlessFn() {
+		providerType := "<provider>"
+		if s.Client != nil {
+			if cfg := s.Client.GetRemoteConfig(ctx, cleanName); cfg != nil {
+				if t, ok := cfg["type"].(string); ok && strings.TrimSpace(t) != "" {
+					providerType = strings.TrimSpace(t)
+				}
+			}
+		}
+		authCmd := fmt.Sprintf("rclone authorize %q", providerType)
+		s.logAuditEvent("oauth_reconnect_headless_required", cleanName, "info", "Headless environment requires pasted OAuth token")
+		return models.ReconnectResponse{
+			Status:           "headless_required",
+			Remote:           cleanName,
+			AuthorizeCommand: authCmd,
+			Msg:              "Headless/Docker environment detected. Run the command below on a machine with a browser, then paste the returned JSON token.",
+		}, nil
+	}
+
 	// Prevent overlapping concurrent reconnects for the same remote
 	s.mu.Lock()
 	if _, exists := s.activeReconnects[cleanName]; exists {
@@ -131,6 +165,55 @@ func (s *RemoteAuthService) ReconnectRemote(ctx context.Context, remoteName stri
 		AuthURL: authURL,
 		Msg:     fmt.Sprintf("Successfully re-authenticated remote '%s'. %s", cleanName, output),
 	}, nil
+}
+
+// SubmitToken validates a pasted OAuth token JSON object and updates the remote via /config/update.
+// The raw token content is never echoed in errors, logs, or audit records.
+func (s *RemoteAuthService) SubmitToken(ctx context.Context, remoteName, rawToken string) (models.ReconnectResponse, error) {
+	if err := ValidateRemoteName(remoteName); err != nil {
+		return models.ReconnectResponse{Status: "error", Error: err.Error()}, err
+	}
+	cleanName := strings.TrimRight(strings.TrimSpace(remoteName), ":")
+
+	trimmed := strings.TrimSpace(rawToken)
+	if trimmed == "" {
+		err := fmt.Errorf("%w: token JSON cannot be empty", ErrInvalidToken)
+		return models.ReconnectResponse{Status: "error", Remote: cleanName, Error: err.Error()}, err
+	}
+
+	var parsed map[string]any
+	if err := json.Unmarshal([]byte(trimmed), &parsed); err != nil || len(parsed) == 0 || !hasOAuthTokenField(parsed) {
+		err := fmt.Errorf("%w: paste the complete JSON object output by 'rclone authorize' containing access_token or refresh_token", ErrInvalidToken)
+		return models.ReconnectResponse{Status: "error", Remote: cleanName, Error: err.Error()}, err
+	}
+
+	if s.Client == nil {
+		return models.ReconnectResponse{Status: "error", Remote: cleanName, Error: ErrClientNotConfigured.Error()}, ErrClientNotConfigured
+	}
+
+	if err := s.Client.UpdateRemoteConfig(ctx, cleanName, map[string]string{"token": trimmed}); err != nil {
+		s.logAuditEvent("oauth_token_update_failed", cleanName, "failed", "Failed to update remote OAuth token")
+		return models.ReconnectResponse{Status: "error", Remote: cleanName, Error: fmt.Sprintf("Failed to update token: %v", err)}, err
+	}
+
+	s.InvalidateAuthCache()
+	s.logAuditEvent("oauth_token_updated", cleanName, "success", "OAuth token updated via pasted JSON")
+
+	return models.ReconnectResponse{
+		Status: "success",
+		Remote: cleanName,
+		Msg:    fmt.Sprintf("OAuth token updated for remote '%s'.", cleanName),
+	}, nil
+}
+
+func hasOAuthTokenField(parsed map[string]any) bool {
+	if at, ok := parsed["access_token"].(string); ok && strings.TrimSpace(at) != "" {
+		return true
+	}
+	if rt, ok := parsed["refresh_token"].(string); ok && strings.TrimSpace(rt) != "" {
+		return true
+	}
+	return false
 }
 
 // CancelReconnect cancels any ongoing reconnect runner for a specific remote and releases its lock.

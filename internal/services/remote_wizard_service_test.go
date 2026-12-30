@@ -739,3 +739,95 @@ func TestRemoteWizard_AuditLoggingWithSecretRedaction(t *testing.T) {
 		t.Errorf("expected action %q, got %q", audit.ActionRemoteDeleted, delRec.Action)
 	}
 }
+
+func TestRemoteWizard_CreateRemote_HeadlessAndMultiStepOAuth(t *testing.T) {
+	t.Setenv("BISYNC_HEADLESS", "true")
+
+	var lastPayload map[string]any
+	var returnState string
+	var returnHelp string
+
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/config/listremotes":
+			_ = json.NewEncoder(w).Encode(map[string][]string{"remotes": {}})
+		case "/config/create":
+			_ = json.NewDecoder(r.Body).Decode(&lastPayload)
+			resp := map[string]any{}
+			if returnState != "" {
+				resp["State"] = returnState
+				resp["Option"] = map[string]any{"Help": returnHelp}
+			}
+			_ = json.NewEncoder(w).Encode(resp)
+		case "/config/oauthstatus":
+			_ = json.NewEncoder(w).Encode(map[string]any{"status": "idle"})
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer server.Close()
+
+	c := client.NewRcloneClient(server.URL, "", "")
+	svc := NewRemoteWizardService(&config.Config{}, c, nil, nil, nil)
+
+	// 1. Invalid JSON token is rejected without echoing the raw secret
+	_, err := svc.CreateRemote(context.Background(), models.CreateRemoteBridgeRequest{
+		Name:       "bad_tok",
+		Type:       "drive",
+		Parameters: map[string]any{"token": "not-json-SUPER_SECRET"},
+	}, "test")
+	if err == nil {
+		t.Fatalf("expected error for invalid token JSON")
+	}
+	if strings.Contains(err.Error(), "SUPER_SECRET") {
+		t.Fatalf("error leaked raw token value: %v", err)
+	}
+
+	// 2. Multi-step OAuth provider returning non-empty State surfaces config_step_required
+	returnState = "choose_drive"
+	returnHelp = "Select the OneDrive drive to use"
+	resStep, err := svc.CreateRemote(context.Background(), models.CreateRemoteBridgeRequest{
+		Name:       "my_onedrive",
+		Type:       "onedrive",
+		Parameters: map[string]any{"token": `{"access_token":"abc","expiry":"2099-01-01T00:00:00Z"}`},
+	}, "test")
+	if err != nil {
+		t.Fatalf("unexpected error for multi-step oauth create: %v", err)
+	}
+	if resStep.Status != "config_step_required" || resStep.ConfigState != "choose_drive" || resStep.NextStep != returnHelp {
+		t.Fatalf("expected config_step_required with state choose_drive, got %+v", resStep)
+	}
+	if opt, ok := lastPayload["opt"].(map[string]any); !ok || opt["nonInteractive"] != true {
+		t.Fatalf("expected opt.nonInteractive=true, got %+v", lastPayload["opt"])
+	}
+
+	// 3. Headless OAuth without token sets nonInteractive=true and returns headless_auth_required
+	returnState = ""
+	returnHelp = ""
+	resHeadless, err := svc.CreateRemote(context.Background(), models.CreateRemoteBridgeRequest{
+		Name: "headless_drive",
+		Type: "drive",
+	}, "test")
+	if err != nil {
+		t.Fatalf("unexpected error for headless oauth create: %v", err)
+	}
+	if resHeadless.Status != "headless_auth_required" || !resHeadless.NeedsAuth {
+		t.Fatalf("expected headless_auth_required with NeedsAuth=true, got %+v", resHeadless)
+	}
+	if opt, ok := lastPayload["opt"].(map[string]any); !ok || opt["nonInteractive"] != true {
+		t.Fatalf("expected opt.nonInteractive=true for headless create, got %+v", lastPayload["opt"])
+	}
+
+	// 4. Valid token with empty State succeeds cleanly with status=created and NeedsAuth=false
+	resOK, err := svc.CreateRemote(context.Background(), models.CreateRemoteBridgeRequest{
+		Name:       "tok_drive",
+		Type:       "drive",
+		Parameters: map[string]any{"token": `{"access_token":"xyz"}`},
+	}, "test")
+	if err != nil {
+		t.Fatalf("unexpected error for token create: %v", err)
+	}
+	if resOK.Status != "created" || resOK.NeedsAuth {
+		t.Fatalf("expected created with NeedsAuth=false, got %+v", resOK)
+	}
+}

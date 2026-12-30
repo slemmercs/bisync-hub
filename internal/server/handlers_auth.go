@@ -1,6 +1,7 @@
 package server
 
 import (
+	"errors"
 	"net/http"
 	"strconv"
 	"strings"
@@ -87,6 +88,37 @@ func (s *Server) handleRemoteReconnectCancel(w http.ResponseWriter, r *http.Requ
 		Cancelled: cancelled,
 		Msg:       "Reconnect process cancelled.",
 	})
+}
+
+func (s *Server) handleRemoteToken(w http.ResponseWriter, r *http.Request) {
+	if s.AuthService == nil {
+		writeJSON(w, http.StatusInternalServerError, models.ErrorResponse{Status: "error", Error: "AuthService not initialized"})
+		return
+	}
+	name := r.PathValue("name")
+	if err := remoteauth.ValidateRemoteName(name); err != nil {
+		writeJSON(w, http.StatusBadRequest, models.ErrorResponse{Status: "error", Error: err.Error()})
+		return
+	}
+
+	var req models.SubmitRemoteTokenRequest
+	if err := decodeJSONBody(w, r, &req); err != nil {
+		writeJSON(w, http.StatusBadRequest, models.ErrorResponse{Status: "error", Error: "Invalid request payload: " + err.Error()})
+		return
+	}
+
+	resp, err := s.AuthService.SubmitToken(r.Context(), name, req.Token)
+	if err != nil {
+		status := http.StatusInternalServerError
+		if errors.Is(err, remoteauth.ErrInvalidToken) {
+			status = http.StatusBadRequest
+		} else if errors.Is(err, remoteauth.ErrClientNotConfigured) {
+			status = http.StatusInternalServerError
+		}
+		writeJSON(w, status, resp)
+		return
+	}
+	writeJSON(w, http.StatusOK, resp)
 }
 
 func (s *Server) handleRemoteCredentials(w http.ResponseWriter, r *http.Request) {

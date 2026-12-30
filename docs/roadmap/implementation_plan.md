@@ -1,35 +1,41 @@
-# Implementation Plan: Filter Presets & `--resync`-Invalidation Warning
-
-**Issue**: #221
+# Implementation Plan: Headless / Docker OAuth & Sync Runtime Fixes
 
 ## Proposed Changes
 
-Add curated, editable filter preset templates to `FilterSimulatorPanel.vue` and display a pre-save `--resync` invalidation warning banner whenever exclude patterns are modified on a profile with existing bisync history. Link the warning directly to the existing `reviewStore.openModal(profileId, 'resync')` preview flow.
+Resolve the P0-P2 headless/Docker blockers in `v1.8.1` so `bisync-hub` works cleanly in containers without `xdg-open`, a local browser on `127.0.0.1:53682`, or `systemd-run --user`.
+
+Three concrete safeguards are built into this plan:
+
+1. **Multi-step OAuth providers (OneDrive / SharePoint / Drive)**: Inspect Rclone's `config/create` response JSON for a non-empty follow-up `State` when creating with a pasted token and `nonInteractive: true`, and surface it cleanly instead of assuming completion.
+2. **Subprocess process-group cleanup (`internal/services/sync_actions.go`)**: Spawn `bisync-hub sync` without `systemd-run` using `SysProcAttr{Setpgid: true}` and signal `-pid` (`syscall.SIGTERM`) on `stop_sync` so child `rclone bisync` processes never orphan.
+3. **Clean shutdown trap (`deploy/docker/entrypoint.sh`)**: Guard the `rclone rcd` restart loop with `SHUTTING_DOWN` and terminate both `HUB_PID` and `RCD_PID` in the `SIGTERM`/`SIGINT` trap.
 
 ### Affected Components & Packages
 
-- `dashboard/frontend/src/data/filter-presets.ts`: Pure TypeScript preset definitions (**Office / Temp Lockfiles**, **OS Metadata**, **Git / Build Artifacts**) and helper functions (`mergeExcludePatterns`, `removeExcludePatterns`, `hasAllPatterns`, `hasExcludeChanges`, `profileHasSyncBaseline`).
-- `dashboard/frontend/src/data/filter-presets.test.ts`: Vitest unit tests covering preset insertion, deduplication, removal, exclude diff detection, and baseline detection.
-- `dashboard/frontend/src/components/profiles/FilterSimulatorPanel.vue`: Add one-click preset toggle chips that insert/remove editable rules without duplicates, offer/run simulation, emit `@apply-excludes` back to the form, and show the `--resync` impact warning when `hasSyncBaseline` and rules differ from `baselineExcludes`.
-- `dashboard/frontend/src/components/profiles/FilterSimulatorPanel.test.ts`: Component tests for preset insertion, deduplication, toggle off, and warning visibility + `--resync` preview action.
-- `dashboard/frontend/src/components/profiles/ProfileFormTab.vue`: Display an amber `--resync` invalidation warning banner (matching `isSwitchingEncryption`) when editing excludes on a profile with sync history, pass baseline props to `FilterSimulatorPanel`, and wire the `--resync` preview link.
-- `dashboard/frontend/dist/`: Rebuilt embedded static bundle (committed per Go-dev build-artifact independence invariant).
-
-### Technical Strategy & Data Flow
-
-- **Presets as Transparent Editable Rules**: Clicking a preset merges or removes its exact glob patterns from `excludeInput` using `splitExcludePatterns` + `mergeExcludePatterns` (never hidden server-side rules).
-- **Baseline Change Detection**: `profileHasSyncBaseline(profile)` checks `state.last_sync`, `state.last_run_time`, or `state.last_run_id`. `hasExcludeChanges(original, current)` compares trimmed, non-empty, deduplicated sets in a stable order-independent manner so whitespace/reordering alone does not trigger false warnings.
-- **Direct Preview Link**: Both banners invoke `reviewStore.openModal(profileId, 'resync')` to reuse the existing safe `--resync` preview modal.
+- **Phase 1 — Shared Headless Detection & API Exposure**:
+  - `internal/core/notifier/headless.go`: Shared `IsHeadless()`.
+  - `internal/models/api_diagnostics.go`: Add `IsHeadless bool` (`json:"is_headless"`).
+  - `internal/server/handlers_diagnostics.go`: Populate `IsHeadless: notifier.IsHeadless()`.
+  - `dashboard/frontend/src/types/models.gen.ts`: Regenerate via `cmd/gendocs`.
+- **Phase 2 — Non-Blocking / Headless Remote Creation & OAuth Reconnect**:
+  - `internal/core/client/remotes.go`, `internal/models/provider.go`, `internal/services/remote_wizard_create.go`: Return `config/create` `State`, support `nonInteractive: true` + pasted `token`.
+  - `internal/remoteauth/reconnect.go`, `internal/server/handlers_remotes_mgmt.go`, `internal/server/server.go`: Return `headless_required` with `rclone authorize` command when headless; add `POST /api/remotes/{name}/token`.
+  - `dashboard/frontend/src/stores/remotes.ts`, `ModalRemoteWizard.vue`, `ModalRemoteReconnect.vue`: Headless token-paste mode + multi-step `config_state` display + longer desktop timeout.
+- **Phase 3 — Headless Sync Execution**:
+  - `internal/services/sync_actions.go`, `internal/services/sync_service.go`: Direct subprocess runner with `Setpgid: true` and `-pid` group kill fallback when `systemd-run` is absent.
+- **Phase 4 — Container Polish**:
+  - `deploy/docker/entrypoint.sh`: Supervised `rclone rcd` loop with `SHUTTING_DOWN` guard and clean `TERM`/`INT` trap.
+  - `deploy/docker/README.md`: Document headless OAuth token-paste and `ssh -L 53682:127.0.0.1:53682`.
 
 ### Safety & Error Handling
 
-- Zero backend API or schema changes; zero changes to sync execution, locks, or `RCLONE_TEST` canary handling.
-- Preserve existing `splitExcludePatterns` brace-expansion safety (e.g., `*.{jpg,png}`).
-- Preset simulation failures surface cleanly in the existing inline error box without discarding edited rules.
+- Redact pasted OAuth tokens from logs, errors, and audit records (`security.RedactSecrets`).
+- Validate remote names (`ValidateRemoteName`) and JSON token shape before `config/update`.
+- Process-group termination (`-pid`) targets only tracked child PGIDs spawned by `SyncService`.
 
 ## Verification Plan
 
-- Task 1: `npm run test:run -- src/data/filter-presets.test.ts`
-- Task 2: `npm run test:run -- src/components/profiles/FilterSimulatorPanel.test.ts`
-- Task 3: `npm run type-check && npm run test:run`
-- Task 4: `npm run build` and `./scripts/check.sh`
+- Targeted `go test -count=1` per task.
+- `./scripts/check.sh contracts -v` after Go model changes.
+- `cd dashboard/frontend && npm run test && npm run build` for frontend changes.
+- `./scripts/check.sh all -v -race` before final hand-off.
