@@ -9,7 +9,7 @@ Decompose the largest, multi-responsibility files identified in the architecture
   - **Scope**: `dashboard/frontend/src/composables/useConflictReviewFilters.ts`, `dashboard/frontend/src/components/ConflictReviewModal.vue`
   - **Verification**: `cd dashboard/frontend && npm run test -- ConflictReviewModal && npm run build`
 
-- [ ] Task 2: Extract `ConflictItemsTab.vue` from `ConflictReviewModal.vue`
+- [x] Task 2: Extract `ConflictItemsTab.vue` from `ConflictReviewModal.vue`
   - **Scope**: `dashboard/frontend/src/components/review/ConflictItemsTab.vue`, `dashboard/frontend/src/components/ConflictReviewModal.vue`
   - **Verification**: `cd dashboard/frontend && npm run test -- ConflictReviewModal && npm run build`
 
@@ -37,3 +37,4 @@ Decompose the largest, multi-responsibility files identified in the architecture
 
 - 2026-12-30: Initialized task plan from `docs/roadmap/implementation_plan.md`.
 - 2026-12-30: Completed Task 1 (`useConflictReviewFilters.ts` extraction; 15/15 `ConflictReviewModal` tests + build passed).
+- 2026-12-30: Completed Task 2 (`ConflictItemsTab.vue` extraction; 15/15 `ConflictReviewModal` tests + build passed).
