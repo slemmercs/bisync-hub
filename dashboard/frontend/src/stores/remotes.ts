@@ -2,6 +2,7 @@ import { defineStore } from 'pinia'
 import { ref } from 'vue'
 import { api } from '../api/client'
 import type {
+  ActionResponse,
   RemotesResponse,
   AuthStatusResponse,
   RemoteAuthInfo,
@@ -245,7 +246,7 @@ export const useRemotesStore = defineStore('remotes', () => {
 
   async function cancelReconnect(name: string) {
     try {
-      await api.post(`/api/remotes/${encodeURIComponent(name)}/reconnect/cancel`)
+      await api.post<ActionResponse>(`/api/remotes/${encodeURIComponent(name)}/reconnect/cancel`)
     } catch (e) {
       console.error(e)
     } finally {
@@ -261,7 +262,7 @@ export const useRemotesStore = defineStore('remotes', () => {
 
   async function stopOAuth() {
     try {
-      await api.post('/api/remotes/auth/oauth-stop')
+      await api.post<ActionResponse>('/api/remotes/auth/oauth-stop')
       if (reconnectModal.value.show) {
         reconnectModal.value.loading = false
         reconnectModal.value.error = 'Process stopped by user.'
@@ -380,7 +381,7 @@ export const useRemotesStore = defineStore('remotes', () => {
   async function createRemote(payload: CreateRemotePayload) {
     loading.value = true
     try {
-      const res = await api.post('/api/remotes/create', payload)
+      const res = await api.post<ActionResponse>('/api/remotes/create', payload)
       await fetchRemotes(true)
       return res
     } finally {
@@ -407,7 +408,7 @@ export const useRemotesStore = defineStore('remotes', () => {
   async function wrapHasher(req: HasherWrapRequest) {
     loading.value = true
     try {
-      const res = await api.post('/api/remotes/hasher/wrap', req)
+      const res = await api.post<ActionResponse>('/api/remotes/hasher/wrap', req)
       await fetchRemotes(true)
       return res
     } finally {

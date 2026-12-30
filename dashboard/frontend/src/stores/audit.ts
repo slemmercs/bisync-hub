@@ -80,8 +80,8 @@ export const useAuditStore = defineStore('audit', () => {
   async function resetAuditLedger(): Promise<AuditResetResponse> {
     try {
       let res = await api.post<AuditResetResponse>('/api/audit/reset')
-      const confirmationToken = (res as any)?.ticket_id || (res as any)?.token
-      if (res && ((res as any).confirmation_required || res.status === 'confirmation_required') && confirmationToken) {
+      const confirmationToken = res?.ticket_id || res?.token
+      if (res && (res.confirmation_required || res.status === 'confirmation_required') && confirmationToken) {
         res = await api.post<AuditResetResponse>('/api/audit/reset', {
           confirmation_token: confirmationToken,
         })

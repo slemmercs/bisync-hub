@@ -2,6 +2,7 @@ import { defineStore } from 'pinia'
 import { ref, computed } from 'vue'
 import { api } from '../api/client'
 import type {
+  ActionResponse,
   Profile,
   ProfileVersion,
   IntegrityCheckResult,
@@ -42,7 +43,7 @@ export const useProfilesStore = defineStore('profiles', () => {
     loading.value = true
     error.value = null
     try {
-      const data = await api.get('/api/profiles')
+      const data = await api.get<Profile[] | { profiles?: Profile[] }>('/api/profiles')
       profiles.value = Array.isArray(data) ? data : data.profiles || []
       if (!selectedProfileId.value && profiles.value.length > 0) {
         selectedProfileId.value = profiles.value[0].id
@@ -139,7 +140,7 @@ export const useProfilesStore = defineStore('profiles', () => {
   async function deleteProfile(id: string) {
     loading.value = true
     try {
-      await api.delete(`/api/profiles/${id}`)
+      await api.delete<ActionResponse>(`/api/profiles/${id}`)
       await fetchProfiles()
       if (selectedProfileId.value === id) {
         selectedProfileId.value = profiles.value[0]?.id || null

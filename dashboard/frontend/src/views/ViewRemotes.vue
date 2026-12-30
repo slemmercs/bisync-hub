@@ -237,7 +237,7 @@ async function confirmCleanup(name: string) {
   cleaningRemote.value = name
   cleanupError.value = null
   try {
-    await api.post(`/api/remotes/${encodeURIComponent(name)}/cleanup`)
+    await api.post<Record<string, unknown>>(`/api/remotes/${encodeURIComponent(name)}/cleanup`)
     showCleanupModal.value = false
     remoteToCleanup.value = null
     await remotesStore.fetchRemotes(true)

@@ -215,9 +215,12 @@ export interface AuditRecordsResponse {
 
 export interface AuditResetResponse {
   status: string
-  message: string
+  message?: string
   backup?: string
   error?: string
+  confirmation_required?: boolean
+  ticket_id?: string
+  token?: string
 }
 
 export interface ConfigEncryptionResponse {

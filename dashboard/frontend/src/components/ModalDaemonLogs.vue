@@ -305,10 +305,10 @@ const subTitleText = computed(() => {
 
 const runFlags = computed(() => {
   const run = activeRun.value
-  const details = run?.details || {}
-  let resync = !!(details.resync || (run as any)?.resync)
-  let dryRun = !!(details.dry_run || details.dryRun || (run as any)?.dry_run || (run as any)?.dryRun)
-  let force = !!(details.force || (run as any)?.force)
+  const details = (run?.details || {}) as Record<string, unknown>
+  let resync = !!details.resync
+  let dryRun = !!(details.dry_run || details.dryRun)
+  let force = !!details.force
 
   const runMsg = (run?.msg || '').toLowerCase()
   const runAction = (run?.action || '').toLowerCase()
