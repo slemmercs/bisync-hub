@@ -127,7 +127,7 @@ function getCollisionForItem(item: BrowseItem): ParsedDedupeItem | null {
 function getCandidateForExplorerItem(item: BrowseItem): ParsedCandidate | null {
   const col = getCollisionForItem(item)
   if (!col || !col.candidates || col.candidates.length === 0) return null
-  const itemId = item.ID || item.Id
+  const itemId = item.ID
   if (itemId) {
     const match = col.candidates.find((c) => c.id === itemId)
     if (match) return match

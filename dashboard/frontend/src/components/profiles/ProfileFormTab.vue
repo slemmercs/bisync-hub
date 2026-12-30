@@ -194,7 +194,7 @@ const synthesizedCliPreview = computed(() => {
   const flags = ['rclone', 'bisync', local, remote]
   if (p.flags?.compare_mode) flags.push(`--compare ${p.flags.compare_mode}`)
   if (p.flags?.conflict_resolve) flags.push(`--conflict-resolve ${p.flags.conflict_resolve}`)
-  if (p.safety?.max_delete_percent !== undefined) flags.push(`--max-delete ${p.safety.max_delete_percent}%`)
+  if (p.safety?.delete_threshold_pct !== undefined) flags.push(`--max-delete ${p.safety.delete_threshold_pct}%`)
   const provOpts = p.flags?.provider_options || {}
   for (const opt of activeProviderOptions.value) {
     const val = provOpts[opt.key]
@@ -526,11 +526,11 @@ function handleSave() {
         <div>
           <div class="flex items-center justify-between mb-1">
             <label class="text-[11px] text-slate-400 font-semibold">Max Delete Threshold (%)</label>
-            <span class="text-[10px] text-slate-500 font-mono">{{ editingProfile.safety?.max_delete_percent ?? 10 }}%</span>
+            <span class="text-[10px] text-slate-500 font-mono">{{ editingProfile.safety?.delete_threshold_pct ?? 10 }}%</span>
           </div>
           <input
             v-if="editingProfile.safety"
-            v-model.number="editingProfile.safety.max_delete_percent"
+            v-model.number="editingProfile.safety.delete_threshold_pct"
             type="number"
             min="0"
             max="100"

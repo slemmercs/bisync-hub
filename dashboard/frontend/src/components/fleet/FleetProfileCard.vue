@@ -25,14 +25,14 @@ defineEmits<{
 const profilesStore = useProfilesStore()
 
 const lastRunTime = computed(() => {
-  return props.profile.state?.last_sync || props.profile.state?.last_run_time
+  return props.profile.state?.last_sync
 })
 
 const lastRunFormatted = computed(() => {
   if (!lastRunTime.value) return 'Never'
   const rel = formatRelativeTime(lastRunTime.value)
   if (rel === '--') return 'Never'
-  const durSec = props.profile.state?.last_duration_sec ?? props.profile.state?.last_run_duration
+  const durSec = props.profile.state?.last_duration_sec
   if (durSec !== undefined && durSec > 0) {
     const durStr = durSec < 60 ? `${durSec.toFixed(1)}s` : formatDuration(durSec)
     return `${rel} (${durStr})`

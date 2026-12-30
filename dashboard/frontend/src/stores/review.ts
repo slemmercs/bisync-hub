@@ -1,7 +1,7 @@
 import { defineStore } from 'pinia'
 import { ref, computed } from 'vue'
 import { api } from '../api/client'
-import type { ReviewSession, ActionDecision, BatchReviewActionResponse } from '../types/models'
+import type { ActionResponse, ReviewSession, ActionDecision, BatchReviewActionResponse } from '../types/models'
 import { useFSMStore } from './fsm'
 
 export const useReviewStore = defineStore('review', () => {
@@ -150,7 +150,7 @@ export const useReviewStore = defineStore('review', () => {
     loading.value = true
     error.value = null
     try {
-      await api.post('/api/review/rollback', {
+      await api.post<ActionResponse>('/api/review/rollback', {
         session_id: session.value.id,
       })
       session.value = null
@@ -170,7 +170,7 @@ export const useReviewStore = defineStore('review', () => {
     const targetProfileId = session.value?.profile_id || fsmStore.activeProfileId
     try {
       if (targetSessionId) {
-        await api.post('/api/review/dismiss', {
+        await api.post<ActionResponse>('/api/review/dismiss', {
           session_id: targetSessionId,
         })
       }

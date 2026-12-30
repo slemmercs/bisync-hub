@@ -87,7 +87,7 @@ async function handleCancel(id: string) {
               </span>
               <span
                 class="text-[10px] font-semibold px-1.5 py-0.5 rounded border"
-                :class="statusBadgeClass(job.status)"
+                :class="statusBadgeClass(job.status as TransferStatus)"
               >
                 {{ job.status }}
               </span>

@@ -83,7 +83,6 @@ describe('ConflictReviewModal (FINDING-FE-21)', () => {
       id: 'session-valid-999',
       profile_id: 'prod-profile',
       status: 'REVIEWING',
-      condition: 'RESYNC_BASELINE',
       conflicts: [
         {
           id: 'server-cand-1',
@@ -284,7 +283,7 @@ describe('ConflictReviewModal (FINDING-FE-21)', () => {
       status: 'APPLIED',
       conflicts: [],
       deletions: [],
-      wal_actions: [{ id: 'wal-1', action: 'delete', path: 'old.txt' }],
+      actions: [{ id: 'wal-1', session_id: 'session-applied-42', type: 'accept-delete', item_path: 'old.txt', is_dir: false, status: 'completed' }],
     } as any
 
     const rollbackSpy = vi.spyOn(reviewStore, 'rollbackSession').mockImplementation(async () => {
