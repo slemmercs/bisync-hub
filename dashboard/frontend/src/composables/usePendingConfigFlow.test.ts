@@ -58,4 +58,24 @@ describe('usePendingConfigFlow', () => {
     expect(flow.configState.value).toBeNull()
     expect(flow.stepCount.value).toBe(1)
   })
+
+  it('ignores re-entrant submitStep() calls while submitting is true', async () => {
+    let resolveDeferred!: (v: ContinueConfigResult) => void
+    const deferred = new Promise<ContinueConfigResult>((resolve) => {
+      resolveDeferred = resolve
+    })
+    const continueConfig = vi.fn(() => deferred)
+    const flow = usePendingConfigFlow({ continueConfig })
+
+    flow.start('onedrive_remote', 'choose_drive')
+    const first = flow.submitStep('drv-1')
+    const second = flow.submitStep('drv-2')
+
+    expect(continueConfig).toHaveBeenCalledTimes(1)
+    expect(await second).toBeNull()
+
+    resolveDeferred({ status: 'success' })
+    await first
+    expect(flow.submitting.value).toBe(false)
+  })
 })

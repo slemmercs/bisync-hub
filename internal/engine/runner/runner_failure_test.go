@@ -545,6 +545,52 @@ func TestSyncRunner_HandleSyncFailure_TerseBisyncAbortedFallbackResyncRequired(t
 	}
 }
 
+func TestSyncRunner_ResolveFailureDiagnostics_IgnoresPriorBisyncLogJSON(t *testing.T) {
+	// Arrange: bisync.log contains a prior CANARY_GUARD JSON record from another profile.
+	// rclone-daemon.log is absent.
+	tmpDir := t.TempDir()
+	logFile := filepath.Join(tmpDir, "bisync.log")
+	priorLine := `{"time":"2026-12-30T17:45:22+01:00","level":"error","type":"sync","profile_id":"prof_other","msg":"safety guard triggered: RCLONE_TEST was not found","error_type":"CANARY_GUARD"}` + "\n"
+	if err := os.WriteFile(logFile, []byte(priorLine), 0644); err != nil {
+		t.Fatal(err)
+	}
+
+	cfg := &config.Config{
+		BaseDir:   tmpDir,
+		LocalPath: tmpDir,
+		LogFile:   logFile,
+		ProfileID: "prof_current",
+	}
+	r := NewSyncRunner(cfg)
+
+	monitorRes := client.MonitorJobResult{
+		Success:      false,
+		ErrorMessage: "bisync aborted",
+		ErrorType:    "",
+	}
+
+	// Act
+	errType, errMsg := r.resolveFailureDiagnostics(monitorRes)
+
+	// Assert: must NOT misclassify as CHECK_ACCESS_FAILED or embed prior JSON line
+	if errType != "RESYNC_REQUIRED" {
+		t.Fatalf("expected RESYNC_REQUIRED without cross-run bisync.log pollution, got %s", errType)
+	}
+	if strings.Contains(errMsg, "prof_other") || strings.HasPrefix(errMsg, "{") {
+		t.Fatalf("expected prior JSON log line to be ignored, got %q", errMsg)
+	}
+
+	// Also verify extractLastErrorLine skips JSON lines and caps long lines
+	longErr := "2026/12/30 18:06:32 ERROR : " + strings.Repeat("x", 800)
+	got := extractLastErrorLine(priorLine + longErr + "\n" + priorLine)
+	if strings.HasPrefix(got, "{") {
+		t.Fatalf("expected JSON line skipped, got %q", got)
+	}
+	if !strings.HasSuffix(got, "...(truncated)") || len(got) > maxExtractedErrorLineLen+len("...(truncated)") {
+		t.Fatalf("expected long error line truncated, len=%d got=%q", len(got), got)
+	}
+}
+
 func TestSyncRunner_FSM_JobFatalAbortContract(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {

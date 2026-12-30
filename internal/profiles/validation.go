@@ -85,6 +85,9 @@ func resolveAndEnsureLocalPath(localPath string) (string, error) {
 	}
 
 	homeDir, _ := os.UserHomeDir()
+	if cleanPath != "~" && !strings.HasPrefix(cleanPath, "~/") && !filepath.IsAbs(cleanPath) {
+		return "", fmt.Errorf("local path %q must be an absolute path (starting with '/') or start with '~/'", cleanPath)
+	}
 	if homeDir != "" {
 		if cleanPath == "~" {
 			cleanPath = homeDir
@@ -99,32 +102,13 @@ func resolveAndEnsureLocalPath(localPath string) (string, error) {
 	}
 	cleanPath = filepath.Clean(absPath)
 
-	// Collect safe roots for auto-provisioning (user home directory, temp directories, standard mount points).
+	// Collect safe roots for auto-provisioning.
+	// When ALLOWED_LOCAL_ROOTS is explicitly configured (e.g., Docker defaulting to /data),
+	// enforce it exclusively to maintain parity with Explorer/Canary/Transfer path policies.
 	var safeRoots []string
-	if homeDir != "" {
-		h := filepath.Clean(homeDir)
-		safeRoots = append(safeRoots, h)
-		if realH, err := filepath.EvalSymlinks(h); err == nil && realH != h {
-			safeRoots = append(safeRoots, realH)
-		}
-	}
-	if tmp := os.TempDir(); tmp != "" {
-		t := filepath.Clean(tmp)
-		safeRoots = append(safeRoots, t)
-		if realT, err := filepath.EvalSymlinks(t); err == nil && realT != t {
-			safeRoots = append(safeRoots, realT)
-		}
-	}
-	for _, mnt := range []string{"/mnt", "/media", "/Volumes"} {
-		if fi, err := os.Stat(mnt); err == nil && fi.IsDir() {
-			safeRoots = append(safeRoots, mnt)
-			if realM, err := filepath.EvalSymlinks(mnt); err == nil && realM != mnt {
-				safeRoots = append(safeRoots, realM)
-			}
-		}
-	}
-	if rawRoots := os.Getenv("ALLOWED_LOCAL_ROOTS"); strings.TrimSpace(rawRoots) != "" {
-		for _, entry := range strings.Split(rawRoots, ",") {
+	rawAllowedRoots := strings.TrimSpace(os.Getenv("ALLOWED_LOCAL_ROOTS"))
+	if rawAllowedRoots != "" {
+		for _, entry := range strings.Split(rawAllowedRoots, ",") {
 			r := strings.TrimSpace(entry)
 			if r == "" {
 				continue
@@ -134,10 +118,34 @@ func resolveAndEnsureLocalPath(localPath string) (string, error) {
 				continue
 			}
 			cleanR := filepath.Clean(absR)
+			// #nosec G703 -- operator-configured ALLOWED_LOCAL_ROOTS env var, normalized with filepath.Abs and filepath.Clean
 			if fi, err := os.Stat(cleanR); err == nil && fi.IsDir() {
 				safeRoots = append(safeRoots, cleanR)
 				if realR, err := filepath.EvalSymlinks(cleanR); err == nil && realR != cleanR {
 					safeRoots = append(safeRoots, realR)
+				}
+			}
+		}
+	} else {
+		if homeDir != "" {
+			h := filepath.Clean(homeDir)
+			safeRoots = append(safeRoots, h)
+			if realH, err := filepath.EvalSymlinks(h); err == nil && realH != h {
+				safeRoots = append(safeRoots, realH)
+			}
+		}
+		if tmp := os.TempDir(); tmp != "" {
+			t := filepath.Clean(tmp)
+			safeRoots = append(safeRoots, t)
+			if realT, err := filepath.EvalSymlinks(t); err == nil && realT != t {
+				safeRoots = append(safeRoots, realT)
+			}
+		}
+		for _, mnt := range []string{"/mnt", "/media", "/Volumes"} {
+			if fi, err := os.Stat(mnt); err == nil && fi.IsDir() {
+				safeRoots = append(safeRoots, mnt)
+				if realM, err := filepath.EvalSymlinks(mnt); err == nil && realM != mnt {
+					safeRoots = append(safeRoots, realM)
 				}
 			}
 		}
@@ -152,6 +160,9 @@ func resolveAndEnsureLocalPath(localPath string) (string, error) {
 		}
 	}
 	if matchedRoot == "" {
+		if rawAllowedRoots != "" {
+			return "", fmt.Errorf("local path %q must reside within ALLOWED_LOCAL_ROOTS (%s)", cleanPath, rawAllowedRoots)
+		}
 		return "", fmt.Errorf("local path %q must reside within your home directory, /tmp, /mnt, /media, or ALLOWED_LOCAL_ROOTS", cleanPath)
 	}
 

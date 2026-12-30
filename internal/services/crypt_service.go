@@ -128,7 +128,7 @@ func (s *CryptService) WrapRemoteInCrypt(ctx context.Context, req models.CryptWr
 	}
 
 	if s.Logger != nil {
-		s.Logger.Info("[crypt] Crypt remote %q wrapping %q created by %s", cleanName, baseRemote, actor)
+		s.Logger.Info("[crypt] Crypt remote created", "remote", cleanName, "base_remote", baseRemote, "actor", actor)
 	}
 
 	res := &models.CryptWrapResponse{

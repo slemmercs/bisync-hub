@@ -247,6 +247,18 @@ func TestResolveAndEnsureLocalPath_AllowedLocalRoots(t *testing.T) {
 	if _, err := resolveAndEnsureLocalPath(filepath.Join(outsideDir, "blocked")); err == nil || !strings.Contains(err.Error(), "ALLOWED_LOCAL_ROOTS") {
 		t.Fatalf("expected rejection mentioning ALLOWED_LOCAL_ROOTS, got: %v", err)
 	}
+
+	// Act & Assert 3: relative path is rejected instead of resolving silently under HOME
+	if _, err := resolveAndEnsureLocalPath("data/onedrive_remote"); err == nil || !strings.Contains(err.Error(), "absolute path") {
+		t.Fatalf("expected relative path rejection, got: %v", err)
+	}
+
+	// Act & Assert 4: HOME path outside ALLOWED_LOCAL_ROOTS is rejected (policy parity with Explorer/Canary)
+	realHome := t.TempDir()
+	t.Setenv("HOME", realHome)
+	if _, err := resolveAndEnsureLocalPath("~/data/onedrive_remote"); err == nil || !strings.Contains(err.Error(), "ALLOWED_LOCAL_ROOTS") {
+		t.Fatalf("expected HOME path outside ALLOWED_LOCAL_ROOTS to be rejected, got: %v", err)
+	}
 }
 
 func TestValidateRemote_IncompatibilityGuards(t *testing.T) {

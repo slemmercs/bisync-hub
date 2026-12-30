@@ -1,6 +1,17 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest'
 import { nextTick } from 'vue'
 import { createPinia, setActivePinia } from 'pinia'
+
+const mockToastError = vi.fn()
+vi.mock('./useToastNotification', () => ({
+  useToastNotification: () => ({
+    success: vi.fn(),
+    error: mockToastError,
+    warn: vi.fn(),
+    info: vi.fn(),
+  }),
+}))
+
 import { useExplorerPanes } from './useExplorerPanes'
 import { useProfilesStore } from '../stores/profiles'
 import { useSettingsStore } from '../stores/settings'
@@ -118,5 +129,29 @@ describe('useExplorerPanes - Session Scope Lock (#136)', () => {
     panes.toggleCrossRemoteUnlock()
     expect(panes.sessionCrossRemoteUnlocked.value).toBe(false)
     expect(panes.isRemoteLocked.value).toBe(false)
+  })
+
+  it('surfaces HTTP 200 status=error responses from touchCanary without setting canary=true', async () => {
+    const profilesStore = useProfilesStore()
+    const explorerStore = useExplorerStore()
+
+    mockToastError.mockClear()
+    profilesStore.profiles = [makeProfile('p1', 'onedrive_remote:')]
+    profilesStore.selectedProfileId = 'p1'
+    vi.spyOn(explorerStore, 'browse').mockResolvedValue({ items: [], has_canary: false } as any)
+    vi.spyOn(explorerStore, 'fetchUploadDockStatus').mockResolvedValue(undefined as any)
+    vi.spyOn(explorerStore, 'touchCanary').mockResolvedValue({
+      status: 'error',
+      error: 'local path "/config/bisync-hub/data/onedrive-v3" is outside ALLOWED_LOCAL_ROOTS',
+    } as any)
+
+    const panes = useExplorerPanes()
+    await panes.touchCanary('left')
+
+    expect(panes.leftCanary.value).toBe(false)
+    expect(mockToastError).toHaveBeenCalledWith(
+      'local path "/config/bisync-hub/data/onedrive-v3" is outside ALLOWED_LOCAL_ROOTS',
+      'Canary Error'
+    )
   })
 })

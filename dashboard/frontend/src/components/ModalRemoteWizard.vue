@@ -435,19 +435,20 @@ async function handleDeploy() {
   try {
     const res = await remotesStore.createRemote(payload)
     clearSensitiveFields()
-    await remotesStore.fetchRemotes(true)
-    if (form.value.createProfile) {
-      await profilesStore.fetchProfiles()
-    }
 
     // Multi-step OAuth providers return non-empty config_state requiring follow-up.
-    // Keep the wizard open and offer inline rclone authorize + token-paste completion.
+    // Skip forced remote probing (fsinfo/about/list) until configuration completes.
     if (res && res.status === 'config_step_required') {
       pendingConfigFlow.start(cleanName, res.config_state || null, res.config_option || null)
       infoMsg.value =
         res.next_step ||
         `Additional configuration step required (${res.config_state || 'pending'}).`
       return
+    }
+
+    await remotesStore.fetchRemotes(true)
+    if (form.value.createProfile) {
+      await profilesStore.fetchProfiles()
     }
 
     remotesStore.closeWizard()

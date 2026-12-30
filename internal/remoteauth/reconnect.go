@@ -28,6 +28,8 @@ var (
 	ErrInvalidConfigState = errors.New("invalid config continuation state")
 	// ErrClientNotConfigured indicates the Rclone RC client is nil.
 	ErrClientNotConfigured = errors.New("rclone client not configured")
+	// ErrConfigStepRejected indicates Rclone rejected a multi-step config continuation value.
+	ErrConfigStepRejected = errors.New("config step rejected")
 )
 
 // isHeadlessFn allows tests to override headless detection deterministically.
@@ -296,7 +298,7 @@ func (s *RemoteAuthService) ContinueConfig(ctx context.Context, remoteName, stat
 		safeErr := logger.RedactString(strings.TrimSpace(resp.Error))
 		slog.Warn("remote config continue rejected by rclone", "remote", cleanName, "state", cleanState, "error", safeErr)
 		s.logAuditEvent("oauth_config_step_failed", cleanName, "failed", safeErr)
-		return models.ReconnectResponse{Status: "error", Remote: cleanName, Error: safeErr}, fmt.Errorf("%s", safeErr)
+		return models.ReconnectResponse{Status: "error", Remote: cleanName, Error: safeErr}, fmt.Errorf("%w: %s", ErrConfigStepRejected, safeErr)
 	}
 
 	if resp != nil && strings.TrimSpace(resp.State) != "" {

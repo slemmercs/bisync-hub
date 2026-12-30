@@ -60,6 +60,11 @@ export function useResyncPreviewPolling(options: UseResyncPreviewPollingOptions)
           reviewStore.fetchActiveReview(reviewStore.targetProfileId),
           telemetryStore.fetchPendingDeletions(),
         ])
+      } catch (err: any) {
+        const status = err?.status ?? err?.response?.status
+        if (status === 401 || status === 403) {
+          stopResyncPolling(false)
+        }
       } finally {
         pollInFlight = false
       }
