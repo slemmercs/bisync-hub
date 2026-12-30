@@ -1,13 +1,11 @@
-export interface HasherWrapRequest {
-  name: string
-  remote: string
-  hashes?: string[] | string
-  max_age?: string
-  auto_size?: number
-  create_profile?: boolean
-  local_path?: string
-  schedule?: string
-}
+/**
+ * Re-export canonical Hasher API contract models from models.gen.ts.
+ */
+export type {
+  HasherWrapRequest,
+  HasherCommandRequest,
+  HasherCommandResponse,
+} from './models.gen'
 
 export interface HasherWrapResponse {
   status: string
@@ -20,18 +18,3 @@ export interface HasherWrapResponse {
 }
 
 export type HasherCommandName = 'dump' | 'fulldump' | 'drop' | 'import' | 'stickyimport'
-
-export interface HasherCommandRequest {
-  remote: string
-  command: HasherCommandName | string
-  args?: string[]
-}
-
-export interface HasherCommandResponse {
-  status: string
-  command?: string
-  remote?: string
-  result?: any
-  output?: string
-  error?: string
-}

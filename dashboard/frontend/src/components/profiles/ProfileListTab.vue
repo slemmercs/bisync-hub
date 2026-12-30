@@ -92,7 +92,7 @@ const profilePipelines = computed(() => {
           <span class="font-bold text-sm text-white">{{ p.name }}</span>
           <span class="text-[10px] px-1.5 py-0.5 rounded font-mono bg-carbon-elevated text-slate-400 border border-carbon-border">v{{ p.version || 1 }}</span>
           <span class="text-[9px] px-2 py-0.5 rounded font-mono font-bold uppercase bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">
-            {{ p.state?.last_run_status || 'idle' }}
+            {{ p.state?.status || 'idle' }}
           </span>
           <span class="text-[10px] px-1.5 py-0.5 rounded font-mono bg-slate-800 text-slate-300">
             {{ p.schedule || 'manual' }}

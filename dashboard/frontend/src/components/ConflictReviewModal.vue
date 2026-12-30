@@ -279,14 +279,13 @@ watch(
 )
 
 const isResyncBaseline = computed(() => {
-  return session.value?.condition === 'RESYNC_BASELINE' || telemetryStore.pendingDeletions?.condition === 'RESYNC_BASELINE'
+  return telemetryStore.pendingDeletions?.condition === 'RESYNC_BASELINE'
 })
 
 const resyncConfirmationToken = computed<string | undefined>(() => {
-  const fromPending = telemetryStore.pendingDeletions?.condition === 'RESYNC_BASELINE'
+  return telemetryStore.pendingDeletions?.condition === 'RESYNC_BASELINE'
     ? (telemetryStore.pendingDeletions?.ticket_id || telemetryStore.pendingDeletions?.confirmation_token)
     : undefined
-  return fromPending || session.value?.resync_confirmation_token
 })
 
 const resyncZeroDelta = computed<boolean>(() => {
@@ -318,8 +317,8 @@ const normalDeletions = computed<DeletionCandidate[]>(() => {
 })
 
 // Resync items
-const resyncItems = computed<Array<{ id: string; name: string; path: string; type: 'conflict' | 'deletion'; decision?: ActionDecision; size?: number; recommendation?: any; isSynthetic?: boolean }>>(() => {
-  const list: Array<{ id: string; name: string; path: string; type: 'conflict' | 'deletion'; decision?: ActionDecision; size?: number; recommendation?: any; isSynthetic?: boolean }> = []
+const resyncItems = computed<Array<{ id: string; name: string; path: string; type: 'conflict' | 'deletion'; decision?: ActionDecision | string; size?: number; recommendation?: any; isSynthetic?: boolean }>>(() => {
+  const list: Array<{ id: string; name: string; path: string; type: 'conflict' | 'deletion'; decision?: ActionDecision | string; size?: number; recommendation?: any; isSynthetic?: boolean }> = []
   for (const c of session.value?.conflicts || []) {
     if (isResyncBaseline.value || c.condition === 'RESYNC_BASELINE') {
       list.push({ id: c.id, name: c.name || c.path, path: c.path, type: 'conflict', decision: c.decision, size: c.local_size || c.remote_size, recommendation: c.recommendation, isSynthetic: false })
@@ -393,7 +392,7 @@ const stagedCount = computed(() => {
 const canRollback = computed<boolean>(() => {
   if (!session.value) return false
   const status = (session.value.status || '').toUpperCase()
-  const hasWal = Array.isArray((session.value as any).wal_actions) && (session.value as any).wal_actions.length > 0
+  const hasWal = Array.isArray(session.value.actions) && session.value.actions.length > 0
   return status === 'APPLIED' || status === 'RESOLVED' || hasWal
 })
 
@@ -803,7 +802,7 @@ function getRiskTierClass(risk?: string) {
                     <div v-if="c.recommendation" class="flex items-center gap-1.5 flex-wrap">
                       <span
                         class="px-1.5 py-0.5 rounded text-[10px] font-mono font-bold uppercase flex items-center gap-1"
-                        :class="getRiskBadgeClass(c.recommendation.risk || c.recommendation.risk_tier)"
+                        :class="getRiskBadgeClass(c.recommendation.risk)"
                         :title="`Advisory heuristic suggestion: ${formatSuggestedAction(c.recommendation.suggested_action)} (${Math.round(c.recommendation.confidence * 100)}% confidence)`"
                       >
                         <i class="pi pi-bolt text-[9px]"></i>
@@ -811,9 +810,9 @@ function getRiskTierClass(risk?: string) {
                       </span>
                       <span
                         class="px-1.5 py-0.5 rounded text-[9px] font-mono border"
-                        :class="getRiskTierClass(c.recommendation.risk || c.recommendation.risk_tier)"
+                        :class="getRiskTierClass(c.recommendation.risk)"
                       >
-                        {{ c.recommendation.risk || c.recommendation.risk_tier || 'LOW' }} RISK
+                        {{ c.recommendation.risk || 'LOW' }} RISK
                       </span>
                     </div>
                   </div>
@@ -1068,7 +1067,7 @@ function getRiskTierClass(risk?: string) {
                       <span
                         data-testid="deletion-recommendation-badge"
                         class="px-1.5 py-0.5 rounded text-[10px] font-mono font-bold uppercase flex items-center gap-1"
-                        :class="getRiskBadgeClass(d.recommendation.risk || d.recommendation.risk_tier)"
+                        :class="getRiskBadgeClass(d.recommendation.risk)"
                         :title="`Advisory heuristic suggestion: ${formatSuggestedAction(d.recommendation.suggested_action)} (${Math.round(d.recommendation.confidence * 100)}% confidence)${d.recommendation.primary_reason ? ' — ' + d.recommendation.primary_reason : ''}`"
                       >
                         <i class="pi pi-bolt text-[9px]"></i>
@@ -1076,9 +1075,9 @@ function getRiskTierClass(risk?: string) {
                       </span>
                       <span
                         class="px-1.5 py-0.5 rounded text-[9px] font-mono border"
-                        :class="getRiskTierClass(d.recommendation.risk || d.recommendation.risk_tier)"
+                        :class="getRiskTierClass(d.recommendation.risk)"
                       >
-                        {{ d.recommendation.risk || d.recommendation.risk_tier || 'LOW' }} RISK
+                        {{ d.recommendation.risk || 'LOW' }} RISK
                       </span>
                     </div>
                   </div>

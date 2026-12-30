@@ -1,15 +1,22 @@
-export interface ProviderOption {
-  Name?: string
-  Help?: string
-  Provider?: string
-  Type?: string
-  Default?: any
-  Required?: boolean
-  IsPassword?: boolean
-  Advanced?: boolean
-  Hide?: number
-  Examples?: Array<{ Value: string; Help: string }>
-  // Lowercase alternatives matching Go internal/models/provider.go JSON tags
+import type {
+  CreateRemoteBridgeRequest,
+  ProviderCatalogItem as GenProviderCatalogItem,
+  ProviderCatalogResponse,
+  ProviderOption as GenProviderOption,
+} from './models.gen'
+
+export type { CreateRemoteBridgeRequest, ProviderCatalogResponse }
+/**
+ * Canonical remote creation payload, aliased directly from the Go AST-generated
+ * `CreateRemoteBridgeRequest` in `models.gen.ts` to prevent schema drift.
+ */
+export type CreateRemotePayload = CreateRemoteBridgeRequest
+
+/**
+ * Compatibility type extending Go AST-generated `ProviderOption` with raw
+ * PascalCase rclone RC response aliases normalized by DynamicProviderForm.vue.
+ */
+export type ProviderOption = Partial<GenProviderOption> & {
   name?: string
   help?: string
   provider?: string
@@ -23,39 +30,13 @@ export interface ProviderOption {
   examples?: Array<{ value: string; help: string }>
 }
 
-export interface ProviderCatalogItem {
-  name: string
-  prefix?: string
-  description?: string
+/**
+ * Narrowed wrapper over Go AST-generated `ProviderCatalogItem` preserving the
+ * category string union and compatibility `ProviderOption[]` array.
+ */
+export type ProviderCatalogItem = Omit<GenProviderCatalogItem, 'category' | 'options'> & {
   category: 'popular' | 'cloud' | 'object' | 'protocol' | 'virtual' | 'other'
-  popular?: boolean
   options?: ProviderOption[]
-  oauth_supported?: boolean
-  supports_oauth?: boolean
-}
-
-export interface ProviderCatalogResponse {
-  providers: ProviderCatalogItem[]
-  categories: string[]
-}
-
-export interface CreateRemotePayload {
-  name: string
-  type: string
-  parameters: Record<string, any>
-  create_profile?: boolean
-  local_path?: string
-  profile_name?: string
-  schedule?: string
-  remote_subpath?: string
-  // Virtual encrypted overlay support
-  encrypt_remote?: boolean
-  crypt_password?: string
-  crypt_password2?: string
-  crypt_filename_encryption?: 'standard' | 'obfuscate' | 'off'
-  // Hasher acceleration overlay support
-  accelerate_hasher?: boolean
-  hasher_hashes?: string[]
 }
 
 export interface WizardConfigForm {
@@ -78,7 +59,7 @@ export interface WizardConfigForm {
 
 export function isOAuthProvider(p: ProviderCatalogItem | null | undefined): boolean {
   if (!p) return false
-  if (p.supports_oauth || (p as any).oauth_supported) return true
+  if (p.supports_oauth) return true
   const oauthTypes = ['drive', 'onedrive', 'dropbox', 'box', 'pcloud', 'hubic', 'yandex', 'mailru', 'google photos', 'zoho']
   const name = (p.name || '').toLowerCase()
   const prefix = (p.prefix || '').toLowerCase()

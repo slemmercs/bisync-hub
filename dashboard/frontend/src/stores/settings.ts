@@ -2,6 +2,7 @@ import { defineStore } from 'pinia'
 import { ref } from 'vue'
 import { api } from '../api/client'
 import type {
+  ActionResponse,
   GlobalConfigResponse,
   UpdateConfigRequest,
   ConfigEncryptionResponse,
@@ -237,7 +238,7 @@ export const useSettingsStore = defineStore('settings', () => {
     loadingEncryption.value = true
     encryptionError.value = null
     try {
-      await api.post('/api/config/encryption/set', { password, old_password: oldPassword })
+      await api.post<ActionResponse>('/api/config/encryption/set', { password, old_password: oldPassword })
       await fetchEncryption()
     } catch (e: any) {
       encryptionError.value = e.message || 'Failed to set encryption password'
@@ -251,7 +252,7 @@ export const useSettingsStore = defineStore('settings', () => {
     loadingEncryption.value = true
     encryptionError.value = null
     try {
-      await api.post('/api/config/encryption/remove', { password })
+      await api.post<ActionResponse>('/api/config/encryption/remove', { password })
       await fetchEncryption()
     } catch (e: any) {
       encryptionError.value = e.message || 'Failed to remove encryption password'
@@ -265,7 +266,7 @@ export const useSettingsStore = defineStore('settings', () => {
     loadingEncryption.value = true
     encryptionError.value = null
     try {
-      await api.post('/api/config/encryption/save-passphrase', { password })
+      await api.post<ActionResponse>('/api/config/encryption/save-passphrase', { password })
       await fetchEncryption()
     } catch (e: any) {
       encryptionError.value = e.message || 'Failed to save daemon passphrase'

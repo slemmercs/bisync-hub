@@ -1,7 +1,10 @@
 /**
  * FSM Storage Control Plane TypeScript contracts.
- * Matches internal/models/fsm.go and internal/engine/state_machine.go.
+ * Re-exported from Go AST-generated models.gen.ts.
  */
+import type { StateChangeEvent, FSMStatusPayload } from './models.gen'
+
+export type { StateChangeEvent, FSMStatusPayload }
 
 export type SyncFSMState =
   | 'IDLE'
@@ -11,25 +14,6 @@ export type SyncFSMState =
   | 'RESOLVING'
   | 'COMPLETED'
   | 'ABORTED'
-
-export interface StateChangeEvent {
-  profile_id: string
-  run_id?: string
-  from: SyncFSMState
-  to: SyncFSMState
-  reason?: string
-  error_type?: string
-  timestamp: string
-}
-
-export interface FSMStatusPayload {
-  profile_id: string
-  current_state: SyncFSMState
-  last_transition?: StateChangeEvent
-  is_active: boolean
-  can_trigger_sync: boolean
-  pending_review: boolean
-}
 
 export function isFSMActive(state: SyncFSMState): boolean {
   return state === 'QUEUED' || state === 'RUNNING' || state === 'RESOLVING'

@@ -1,7 +1,7 @@
 import { defineStore } from 'pinia'
 import { ref } from 'vue'
 import { api } from '../api/client'
-import type { BrowseItem, BrowseResponse } from '../types/models'
+import type { ActionResponse, BrowseItem, BrowseResponse } from '../types/models'
 import type {
   FilePreviewResponse,
   CompareItemRequest,
@@ -190,15 +190,15 @@ export const useExplorerStore = defineStore('explorer', () => {
   }
 
   async function getPublicLink(remote: string, path: string, profileId?: string): Promise<{ supported: boolean; url?: string; error?: string }> {
-    return await api.post('/api/operations/publiclink', {
+    return await api.post<{ supported: boolean; url?: string; error?: string }>('/api/operations/publiclink', {
       remote,
       path,
       profile_id: profileId,
     })
   }
 
-  async function touchCanary(remote: string, path: string, profileId?: string): Promise<any> {
-    return await api.post('/api/browse/canary', {
+  async function touchCanary(remote: string, path: string, profileId?: string): Promise<ActionResponse> {
+    return await api.post<ActionResponse>('/api/browse/canary', {
       remote,
       path,
       profile_id: profileId,
@@ -236,14 +236,14 @@ export const useExplorerStore = defineStore('explorer', () => {
     try {
       const params = new URLSearchParams()
       if (profileId) params.set('profile_id', profileId)
-      await api.delete(`/api/explorer/dock?${params.toString()}`)
+      await api.delete<ActionResponse>(`/api/explorer/dock?${params.toString()}`)
       await fetchUploadDockStatus(profileId)
     } catch (_) {}
   }
 
   async function removeDockItem(id: string, profileId?: string): Promise<void> {
     try {
-      await api.delete(`/api/explorer/dock?id=${encodeURIComponent(id)}`)
+      await api.delete<ActionResponse>(`/api/explorer/dock?id=${encodeURIComponent(id)}`)
       await fetchUploadDockStatus(profileId)
     } catch (_) {}
   }
