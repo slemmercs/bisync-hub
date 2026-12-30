@@ -9,13 +9,13 @@ import { useLogsStore } from '../stores/logs'
 import { useAuditStore } from '../stores/audit'
 import { useExplorerStore } from '../stores/explorer'
 import { useToastNotification } from '../composables/useToastNotification'
-import { formatBytes } from '../composables/useFormatters'
 import { useConflictReviewFilters } from '../composables/useConflictReviewFilters'
 import ModalCompare from './ModalCompare.vue'
 import ModalFilePreview from './ModalFilePreview.vue'
 import ConflictItemsTab from './review/ConflictItemsTab.vue'
+import DeletionsReviewTab from './review/DeletionsReviewTab.vue'
+import ResyncBaselineTab from './review/ResyncBaselineTab.vue'
 import {
-  formatSuggestedAction,
   joinRemotePath,
   normalizeProfileRemote,
 } from '../utils/conflict-metadata'
@@ -660,323 +660,42 @@ function getRiskTierClass(risk?: string) {
       />
 
       <!-- ================= TAB 2: PENDING DELETIONS ================= -->
-      <div v-if="activeTab === 'deletions'" class="space-y-3">
-        <!-- Safety Alert Banner if pending deletions exist -->
-        <div v-if="telemetryStore.hasPendingDeletions" class="p-3 bg-amber-950/20 border border-amber-600/30 rounded-xl text-[11px] text-amber-200/90 flex items-center justify-between gap-3">
-          <div class="flex items-center gap-2">
-            <i class="pi pi-exclamation-triangle text-amber-400 shrink-0"></i>
-            <span>Queued deletions exceed safe thresholds. Authorizing with <strong>--force</strong> will purge items on next run.</span>
-          </div>
-          <button
-            type="button"
-            @click="handleAuthorizeForceSync"
-            :disabled="authorizingForce"
-            class="px-3 py-1 bg-rose-600 hover:bg-rose-500 text-white rounded-lg text-xs font-bold transition-colors shrink-0 cursor-pointer disabled:opacity-50 flex items-center gap-1.5"
-          >
-            <i v-if="authorizingForce" class="pi pi-spin pi-spinner text-xs"></i>
-            <i v-else class="pi pi-bolt text-xs"></i>
-            <span>Authorize with --force</span>
-          </button>
-        </div>
-
-        <!-- Multi-select & Batch Bar for Deletions -->
-        <div v-if="normalDeletions.length > 0" class="flex flex-wrap items-center justify-between gap-2 p-2 bg-carbon-950 rounded-lg border border-carbon-800 text-[11px]">
-          <div class="flex items-center gap-2">
-            <input
-              type="checkbox"
-              :checked="selectedDeletionIds.size > 0 && selectedDeletionIds.size === filteredDeletions.length"
-              :indeterminate="selectedDeletionIds.size > 0 && selectedDeletionIds.size < filteredDeletions.length"
-              @change="toggleSelectAllDeletions"
-              class="rounded border-carbon-600 bg-carbon-900 text-electric-blue cursor-pointer"
-            />
-            <span class="text-carbon-400">
-              {{ selectedDeletionIds.size > 0 ? `${selectedDeletionIds.size} of ${filteredDeletions.length} selected` : 'Select All' }}
-            </span>
-          </div>
-
-          <div class="flex flex-wrap items-center gap-1.5">
-            <button
-              @click="batchDecideDeletions('accept-delete')"
-              class="px-2 py-1 rounded bg-carbon-800 hover:bg-carbon-750 text-rose-400 border border-carbon-700 transition-colors cursor-pointer"
-            >
-              {{ selectedDeletionIds.size > 0 ? 'Confirm Delete (Selected)' : 'Confirm All Deletes' }}
-            </button>
-            <button
-              @click="batchDecideDeletions('restore-item')"
-              class="px-2 py-1 rounded bg-carbon-800 hover:bg-carbon-750 text-emerald-300 border border-carbon-700 transition-colors cursor-pointer"
-            >
-              {{ selectedDeletionIds.size > 0 ? 'Restore Item (Selected)' : 'Restore All Deletions' }}
-            </button>
-          </div>
-        </div>
-
-        <!-- Deletion Candidates List -->
-        <div class="max-h-[350px] overflow-y-auto space-y-2 pr-1">
-          <!-- Session Candidate Deletions -->
-          <div
-            v-for="d in filteredDeletions"
-            :key="d.id"
-            class="p-3 rounded-lg bg-carbon-950 border border-carbon-800 flex flex-col gap-2 transition-colors hover:border-carbon-700"
-            :class="{ 'border-electric-500/40 bg-electric-950/10': selectedDeletionIds.has(d.id) }"
-          >
-            <div class="flex flex-col md:flex-row md:items-center justify-between gap-3">
-              <div class="flex items-start gap-2.5 min-w-0 flex-1">
-                <input
-                  type="checkbox"
-                  :checked="selectedDeletionIds.has(d.id)"
-                  @change="toggleSelect(selectedDeletionIds, d.id)"
-                  class="mt-1 rounded border-carbon-600 bg-carbon-900 text-electric-blue cursor-pointer shrink-0"
-                />
-                <div class="space-y-1 min-w-0 flex-1">
-                  <div class="flex items-center gap-2 flex-wrap">
-                    <span class="px-1.5 py-0.2 rounded font-mono text-[10px] font-bold uppercase bg-red-950 text-red-400 border border-red-800">
-                      deletion
-                    </span>
-                    <span class="font-mono text-carbon-200 text-xs truncate" :title="d.path">{{ d.name || d.path }}</span>
-
-                    <div v-if="d.recommendation" class="flex items-center gap-1.5 flex-wrap">
-                      <span
-                        data-testid="deletion-recommendation-badge"
-                        class="px-1.5 py-0.5 rounded text-[10px] font-mono font-bold uppercase flex items-center gap-1"
-                        :class="getRiskBadgeClass(d.recommendation.risk)"
-                        :title="`Advisory heuristic suggestion: ${formatSuggestedAction(d.recommendation.suggested_action)} (${Math.round(d.recommendation.confidence * 100)}% confidence)${d.recommendation.primary_reason ? ' — ' + d.recommendation.primary_reason : ''}`"
-                      >
-                        <i class="pi pi-bolt text-[9px]"></i>
-                        Suggested: {{ formatSuggestedAction(d.recommendation.suggested_action) }} · {{ Math.round(d.recommendation.confidence * 100) }}% conf
-                      </span>
-                      <span
-                        class="px-1.5 py-0.5 rounded text-[9px] font-mono border"
-                        :class="getRiskTierClass(d.recommendation.risk)"
-                      >
-                        {{ d.recommendation.risk || 'LOW' }} RISK
-                      </span>
-                    </div>
-                  </div>
-
-                  <div class="text-[11px] text-carbon-500 font-mono flex items-center gap-3 flex-wrap">
-                    <span>Source: {{ d.source }}</span>
-                    <span>Size: {{ d.size ? formatBytes(d.size) : '--' }}</span>
-                    <span v-if="d.decision" class="text-electric-blue font-semibold">
-                      Staged: {{ d.decision }}
-                    </span>
-                    <span
-                      v-if="d.decision && d.recommendation?.suggested_action && d.decision !== d.recommendation.suggested_action"
-                      data-testid="deletion-override-badge"
-                      class="px-1.5 py-0.2 rounded text-[10px] bg-amber-950/60 text-amber-300 border border-amber-700/60"
-                    >
-                      Overrides suggestion
-                    </span>
-                  </div>
-
-                  <div v-if="d.recommendation?.primary_reason" class="text-[11px] text-amber-300/80 italic font-sans flex items-center gap-1.5 pt-0.5">
-                    <i class="pi pi-info-circle text-[10px] text-amber-400 shrink-0"></i>
-                    <span>{{ d.recommendation.primary_reason }}</span>
-                  </div>
-                </div>
-              </div>
-
-              <div class="flex items-center gap-1.5 shrink-0 font-mono text-[11px]">
-                <button
-                  type="button"
-                  @click="stageCandidateDecision('deletion', d.id, 'accept-delete')"
-                  class="px-2 py-1 rounded border transition-colors cursor-pointer"
-                  :class="d.decision === 'accept-delete' ? 'bg-red-600 text-white border-red-500 font-bold' : 'bg-carbon-850 text-carbon-300 border-carbon-700 hover:text-white'"
-                >
-                  Confirm Delete
-                </button>
-                <button
-                  type="button"
-                  @click="stageCandidateDecision('deletion', d.id, 'restore-item')"
-                  class="px-2 py-1 rounded border transition-colors cursor-pointer"
-                  :class="d.decision === 'restore-item' ? 'bg-emerald-600 text-white border-emerald-500 font-bold' : 'bg-carbon-850 text-carbon-300 border-carbon-700 hover:text-white'"
-                >
-                  Restore Item
-                </button>
-              </div>
-            </div>
-          </div>
-
-          <!-- Fallback raw queued files list if no session deletions parsed -->
-          <template v-if="normalDeletions.length === 0 && (telemetryStore.pendingDeletions?.files?.length || 0) > 0">
-            <div
-              v-for="file in filteredRawDeletions"
-              :key="file"
-              class="px-3 py-2 rounded-lg bg-carbon-950 border border-carbon-800 text-carbon-200 flex items-center justify-between gap-2"
-            >
-              <span class="truncate text-rose-300 font-mono text-[11px]" :title="file">
-                <span class="text-rose-500 font-bold mr-1.5">✕</span>{{ file }}
-              </span>
-              <span class="text-[10px] uppercase font-mono px-1.5 py-0.5 rounded bg-rose-950/60 text-rose-400 border border-rose-800">
-                Queued Delete
-              </span>
-            </div>
-          </template>
-
-          <div v-if="normalDeletions.length === 0 && (!telemetryStore.pendingDeletions || (telemetryStore.pendingDeletions.files?.length || 0) === 0)" class="p-8 text-center text-carbon-500">
-            <i class="pi pi-shield text-2xl text-emerald-400 block mb-2"></i>
-            No pending deletions blocked by safety thresholds.
-          </div>
-        </div>
-      </div>
+      <DeletionsReviewTab
+        v-if="activeTab === 'deletions'"
+        :has-pending-deletions="telemetryStore.hasPendingDeletions"
+        :pending-deletions="telemetryStore.pendingDeletions"
+        :authorizing-force="authorizingForce"
+        :normal-deletions="normalDeletions"
+        :filtered-deletions="filteredDeletions"
+        :filtered-raw-deletions="filteredRawDeletions"
+        :selected-deletion-ids="selectedDeletionIds"
+        :get-risk-badge-class="getRiskBadgeClass"
+        :get-risk-tier-class="getRiskTierClass"
+        @authorize-force-sync="handleAuthorizeForceSync"
+        @toggle-select-all="toggleSelectAllDeletions"
+        @toggle-select="(id) => toggleSelect(selectedDeletionIds, id)"
+        @batch-decide="batchDecideDeletions"
+        @stage-decision="(id, decision) => stageCandidateDecision('deletion', id, decision)"
+      />
 
       <!-- ================= TAB 3: RESYNC DIFF PREVIEW ================= -->
-      <div v-if="activeTab === 'resync'" class="space-y-3">
-        <!-- Resync Baseline Banner -->
-        <div class="bg-cyan-950/70 p-3 rounded-lg border border-cyan-700/60 flex items-center justify-between gap-3 text-cyan-200">
-          <div class="flex items-center gap-2.5">
-            <i class="pi pi-shield text-cyan-400 text-base shrink-0"></i>
-            <div>
-              <span class="font-bold uppercase tracking-wide text-xs">Resync Baseline Review Barrier Active</span>
-              <p class="text-[11px] text-cyan-300/80 mt-0.5">
-                Live resync requires confirmation of candidate modifications before initializing bisync state. No files will be overwritten until confirmed.
-              </p>
-            </div>
-          </div>
-          <div v-if="resyncConfirmationToken" class="text-right shrink-0">
-            <span class="px-2 py-1 rounded bg-cyan-900 border border-cyan-600 font-mono text-[10px] text-cyan-200 font-bold">
-              Token Ready
-            </span>
-          </div>
-        </div>
-
-        <!-- Warning banner if synthetic preview items -->
-        <div v-if="hasSyntheticResync" class="p-3 bg-amber-500/10 border border-amber-500/30 rounded-lg text-xs text-amber-300 flex items-center gap-2">
-          <i class="pi pi-info-circle text-amber-400 shrink-0"></i>
-          <span>Previewing pending deletions from telemetry. Items are read-only until an active review session is initialized.</span>
-        </div>
-
-        <!-- Multi-select Bar for Resync -->
-        <div v-if="resyncItems.length > 0 && !hasSyntheticResync" class="flex flex-wrap items-center justify-between gap-2 p-2 bg-carbon-950 rounded-lg border border-carbon-800 text-[11px]">
-          <div class="flex items-center gap-2">
-            <input
-              type="checkbox"
-              :checked="selectedResyncIds.size > 0 && selectedResyncIds.size === filteredResyncItems.length"
-              :indeterminate="selectedResyncIds.size > 0 && selectedResyncIds.size < filteredResyncItems.length"
-              @change="toggleSelectAllResync"
-              class="rounded border-carbon-600 bg-carbon-900 text-electric-blue cursor-pointer"
-            />
-            <span class="text-carbon-400">
-              {{ selectedResyncIds.size > 0 ? `${selectedResyncIds.size} of ${filteredResyncItems.length} selected` : 'Select All' }}
-            </span>
-          </div>
-
-          <div class="flex flex-wrap items-center gap-1.5">
-            <button
-              @click="batchDecideResync('keep-local')"
-              class="px-2 py-1 rounded bg-carbon-800 hover:bg-carbon-750 text-cyan-300 border border-carbon-700 transition-colors cursor-pointer"
-            >
-              {{ selectedResyncIds.size > 0 ? 'Keep Local (Selected)' : 'Keep All Local' }}
-            </button>
-            <button
-              @click="batchDecideResync('keep-remote')"
-              class="px-2 py-1 rounded bg-carbon-800 hover:bg-carbon-750 text-cyan-300 border border-carbon-700 transition-colors cursor-pointer"
-            >
-              {{ selectedResyncIds.size > 0 ? 'Keep Remote (Selected)' : 'Keep All Remote' }}
-            </button>
-          </div>
-        </div>
-
-        <!-- Resync Diff Candidates List -->
-        <div class="max-h-[350px] overflow-y-auto space-y-2 pr-1">
-          <div
-            v-for="r in filteredResyncItems"
-            :key="r.id"
-            class="p-3 rounded-lg bg-carbon-950 border border-carbon-800 flex flex-col gap-2 transition-colors hover:border-carbon-700"
-            :class="{ 'border-cyan-500/40 bg-cyan-950/10': selectedResyncIds.has(r.id) }"
-          >
-            <div class="flex flex-col md:flex-row md:items-center justify-between gap-3">
-              <div class="flex items-start gap-2.5 min-w-0 flex-1">
-                <input
-                  v-if="!r.isSynthetic"
-                  type="checkbox"
-                  :checked="selectedResyncIds.has(r.id)"
-                  @change="toggleSelect(selectedResyncIds, r.id)"
-                  class="mt-1 rounded border-carbon-600 bg-carbon-900 text-cyan-400 cursor-pointer shrink-0"
-                />
-                <div class="space-y-1 min-w-0 flex-1">
-                  <div class="flex items-center gap-2 flex-wrap">
-                    <span class="px-1.5 py-0.2 rounded font-mono text-[10px] font-bold uppercase bg-cyan-950 text-cyan-300 border border-cyan-800">
-                      baseline diff
-                    </span>
-                    <span class="font-mono text-carbon-200 text-xs truncate" :title="r.path">{{ r.name || r.path }}</span>
-                  </div>
-
-                  <div class="text-[11px] text-carbon-500 font-mono flex items-center gap-3 flex-wrap">
-                    <span v-if="!r.isSynthetic || r.size">Size: {{ r.size ? `${r.size} B` : '--' }}</span>
-                    <span v-else class="text-carbon-400">Path-only telemetry preview (size unavailable without an active review session)</span>
-                    <span v-if="r.decision" class="text-cyan-300 font-semibold">
-                      Staged: {{ r.decision }}
-                    </span>
-                  </div>
-                </div>
-              </div>
-
-              <div v-if="r.isSynthetic" class="flex items-center shrink-0">
-                <span
-                  class="preview-only-badge px-2 py-1 rounded bg-carbon-900 border border-amber-500/30 text-[10px] text-amber-400 font-mono flex items-center gap-1"
-                  title="Read-only preview from telemetry. Per-item decisions require an active server review session."
-                >
-                  <i class="pi pi-eye text-[9px]"></i> Preview Only
-                </span>
-              </div>
-              <div v-else class="flex items-center gap-1.5 shrink-0 font-mono text-[11px]">
-                <button
-                  type="button"
-                  @click="stageCandidateDecision(r.type, r.id, 'keep-local')"
-                  class="px-2 py-1 rounded border transition-colors cursor-pointer"
-                  :class="r.decision === 'keep-local' ? 'bg-cyan-600 text-white border-cyan-500 font-bold' : 'bg-carbon-850 text-carbon-300 border-carbon-700 hover:text-white'"
-                >
-                  Keep Local
-                </button>
-                <button
-                  type="button"
-                  @click="stageCandidateDecision(r.type, r.id, 'keep-remote')"
-                  class="px-2 py-1 rounded border transition-colors cursor-pointer"
-                  :class="r.decision === 'keep-remote' ? 'bg-cyan-600 text-white border-cyan-500 font-bold' : 'bg-carbon-850 text-carbon-300 border-carbon-700 hover:text-white'"
-                >
-                  Keep Remote
-                </button>
-              </div>
-            </div>
-          </div>
-
-          <div v-if="filteredResyncItems.length === 0" class="p-8 text-center text-carbon-500">
-            <i
-              class="pi text-2xl block mb-2"
-              :class="
-                resyncZeroDelta
-                  ? 'pi-check-circle text-emerald-400'
-                  : awaitingResyncPreview && !resyncConfirmationToken
-                    ? 'pi-spin pi-spinner text-cyan-400'
-                    : 'pi-sync text-cyan-400'
-              "
-            ></i>
-            <span v-if="resyncZeroDelta" class="text-emerald-300 font-medium">
-              Zero-Delta verified: Both paths are identical. Ready to confirm baseline initialization.
-            </span>
-            <span v-else-if="awaitingResyncPreview && !resyncConfirmationToken" class="text-cyan-300 font-medium">
-              Running baseline dry-run preview... waiting for confirmation token.
-            </span>
-            <div v-else-if="resyncPollTimedOut && !resyncConfirmationToken" class="space-y-2">
-              <p class="text-amber-300 font-medium">
-                Timed out waiting for a --resync confirmation token.
-              </p>
-              <button
-                type="button"
-                data-testid="retry-resync-preview-btn"
-                :disabled="retryingResyncPreview"
-                @click="retryResyncPreview"
-                class="px-3 py-1 rounded bg-cyan-700 hover:bg-cyan-600 text-white text-xs font-semibold cursor-pointer disabled:opacity-50"
-              >
-                {{ retryingResyncPreview ? 'Starting preview...' : 'Run --resync preview' }}
-              </button>
-            </div>
-            <span v-else>
-              No active resync baseline differences detected.
-            </span>
-          </div>
-        </div>
-      </div>
+      <ResyncBaselineTab
+        v-if="activeTab === 'resync'"
+        :resync-confirmation-token="resyncConfirmationToken"
+        :has-synthetic-resync="hasSyntheticResync"
+        :resync-items="resyncItems"
+        :filtered-resync-items="filteredResyncItems"
+        :selected-resync-ids="selectedResyncIds"
+        :resync-zero-delta="resyncZeroDelta"
+        :awaiting-resync-preview="awaitingResyncPreview"
+        :resync-poll-timed-out="resyncPollTimedOut"
+        :retrying-resync-preview="retryingResyncPreview"
+        @toggle-select-all="toggleSelectAllResync"
+        @toggle-select="(id) => toggleSelect(selectedResyncIds, id)"
+        @batch-decide="batchDecideResync"
+        @stage-decision="stageCandidateDecision"
+        @retry-resync-preview="retryResyncPreview"
+      />
 
       <!-- Footer & Execution -->
       <div class="border-t border-carbon-800 pt-3 flex flex-wrap items-center justify-between gap-3">
