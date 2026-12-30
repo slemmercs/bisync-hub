@@ -163,7 +163,9 @@ watch(activeRemoteType, () => {
 
 const { cliCopied, cliExpanded, synthesizedCliPreview, copyCli } = useProfileCliPreview(
   editingProfile,
-  activeProviderOptions
+  activeProviderOptions,
+  activeRemoteType,
+  excludeInput
 )
 
 function handleSave() {
@@ -425,6 +427,7 @@ function handleSave() {
         <ProfileSafetySection
           :editing-profile="editingProfile"
           :fallback-profile-id="props.profile.id"
+          :active-remote-type="activeRemoteType"
           v-model:exclude-input="excludeInput"
           :has-sync-baseline="hasSyncBaseline"
           :baseline-excludes="baselineExcludes"

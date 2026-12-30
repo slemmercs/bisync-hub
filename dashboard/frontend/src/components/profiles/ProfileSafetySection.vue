@@ -1,8 +1,9 @@
 <script setup lang="ts">
-import { ref, getCurrentInstance, onBeforeUnmount } from 'vue'
+import { ref, computed, getCurrentInstance, onBeforeUnmount } from 'vue'
 import { useReviewStore } from '../../stores/review'
 import { useProfilesStore } from '../../stores/profiles'
 import { useToastNotification } from '../../composables/useToastNotification'
+import { getAutoExcludePatterns } from '../../composables/useProfileCliPreview'
 import { splitExcludePatterns } from '../../utils/globUtils'
 import FilterSimulatorPanel from './FilterSimulatorPanel.vue'
 import type { Profile } from '../../types/models'
@@ -10,11 +11,20 @@ import type { Profile } from '../../types/models'
 const props = defineProps<{
   editingProfile: Partial<Profile>
   fallbackProfileId?: string
+  activeRemoteType?: string
   excludeInput: string
   hasSyncBaseline: boolean
   baselineExcludes: string[]
   isModifyingExcludesWithBaseline: boolean
 }>()
+
+const autoExcludes = computed(() =>
+  getAutoExcludePatterns(
+    props.editingProfile,
+    props.activeRemoteType,
+    splitExcludePatterns(props.excludeInput)
+  )
+)
 
 const emit = defineEmits<{
   (e: 'update:excludeInput', value: string): void
@@ -132,6 +142,21 @@ async function openResyncPreview() {
             placeholder=".git/**, *.tmp, .DS_Store"
             class="w-full bg-carbon-bg border border-carbon-border rounded-md px-2 py-1 text-xs text-white font-mono focus:outline-none focus:border-electric-blue"
           />
+          <div
+            v-if="autoExcludes.length > 0"
+            data-testid="auto-excludes-list"
+            class="mt-1.5 flex flex-wrap items-center gap-1 text-[10px] text-slate-400"
+          >
+            <span class="text-slate-500">Auto-excluded:</span>
+            <span
+              v-for="item in autoExcludes"
+              :key="item.pattern"
+              :title="`Automatically excluded (${item.reason})`"
+              class="px-1.5 py-0.5 rounded bg-carbon-bg border border-carbon-border font-mono text-slate-300"
+            >
+              {{ item.pattern }}<span class="text-slate-500 ml-1">({{ item.reason }})</span>
+            </span>
+          </div>
         </div>
         <div>
           <label class="block text-[11px] text-slate-400 font-semibold mb-1">Notifications</label>
