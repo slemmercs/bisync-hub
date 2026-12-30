@@ -196,6 +196,73 @@ func TestBuildCLIArgs(t *testing.T) {
 		}
 	})
 
+	t.Run("automatically excludes Personal Vault for OneDrive profiles without duplicating", func(t *testing.T) {
+		cases := []struct {
+			name    string
+			profile *Profile
+			want    int
+		}{
+			{
+				name: "onedrive remote name",
+				profile: &Profile{
+					ID:        "prof_od",
+					Remote:    "onedrive_remote:",
+					LocalPath: "/data/onedrive_remote",
+				},
+				want: 1,
+			},
+			{
+				name: "custom remote with onedrive provider option",
+				profile: &Profile{
+					ID:        "prof_od_opt",
+					Remote:    "work_cloud:",
+					LocalPath: "/data/work_cloud",
+					Flags: ProfileFlags{
+						ProviderOptions: map[string]string{"onedrive_delta": "true"},
+					},
+				},
+				want: 1,
+			},
+			{
+				name: "explicit Personal Vault exclude is not duplicated",
+				profile: &Profile{
+					ID:              "prof_od_explicit",
+					Remote:          "onedrive:",
+					LocalPath:       "/data/onedrive",
+					ExcludePatterns: []string{"Personal Vault/**", "*.tmp"},
+				},
+				want: 1,
+			},
+			{
+				name: "non-onedrive remote does not inject Personal Vault exclude",
+				profile: &Profile{
+					ID:        "prof_gdrive",
+					Remote:    "gdrive:",
+					LocalPath: "/data/gdrive",
+				},
+				want: 0,
+			},
+		}
+
+		for _, tc := range cases {
+			t.Run(tc.name, func(t *testing.T) {
+				args, err := BuildCLIArgs(tc.profile, globals, nil)
+				if err != nil {
+					t.Fatalf("unexpected error: %v", err)
+				}
+				count := 0
+				for i, a := range args {
+					if a == "--exclude" && i+1 < len(args) && args[i+1] == "Personal Vault/**" {
+						count++
+					}
+				}
+				if count != tc.want {
+					t.Errorf("got %d Personal Vault/** excludes, want %d (args: %v)", count, tc.want, args)
+				}
+			})
+		}
+	})
+
 	t.Run("fails when custom flags contain prohibited argument", func(t *testing.T) {
 		p := &Profile{
 			ID: "prof_evil",
