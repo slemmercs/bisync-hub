@@ -3,7 +3,9 @@ package services
 import (
 	"context"
 	"fmt"
+	"os/exec"
 	"strings"
+	"sync"
 
 	"github.com/slemmercs/rclone-bisync/internal/audit"
 	"github.com/slemmercs/rclone-bisync/internal/config"
@@ -27,6 +29,10 @@ type SyncService struct {
 	Explorer  *ExplorerService
 	Review    *ReviewService
 	Audit     *AuditService
+
+	syncMu         sync.Mutex
+	activeSyncCmd  *exec.Cmd
+	activeSyncUnit string
 }
 
 // NewSyncService initializes a new SyncService.

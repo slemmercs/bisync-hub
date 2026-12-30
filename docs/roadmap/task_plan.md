@@ -21,7 +21,7 @@ Make the Docker/headless deployment of `bisync-hub` fully functional for OAuth r
   - **Scope**: `dashboard/frontend/src/stores/remotes.ts`, `dashboard/frontend/src/components/ModalRemoteWizard.vue`, `dashboard/frontend/src/components/ModalRemoteReconnect.vue`, Vitest tests, rebuilt `dist/`
   - **Verification**: `cd dashboard/frontend && npm run test && npm run build`
 
-- [ ] Task 5 (Phase 3): Headless Sync Runner with Process-Group Cleanup (`Setpgid: true`)
+- [x] Task 5 (Phase 3): Headless Sync Runner with Process-Group Cleanup (`Setpgid: true`)
   - **Scope**: `internal/services/sync_actions.go`, `internal/services/sync_service.go`, `internal/services/sync_actions_test.go`
   - **Verification**: `go test -count=1 -race ./internal/services -run TestSyncActions`
 
@@ -36,3 +36,4 @@ Make the Docker/headless deployment of `bisync-hub` fully functional for OAuth r
 - 2026-12-30: Completed Task 2 (Phase 2A): added `CreateRemoteWithResponse`, `nonInteractive` default for headless/token creates, OAuth token JSON validation, and multi-step `config_state` handling.
 - 2026-12-30: Completed Task 3 (Phase 2B): added headless `ReconnectRemote` (`headless_required` + `authorize_command`), `SubmitToken`, and `POST /api/remotes/{name}/token`.
 - 2026-12-30: Completed Task 4 (Phase 2C): added frontend headless token-paste UI, multi-step `config_step_required` handling, `185s` reconnect timeout, Vitest coverage, and rebuilt `dashboard/frontend/dist/`.
+- 2026-12-30: Completed Task 5 (Phase 3): added direct headless sync fallback (`Setpgid: true` + `-pid` `SIGTERM` group kill) when headless or `systemd-run` is absent, with `-race` tests.
