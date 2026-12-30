@@ -25,7 +25,7 @@ Implement Issue #218: add `REVIEW_BACKUP_MAX_SIZE_MB` retention pruning, safe lo
   - **Scope**: `internal/engine/review/backup_browse.go`, `internal/services/review_backups.go`, and unit tests
   - **Verification**: `go test -count=1 ./internal/engine/review ./internal/services -run Backup`
 
-- [ ] Task 5: Add `GET /api/review/backups` and `POST /api/review/backups/restore` HTTP handlers & routes
+- [x] Task 5: Add `GET /api/review/backups` and `POST /api/review/backups/restore` HTTP handlers & routes
 
   - **Scope**: `internal/server/handlers_review_backups.go`, route registration, and handler tests
   - **Verification**: `go test -count=1 ./internal/server -run Backup`
