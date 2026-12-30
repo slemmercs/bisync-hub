@@ -225,6 +225,30 @@ func TestResolveAndEnsureLocalPath_PathConfinement(t *testing.T) {
 	}
 }
 
+func TestResolveAndEnsureLocalPath_AllowedLocalRoots(t *testing.T) {
+	// Arrange: simulate Docker where /data is only permitted via ALLOWED_LOCAL_ROOTS
+	customRoot := t.TempDir()
+	outsideDir := t.TempDir()
+	t.Setenv("HOME", filepath.Join(customRoot, "nonexistent-home"))
+	t.Setenv("TMPDIR", filepath.Join(customRoot, "nonexistent-tmp"))
+	t.Setenv("ALLOWED_LOCAL_ROOTS", customRoot)
+
+	// Act & Assert 1: subpath inside ALLOWED_LOCAL_ROOTS succeeds
+	allowedSub := filepath.Join(customRoot, "onedrive_remote")
+	got, err := resolveAndEnsureLocalPath(allowedSub)
+	if err != nil {
+		t.Fatalf("expected path inside ALLOWED_LOCAL_ROOTS to succeed, got: %v", err)
+	}
+	if got != allowedSub {
+		t.Fatalf("expected %q, got %q", allowedSub, got)
+	}
+
+	// Act & Assert 2: sibling path outside ALLOWED_LOCAL_ROOTS is rejected
+	if _, err := resolveAndEnsureLocalPath(filepath.Join(outsideDir, "blocked")); err == nil || !strings.Contains(err.Error(), "ALLOWED_LOCAL_ROOTS") {
+		t.Fatalf("expected rejection mentioning ALLOWED_LOCAL_ROOTS, got: %v", err)
+	}
+}
+
 func TestValidateRemote_IncompatibilityGuards(t *testing.T) {
 	checker := &mockRemoteChecker{
 		remotes: []string{"valid_drive:", "my_union:", "my_combine:"},

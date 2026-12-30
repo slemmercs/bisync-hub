@@ -112,6 +112,19 @@ if [ -d "${RCLONE_DIR}" ]; then
     fi
 fi
 
+# Check that configured ALLOWED_LOCAL_ROOTS (defaulting to /data) are writable by PUID:PGID
+IFS=',' read -r -a _LOCAL_ROOTS <<< "${ALLOWED_LOCAL_ROOTS:-/data}"
+for _root in "${_LOCAL_ROOTS[@]}"; do
+    _root="${_root#"${_root%%[![:space:]]*}"}"
+    _root="${_root%"${_root##*[![:space:]]}"}"
+    [ -z "${_root}" ] && continue
+    if [ ! -d "${_root}" ]; then
+        echo "WARN: ALLOWED_LOCAL_ROOTS entry ${_root} does not exist inside the container."
+    elif ! run_unprivileged test -w "${_root}"; then
+        echo "WARN: ${_root} is NOT writable by PUID=${PUID} PGID=${PGID}. Profile creation/sync inside ${_root} may fail with permission denied."
+    fi
+done
+
 # --- 3. Guard against Windows SMB UTF-8 BOM / CRLF in rclone.conf (no symlinks) ---
 if [ -L "${RCLONE_CONFIG}" ]; then
     echo "ERROR: Refusing to modify symlink ${RCLONE_CONFIG} as root." >&2
