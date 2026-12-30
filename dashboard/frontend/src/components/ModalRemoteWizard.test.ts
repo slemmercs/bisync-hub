@@ -125,4 +125,24 @@ describe('ModalRemoteWizard.vue', () => {
     expect(sentPayload.encrypt_remote).toBe(false)
     expect('encrypted_overlay' in sentPayload).toBe(false)
   })
+
+  it('does not call fetchRemotes(true) when createRemote returns config_step_required', async () => {
+    const { wrapper, remotesStore } = mountWizard()
+    vi.spyOn(remotesStore, 'createRemote').mockResolvedValue({
+      status: 'config_step_required',
+      config_state: 'choose_type_done',
+      next_step: 'Select drive type',
+    } as any)
+    const fetchRemotesSpy = vi.spyOn(remotesStore, 'fetchRemotes').mockResolvedValue(undefined)
+
+    await wrapper.find('[data-provider="onedrive"]').trigger('click')
+    const nextBtn = wrapper.findAll('button').find(b => b.text().includes('Next Step'))
+    await nextBtn!.trigger('click')
+
+    const deployBtn = wrapper.findAll('button').find(b => b.text().includes('Deploy Remote'))
+    await deployBtn!.trigger('click')
+
+    expect(fetchRemotesSpy).not.toHaveBeenCalled()
+    expect(remotesStore.wizardOpen).toBe(true)
+  })
 })

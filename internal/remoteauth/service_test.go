@@ -808,10 +808,13 @@ func TestContinueConfig_ValidationAndRedaction(t *testing.T) {
 		t.Fatal("expected RC /config/update not to be called for invalid states")
 	}
 
-	// SEC-P2-01: RC resp.Error secret is redacted before returning/logging
+	// SEC-P2-01: RC resp.Error secret is redacted before returning/logging and classified as ErrConfigStepRejected
 	resp, err := svc.ContinueConfig(context.Background(), "onedrive_remote", "choose_drive", "drv-123")
 	if err == nil {
 		t.Fatal("expected error when RC returns Error field")
+	}
+	if !errors.Is(err, ErrConfigStepRejected) {
+		t.Fatalf("expected ErrConfigStepRejected, got %v", err)
 	}
 	if strings.Contains(resp.Error, "ya29.secret_token_value") || strings.Contains(err.Error(), "ya29.secret_token_value") {
 		t.Fatalf("expected bearer token to be redacted, got resp.Error=%q err=%q", resp.Error, err.Error())

@@ -44,7 +44,10 @@ const safetyAlerts = computed<SafetyAlertItem[]>(() => {
       telemetryStore.telemetry?.review_profile_id ||
       selectedId ||
       undefined
-    const isResync = telemetryStore.pendingDeletions?.condition === 'RESYNC_BASELINE'
+    const pd = telemetryStore.pendingDeletions
+    const isResync =
+      pd?.condition === 'RESYNC_BASELINE' &&
+      (pd?.profile_id || undefined) === profileId
     const count = reviewStore.pendingConflictsCount || 0
     const isOtherProfile = !!profileId && !!selectedId && profileId !== selectedId
     alerts.push({
