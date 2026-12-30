@@ -76,6 +76,20 @@ func collectSessionEnvironment() []string {
 	return env
 }
 
+func isSafeProviderType(s string) bool {
+	if s == "" {
+		return false
+	}
+	for i := 0; i < len(s); i++ {
+		c := s[i]
+		isAlnum := (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9')
+		if !isAlnum && c != '_' && c != '-' {
+			return false
+		}
+	}
+	return true
+}
+
 // ReconnectRemote executes the desktop-integrated OAuth re-authentication flow for a remote.
 func (s *RemoteAuthService) ReconnectRemote(ctx context.Context, remoteName string) (models.ReconnectResponse, error) {
 	if err := ValidateRemoteName(remoteName); err != nil {
@@ -93,7 +107,10 @@ func (s *RemoteAuthService) ReconnectRemote(ctx context.Context, remoteName stri
 		if s.Client != nil {
 			if cfg := s.Client.GetRemoteConfig(ctx, cleanName); cfg != nil {
 				if t, ok := cfg["type"].(string); ok && strings.TrimSpace(t) != "" {
-					providerType = strings.TrimSpace(t)
+					cand := strings.TrimSpace(t)
+					if isSafeProviderType(cand) {
+						providerType = cand
+					}
 				}
 			}
 		}

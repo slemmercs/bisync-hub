@@ -89,12 +89,78 @@
     />
     <div
       v-if="step === 3 && infoMsg"
-      class="p-3 rounded-xl bg-amber-500/10 border border-amber-500/30 text-amber-200 text-xs flex items-start gap-2.5"
+      class="p-3.5 rounded-xl bg-amber-500/10 border border-amber-500/30 text-amber-200 text-xs space-y-3"
     >
-      <i class="pi pi-info-circle text-amber-400 text-base shrink-0 mt-0.5"></i>
-      <div class="space-y-1">
-        <span class="font-bold text-white block">Additional Configuration Step Required</span>
-        <p class="leading-relaxed">{{ infoMsg }}</p>
+      <div class="flex items-start gap-2.5">
+        <i class="pi pi-info-circle text-amber-400 text-base shrink-0 mt-0.5"></i>
+        <div class="space-y-1">
+          <span class="font-bold text-white block">Additional Configuration Step Required</span>
+          <p class="leading-relaxed">{{ infoMsg }}</p>
+        </div>
+      </div>
+
+      <div v-if="pendingConfigRemote" class="pt-2 border-t border-amber-500/20 space-y-2.5">
+        <p class="text-[11px] text-amber-100/90 font-sans leading-relaxed">
+          No local browser needed — run this command on a computer with a web browser, then paste the returned JSON token below to finish authenticating <strong>{{ pendingConfigRemote }}</strong>:
+        </p>
+        <div class="flex items-center gap-2 bg-carbon-canvas border border-carbon-border rounded-lg px-2.5 py-1.5">
+          <code class="text-[11px] text-emerald-300 flex-1 break-all select-all font-mono">{{ pendingAuthorizeCommand }}</code>
+          <button
+            type="button"
+            @click="copyPendingAuthorizeCommand"
+            class="px-2 py-1 text-[10px] rounded bg-carbon-elevated hover:bg-slate-700 text-slate-200 border border-carbon-border cursor-pointer shrink-0 font-mono"
+          >
+            {{ copiedPendingCmd ? 'Copied' : 'Copy' }}
+          </button>
+        </div>
+        <div>
+          <div class="flex items-center justify-between mb-1">
+            <label class="text-[11px] text-slate-200 font-semibold font-mono">OAuth Token JSON</label>
+            <button
+              type="button"
+              @click="showPendingToken = !showPendingToken"
+              class="text-[10px] text-electric-blue hover:text-sky-300 cursor-pointer"
+            >
+              {{ showPendingToken ? 'Hide' : 'Show' }}
+            </button>
+          </div>
+          <textarea
+            v-if="showPendingToken"
+            v-model="pendingToken"
+            rows="3"
+            placeholder='{"access_token":"...","refresh_token":"...","expiry":"..."}'
+            class="w-full bg-carbon-canvas border border-carbon-border rounded-lg px-2.5 py-1.5 text-[11px] text-slate-200 focus:outline-none focus:border-electric-blue font-mono"
+          ></textarea>
+          <input
+            v-else
+            type="password"
+            v-model="pendingToken"
+            placeholder='{"access_token":"...","refresh_token":"...","expiry":"..."}'
+            autocomplete="off"
+            class="w-full bg-carbon-canvas border border-carbon-border rounded-lg px-2.5 py-1.5 text-[11px] text-slate-200 focus:outline-none focus:border-electric-blue font-mono"
+          />
+        </div>
+        <div v-if="pendingTokenError" class="text-[11px] text-rose-300 font-mono">
+          {{ pendingTokenError }}
+        </div>
+        <div class="flex items-center justify-end gap-2">
+          <button
+            type="button"
+            @click="remotesStore.closeWizard()"
+            class="px-3 py-1.5 rounded-lg bg-carbon-elevated hover:bg-slate-700 text-slate-200 border border-carbon-border text-[11px] font-mono cursor-pointer"
+          >
+            Finish Later
+          </button>
+          <button
+            type="button"
+            @click="handleSubmitPendingToken"
+            :disabled="submittingPendingToken || !pendingToken.trim()"
+            class="px-3.5 py-1.5 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-black font-bold text-[11px] font-mono cursor-pointer disabled:opacity-40 flex items-center gap-1.5"
+          >
+            <i class="pi" :class="submittingPendingToken ? 'pi-spin pi-spinner' : 'pi-check'"></i>
+            <span>Save Token &amp; Finish</span>
+          </button>
+        </div>
       </div>
     </div>
 
@@ -157,6 +223,55 @@ const selectedProvider = ref<ProviderCatalogItem | null>(null)
 const errorMsg = ref<string | null>(null)
 const infoMsg = ref<string | null>(null)
 const submitting = ref<boolean>(false)
+const pendingConfigRemote = ref<string | null>(null)
+const pendingToken = ref<string>('')
+const pendingTokenError = ref<string | null>(null)
+const showPendingToken = ref<boolean>(false)
+const submittingPendingToken = ref<boolean>(false)
+const copiedPendingCmd = ref<boolean>(false)
+let copyTimer: ReturnType<typeof setTimeout> | null = null
+
+const pendingAuthorizeCommand = computed(() => {
+  const raw = selectedProvider.value?.name || ''
+  const safe = /^[a-zA-Z0-9_-]+$/.test(raw) ? raw : '<provider>'
+  return `rclone authorize "${safe}"`
+})
+
+async function copyPendingAuthorizeCommand() {
+  try {
+    await navigator.clipboard.writeText(pendingAuthorizeCommand.value)
+    copiedPendingCmd.value = true
+    if (copyTimer) clearTimeout(copyTimer)
+    copyTimer = setTimeout(() => {
+      copiedPendingCmd.value = false
+      copyTimer = null
+    }, 2000)
+  } catch {
+    copiedPendingCmd.value = false
+  }
+}
+
+async function handleSubmitPendingToken() {
+  if (!pendingConfigRemote.value || !pendingToken.value.trim()) return
+  submittingPendingToken.value = true
+  pendingTokenError.value = null
+  try {
+    const ok = await remotesStore.submitRemoteToken(pendingConfigRemote.value, pendingToken.value)
+    if (ok) {
+      pendingToken.value = ''
+      pendingConfigRemote.value = null
+      infoMsg.value = null
+      remotesStore.closeWizard()
+    } else {
+      pendingTokenError.value =
+        remotesStore.reconnectModal.tokenError || 'Failed to save OAuth token.'
+    }
+  } catch (e: any) {
+    pendingTokenError.value = e?.message || 'Failed to save OAuth token.'
+  } finally {
+    submittingPendingToken.value = false
+  }
+}
 
 function defaultForm(): WizardConfigForm {
   return {
@@ -187,6 +302,9 @@ function clearSensitiveFields() {
   form.value.customClientSecret = ''
   form.value.customClientId = ''
   form.value.oauthToken = ''
+  pendingToken.value = ''
+  pendingTokenError.value = null
+  showPendingToken.value = false
   if (form.value.providerParams) {
     for (const key of Object.keys(form.value.providerParams)) {
       form.value.providerParams[key] = ''
@@ -196,6 +314,10 @@ function clearSensitiveFields() {
 }
 
 onUnmounted(() => {
+  if (copyTimer) {
+    clearTimeout(copyTimer)
+    copyTimer = null
+  }
   clearSensitiveFields()
 })
 
@@ -207,11 +329,17 @@ watch(
         selectProvider(remotesStore.selectedProvider)
       }
     } else {
+      if (copyTimer) {
+        clearTimeout(copyTimer)
+        copyTimer = null
+      }
       clearSensitiveFields()
       step.value = 1
       selectedProvider.value = null
       errorMsg.value = null
       infoMsg.value = null
+      pendingConfigRemote.value = null
+      copiedPendingCmd.value = false
       form.value = defaultForm()
     }
   }
@@ -335,8 +463,9 @@ async function handleDeploy() {
     }
 
     // Multi-step OAuth providers return non-empty config_state requiring follow-up.
-    // Keep the wizard open and display the exact guidance instead of launching browser reconnect.
+    // Keep the wizard open and offer inline rclone authorize + token-paste completion.
     if (res && res.status === 'config_step_required') {
+      pendingConfigRemote.value = isOAuthProvider(selectedProvider.value) ? cleanName : null
       infoMsg.value =
         res.next_step ||
         `Additional configuration step required (${res.config_state || 'pending'}). Finish setup with 'rclone config' or paste a completed token.`

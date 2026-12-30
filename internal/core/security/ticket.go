@@ -5,6 +5,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"io"
 	"sync"
 	"time"
 )
@@ -34,9 +35,10 @@ type Ticket struct {
 
 // TicketManager manages confirmation tickets with automatic expiration and concurrency safety.
 type TicketManager struct {
-	mu      sync.RWMutex
-	ttl     time.Duration
-	tickets map[string]Ticket
+	mu         sync.RWMutex
+	ttl        time.Duration
+	tickets    map[string]Ticket
+	randReader io.Reader
 }
 
 // NewTicketManager initializes a TicketManager with the specified ticket time-to-live.
@@ -84,8 +86,22 @@ func (tm *TicketManager) CreateTicket(action, target string, params map[string]s
 	return tm.CreateTicketWithTTL(action, target, params, tm.ttl)
 }
 
+// CreateTicketErr issues a new confirmation ticket and returns an error if cryptographic randomness fails.
+func (tm *TicketManager) CreateTicketErr(action, target string, params map[string]string) (Ticket, error) {
+	return tm.CreateTicketWithTTLErr(action, target, params, tm.ttl)
+}
+
 // CreateTicketWithTTL issues a new confirmation ticket for an action and target with custom TTL.
 func (tm *TicketManager) CreateTicketWithTTL(action, target string, params map[string]string, customTTL time.Duration) Ticket {
+	ticket, err := tm.CreateTicketWithTTLErr(action, target, params, customTTL)
+	if err != nil {
+		panic(err.Error())
+	}
+	return ticket
+}
+
+// CreateTicketWithTTLErr issues a new confirmation ticket with custom TTL and fails closed on crypto/rand errors.
+func (tm *TicketManager) CreateTicketWithTTLErr(action, target string, params map[string]string, customTTL time.Duration) (Ticket, error) {
 	tm.mu.Lock()
 	defer tm.mu.Unlock()
 
@@ -95,9 +111,13 @@ func (tm *TicketManager) CreateTicketWithTTL(action, target string, params map[s
 		customTTL = tm.ttl
 	}
 
+	rr := tm.randReader
+	if rr == nil {
+		rr = rand.Reader
+	}
 	tokenBytes := make([]byte, 16)
-	if _, err := rand.Read(tokenBytes); err != nil {
-		panic(fmt.Sprintf("crypto/rand failure: %v", err))
+	if _, err := io.ReadFull(rr, tokenBytes); err != nil {
+		return Ticket{}, fmt.Errorf("crypto/rand failure: %w", err)
 	}
 	id := hex.EncodeToString(tokenBytes)
 
@@ -112,7 +132,7 @@ func (tm *TicketManager) CreateTicketWithTTL(action, target string, params map[s
 	}
 
 	tm.tickets[id] = ticket
-	return cloneTicket(ticket)
+	return cloneTicket(ticket), nil
 }
 
 // ValidateTicket checks whether a ticket is valid without consuming it.

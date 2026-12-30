@@ -63,7 +63,7 @@ func (s *Server) handleBrowse(w http.ResponseWriter, r *http.Request) {
 		})
 		return
 	}
-	if strings.Contains(req.Path, "..") {
+	if hasPathTraversal(req.Path) {
 		writeJSON(w, http.StatusOK, client.DirectoryListing{
 			Remote: req.Remote,
 			Path:   req.Path,

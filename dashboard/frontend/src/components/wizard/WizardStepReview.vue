@@ -10,7 +10,11 @@
           <span :class="isOAuth ? 'text-emerald-400 font-semibold' : 'text-slate-300'">
             {{
               isOAuth
-                ? (form.authMode === 'custom' ? 'Custom OAuth Credentials' : 'Browser OAuth (Interactive)')
+                ? (form.authMode === 'custom'
+                    ? 'Custom OAuth Credentials'
+                    : form.authMode === 'token'
+                      ? 'Token Paste (Headless)'
+                      : 'Browser OAuth (Interactive)')
                 : 'Standard / Direct'
             }}
           </span>
