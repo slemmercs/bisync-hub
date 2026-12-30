@@ -118,6 +118,7 @@ func resolveAndEnsureLocalPath(localPath string) (string, error) {
 				continue
 			}
 			cleanR := filepath.Clean(absR)
+			// #nosec G703 -- operator-configured ALLOWED_LOCAL_ROOTS env var, normalized with filepath.Abs and filepath.Clean
 			if fi, err := os.Stat(cleanR); err == nil && fi.IsDir() {
 				safeRoots = append(safeRoots, cleanR)
 				if realR, err := filepath.EvalSymlinks(cleanR); err == nil && realR != cleanR {
