@@ -122,8 +122,7 @@ func (s *ReviewService) RestoreBackup(ctx context.Context, profileID, actor stri
 		return nil, fmt.Errorf("local path is not configured")
 	}
 
-	dstAbs, err := review.ResolveSafePath(localPath, targetRel)
-	if err != nil {
+	if _, err := review.ResolveSafePath(localPath, targetRel); err != nil {
 		return nil, fmt.Errorf("invalid target_path: %w", err)
 	}
 
@@ -131,11 +130,10 @@ func (s *ReviewService) RestoreBackup(ctx context.Context, profileID, actor stri
 	switch side {
 	case "local":
 		sessionRoot := filepath.Join(s.backupsDirPath(), req.SessionID)
-		srcAbs, err := review.ResolveSafePath(sessionRoot, relPath)
-		if err != nil {
+		if _, err := review.ResolveSafePath(sessionRoot, relPath); err != nil {
 			return nil, fmt.Errorf("invalid backup rel_path: %w", err)
 		}
-		if err := review.CopyLocalFileNoHardlink(srcAbs, dstAbs, req.TouchModTime); err != nil {
+		if err := review.CopyLocalFileInRoots(sessionRoot, relPath, localPath, targetRel, req.TouchModTime); err != nil {
 			return nil, fmt.Errorf("failed restoring local backup: %w", err)
 		}
 		if req.MirrorToBothSides {
@@ -177,8 +175,13 @@ func (s *ReviewService) RestoreBackup(ctx context.Context, profileID, actor stri
 				return nil, fmt.Errorf("restored remotely, but failed mirroring to local: copy returned false")
 			}
 			if req.TouchModTime {
+				root, err := os.OpenRoot(localPath)
+				if err != nil {
+					return nil, fmt.Errorf("mirrored to local, but failed opening local root: %w", err)
+				}
+				defer root.Close()
 				now := time.Now()
-				if err := os.Chtimes(dstAbs, now, now); err != nil {
+				if err := root.Chtimes(filepath.FromSlash(targetRel), now, now); err != nil {
 					return nil, fmt.Errorf("mirrored to local, but failed updating modification time: %w", err)
 				}
 			}

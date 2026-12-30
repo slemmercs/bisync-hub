@@ -2,6 +2,8 @@ package review
 
 import (
 	"context"
+	"crypto/rand"
+	"encoding/hex"
 	"fmt"
 	"io"
 	"os"
@@ -177,13 +179,21 @@ func ListRemoteBackups(ctx context.Context, client RemoteListingClient, remoteNa
 	return items, totalBytes, nil
 }
 
-// CopyLocalFileNoHardlink atomically copies bytes from src to dst without creating a hardlink,
-// ensuring backup inode timestamps are never mutated when touchModTime is enabled.
-func CopyLocalFileNoHardlink(src, dst string, touchModTime bool) error {
-	if src == "" || dst == "" {
+// CopyLocalFileInRoots atomically copies srcRel from srcRoot to dstRel inside dstRoot using
+// os.Root confinement so neither reads nor writes can escape their respective root directories.
+// It never creates a hardlink, preserving backup inode timestamps when touchModTime is enabled.
+func CopyLocalFileInRoots(srcRoot, srcRel, dstRoot, dstRel string, touchModTime bool) error {
+	if srcRoot == "" || srcRel == "" || dstRoot == "" || dstRel == "" {
 		return fmt.Errorf("source and destination paths must not be empty")
 	}
-	in, err := os.Open(src) // #nosec G304 -- src is confined to the profile's .review_backups root by caller
+
+	sr, err := os.OpenRoot(srcRoot)
+	if err != nil {
+		return err
+	}
+	defer sr.Close()
+
+	in, err := sr.Open(filepath.FromSlash(srcRel))
 	if err != nil {
 		return err
 	}
@@ -197,43 +207,74 @@ func CopyLocalFileNoHardlink(src, dst string, touchModTime bool) error {
 		return fmt.Errorf("source path is a directory")
 	}
 
-	dstDir := filepath.Dir(dst)
-	if err := os.MkdirAll(dstDir, 0750); err != nil {
-		return err
-	}
-
-	out, err := os.CreateTemp(dstDir, filepath.Base(dst)+".tmp.*")
+	dr, err := os.OpenRoot(dstRoot)
 	if err != nil {
 		return err
 	}
-	tmpPath := out.Name()
+	defer dr.Close()
+
+	dstRelClean := filepath.FromSlash(dstRel)
+	dstDir := filepath.Dir(dstRelClean)
+	if dstDir != "." {
+		if err := dr.MkdirAll(dstDir, 0750); err != nil {
+			return err
+		}
+	}
+
+	var randBuf [8]byte
+	if _, err := rand.Read(randBuf[:]); err != nil {
+		return err
+	}
+	tmpName := filepath.Base(dstRelClean) + ".tmp." + hex.EncodeToString(randBuf[:])
+	tmpRel := tmpName
+	if dstDir != "." {
+		tmpRel = filepath.Join(dstDir, tmpName)
+	}
+
+	out, err := dr.OpenFile(tmpRel, os.O_CREATE|os.O_EXCL|os.O_WRONLY, info.Mode().Perm())
+	if err != nil {
+		return err
+	}
 	if err := out.Chmod(info.Mode().Perm()); err != nil {
 		_ = out.Close()
-		_ = os.Remove(tmpPath)
+		_ = dr.Remove(tmpRel)
 		return err
 	}
 
 	if _, err := io.Copy(out, in); err != nil {
 		_ = out.Close()
-		_ = os.Remove(tmpPath)
+		_ = dr.Remove(tmpRel)
 		return err
 	}
 	if err := out.Close(); err != nil {
-		_ = os.Remove(tmpPath)
+		_ = dr.Remove(tmpRel)
 		return err
 	}
 
-	if err := os.Rename(tmpPath, dst); err != nil {
-		_ = os.Remove(tmpPath)
+	if err := dr.Rename(tmpRel, dstRelClean); err != nil {
+		_ = dr.Remove(tmpRel)
 		return err
 	}
 
 	if touchModTime {
 		now := time.Now()
-		if err := os.Chtimes(dst, now, now); err != nil {
+		if err := dr.Chtimes(dstRelClean, now, now); err != nil {
 			return err
 		}
 	}
 
 	return nil
+}
+
+// CopyLocalFileNoHardlink atomically copies bytes from src to dst without creating a hardlink,
+// ensuring backup inode timestamps are never mutated when touchModTime is enabled.
+func CopyLocalFileNoHardlink(src, dst string, touchModTime bool) error {
+	if src == "" || dst == "" {
+		return fmt.Errorf("source and destination paths must not be empty")
+	}
+	dstDir := filepath.Dir(dst)
+	if err := os.MkdirAll(dstDir, 0750); err != nil {
+		return err
+	}
+	return CopyLocalFileInRoots(filepath.Dir(src), filepath.Base(src), dstDir, filepath.Base(dst), touchModTime)
 }
