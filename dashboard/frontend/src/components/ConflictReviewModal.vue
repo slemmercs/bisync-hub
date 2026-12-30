@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, computed, watch, onBeforeUnmount } from 'vue'
+import { ref, computed, watch } from 'vue'
 import Dialog from 'primevue/dialog'
 import { useReviewStore } from '../stores/review'
 import { useTelemetryStore } from '../stores/telemetry'
@@ -7,20 +7,16 @@ import { useProfilesStore } from '../stores/profiles'
 import { useFSMStore } from '../stores/fsm'
 import { useLogsStore } from '../stores/logs'
 import { useAuditStore } from '../stores/audit'
-import { useExplorerStore } from '../stores/explorer'
 import { useToastNotification } from '../composables/useToastNotification'
 import { useConflictReviewFilters } from '../composables/useConflictReviewFilters'
+import { useConflictInspectModals } from '../composables/useConflictInspectModals'
+import { useResyncPreviewPolling } from '../composables/useResyncPreviewPolling'
 import ModalCompare from './ModalCompare.vue'
 import ModalFilePreview from './ModalFilePreview.vue'
 import ConflictItemsTab from './review/ConflictItemsTab.vue'
 import DeletionsReviewTab from './review/DeletionsReviewTab.vue'
 import ResyncBaselineTab from './review/ResyncBaselineTab.vue'
-import {
-  joinRemotePath,
-  normalizeProfileRemote,
-} from '../utils/conflict-metadata'
-import type { ActionDecision, ConflictCandidate } from '../types/models'
-import type { FileCompareResponse, FilePreviewResponse } from '../types/explorer'
+import type { ActionDecision } from '../types/models'
 
 const props = defineProps<{
   visible: boolean
@@ -38,110 +34,7 @@ const logsStore = useLogsStore()
 const auditStore = useAuditStore()
 const profilesStore = useProfilesStore()
 const fsmStore = useFSMStore()
-const explorerStore = useExplorerStore()
 const toast = useToastNotification()
-
-// Inline compare & preview modal state (non-destructive; never clears staged selections)
-interface CachedConflictHashes {
-  localHash?: string
-  remoteHash?: string
-  algorithm?: string
-  matches?: boolean
-}
-const compareModalVisible = ref<boolean>(false)
-const compareLoading = ref<boolean>(false)
-const compareError = ref<string | null>(null)
-const compareData = ref<FileCompareResponse | null>(null)
-const conflictHashes = ref<Record<string, CachedConflictHashes>>({})
-let compareSeq = 0
-
-const previewModalVisible = ref<boolean>(false)
-const previewLoading = ref<boolean>(false)
-const previewError = ref<string | null>(null)
-const previewData = ref<FilePreviewResponse | null>(null)
-const previewProfileId = ref<string | undefined>(undefined)
-let previewSeq = 0
-
-function resolveConflictProfileContext(c: ConflictCandidate) {
-  const profileId = c.profile_id || session.value?.profile_id || reviewStore.targetProfileId || profilesStore.selectedProfileId || undefined
-  const profile = profileId ? profilesStore.profiles.find((p) => p.id === profileId) : undefined
-  const remote = normalizeProfileRemote(profile?.remote)
-  const remotePath = joinRemotePath(profile?.remote_path, c.path)
-  return { profileId, remote, remotePath }
-}
-
-async function openCompareModal(c: ConflictCandidate) {
-  const { profileId, remote, remotePath } = resolveConflictProfileContext(c)
-  if (!remote || !remotePath) {
-    toast.warn('Remote endpoint or path is unavailable for this conflict profile.', 'Compare Unavailable')
-    return
-  }
-  const reqId = ++compareSeq
-  compareModalVisible.value = true
-  compareLoading.value = true
-  compareError.value = null
-  compareData.value = null
-  try {
-    const res = await explorerStore.compareFiles([
-      { remote: 'local', path: c.path, profile_id: profileId },
-      { remote, path: remotePath, profile_id: profileId },
-    ], profileId)
-    if (isUnmounted || reqId !== compareSeq) return
-    if (res.status === 'error') {
-      compareError.value = res.error || 'Checksum comparison failed'
-      return
-    }
-    compareData.value = res
-    const localItem = res.items?.find((item) => item.remote === 'local')
-    const remoteItem = res.items?.find((item) => item.remote !== 'local')
-    conflictHashes.value = {
-      ...conflictHashes.value,
-      [c.id]: {
-        localHash: localItem?.primary_hash || undefined,
-        remoteHash: remoteItem?.primary_hash || undefined,
-        algorithm: res.algorithm,
-        matches: res.matches,
-      },
-    }
-  } catch (err: any) {
-    if (!isUnmounted && reqId === compareSeq) {
-      compareError.value = err?.message || 'Checksum comparison failed'
-    }
-  } finally {
-    if (!isUnmounted && reqId === compareSeq) {
-      compareLoading.value = false
-    }
-  }
-}
-
-async function openPreviewModal(c: ConflictCandidate, side: 'local' | 'remote') {
-  const { profileId, remote, remotePath } = resolveConflictProfileContext(c)
-  const targetRemote = side === 'local' ? 'local' : remote
-  const targetPath = side === 'local' ? c.path : remotePath
-  if (!targetRemote || !targetPath) {
-    toast.warn('Remote endpoint or path is unavailable for this conflict profile.', 'Preview Unavailable')
-    return
-  }
-  const reqId = ++previewSeq
-  previewProfileId.value = profileId
-  previewModalVisible.value = true
-  previewLoading.value = true
-  previewError.value = null
-  previewData.value = null
-  try {
-    const res = await explorerStore.previewFile(targetRemote, targetPath, profileId)
-    if (isUnmounted || reqId !== previewSeq) return
-    previewData.value = res
-  } catch (err: any) {
-    if (!isUnmounted && reqId === previewSeq) {
-      previewError.value = err?.message || 'Failed to load file preview'
-    }
-  } finally {
-    if (!isUnmounted && reqId === previewSeq) {
-      previewLoading.value = false
-    }
-  }
-}
 
 const activeTab = ref<'conflicts' | 'deletions' | 'resync'>(props.initialTab || 'conflicts')
 const searchQuery = ref<string>('')
@@ -155,126 +48,7 @@ const selectedConflictIds = ref<Set<string>>(new Set())
 const selectedDeletionIds = ref<Set<string>>(new Set())
 const selectedResyncIds = ref<Set<string>>(new Set())
 
-// Poll while awaiting async resync dry-run preview token
-let resyncPollTimer: ReturnType<typeof setInterval> | null = null
-let resyncPollAttempts = 0
-let pollInFlight = false
-let isUnmounted = false
-const MAX_RESYNC_POLL_ATTEMPTS = 20 // 30s at 1.5s interval
-const awaitingResyncPreview = ref<boolean>(false)
-const resyncPollTimedOut = ref<boolean>(false)
-const retryingResyncPreview = ref<boolean>(false)
-
-function stopResyncPolling(timedOut = false) {
-  if (resyncPollTimer !== null) {
-    clearInterval(resyncPollTimer)
-    resyncPollTimer = null
-  }
-  awaitingResyncPreview.value = false
-  resyncPollTimedOut.value = timedOut
-}
-
-function startResyncPolling() {
-  if (resyncPollTimer !== null || isUnmounted || !props.visible) return
-  resyncPollAttempts = 0
-  resyncPollTimedOut.value = false
-  awaitingResyncPreview.value = true
-  resyncPollTimer = setInterval(async () => {
-    if (isUnmounted || !props.visible || resyncConfirmationToken.value) {
-      stopResyncPolling(false)
-      return
-    }
-    if (pollInFlight) return
-    resyncPollAttempts++
-    if (resyncPollAttempts >= MAX_RESYNC_POLL_ATTEMPTS) {
-      stopResyncPolling(true)
-      return
-    }
-    pollInFlight = true
-    try {
-      await Promise.all([
-        reviewStore.fetchActiveReview(reviewStore.targetProfileId),
-        telemetryStore.fetchPendingDeletions(),
-      ])
-    } finally {
-      pollInFlight = false
-    }
-  }, 1500)
-}
-
-async function retryResyncPreview() {
-  if (retryingResyncPreview.value) return
-  const targetProfileId = reviewStore.targetProfileId || profilesStore.selectedProfileId
-  if (!targetProfileId) {
-    toast.error('No profile selected for resync preview.', 'Resync Preview Error')
-    return
-  }
-  retryingResyncPreview.value = true
-  try {
-    await profilesStore.triggerResyncPreview(targetProfileId)
-    if (isUnmounted || !props.visible) return
-    startResyncPolling()
-  } catch (err: any) {
-    if (!isUnmounted) {
-      toast.error(err?.message || 'Failed to enqueue --resync dry-run preview', 'Resync Preview Error')
-    }
-  } finally {
-    retryingResyncPreview.value = false
-  }
-}
-
-onBeforeUnmount(() => {
-  isUnmounted = true
-  stopResyncPolling()
-})
-
-watch(
-  () => props.initialTab,
-  (tab) => {
-    if (tab) activeTab.value = tab
-  },
-  { immediate: true }
-)
-
-watch(
-  () => props.visible,
-  async (val) => {
-    if (val) {
-      confirmingExecution.value = false
-      searchQuery.value = ''
-      selectedConflictIds.value.clear()
-      selectedDeletionIds.value.clear()
-      selectedResyncIds.value.clear()
-      conflictHashes.value = {}
-      await Promise.all([
-        reviewStore.fetchActiveReview(reviewStore.targetProfileId),
-        telemetryStore.fetchPendingDeletions(),
-      ])
-
-      if (props.initialTab) {
-        activeTab.value = props.initialTab
-      } else if (isResyncBaseline.value) {
-        activeTab.value = 'resync'
-      } else if (normalConflicts.value.length > 0) {
-        activeTab.value = 'conflicts'
-      } else if (normalDeletions.value.length > 0 || (telemetryStore.pendingDeletions?.total_count || 0) > 0) {
-        activeTab.value = 'deletions'
-      }
-    } else {
-      stopResyncPolling()
-    }
-  }
-)
-
 const session = computed(() => reviewStore.session)
-
-watch(
-  () => session.value?.id,
-  () => {
-    conflictHashes.value = {}
-  }
-)
-
 const pendingDeletions = computed(() => telemetryStore.pendingDeletions)
 
 const {
@@ -295,6 +69,79 @@ const {
   stagedCount,
   canRollback,
 } = useConflictReviewFilters(session, pendingDeletions, searchQuery)
+
+const {
+  compareModalVisible,
+  compareLoading,
+  compareError,
+  compareData,
+  conflictHashes,
+  previewModalVisible,
+  previewLoading,
+  previewError,
+  previewData,
+  previewProfileId,
+  clearHashes,
+  openCompareModal,
+  openPreviewModal,
+} = useConflictInspectModals(session)
+
+const {
+  awaitingResyncPreview,
+  resyncPollTimedOut,
+  retryingResyncPreview,
+  startResyncPolling,
+  stopResyncPolling,
+  retryResyncPreview,
+} = useResyncPreviewPolling({
+  visible: computed(() => props.visible),
+  resyncConfirmationToken,
+})
+
+watch(
+  () => props.initialTab,
+  (tab) => {
+    if (tab) activeTab.value = tab
+  },
+  { immediate: true }
+)
+
+watch(
+  () => props.visible,
+  async (val) => {
+    if (val) {
+      confirmingExecution.value = false
+      searchQuery.value = ''
+      selectedConflictIds.value.clear()
+      selectedDeletionIds.value.clear()
+      selectedResyncIds.value.clear()
+      clearHashes()
+      await Promise.all([
+        reviewStore.fetchActiveReview(reviewStore.targetProfileId),
+        telemetryStore.fetchPendingDeletions(),
+      ])
+
+      if (props.initialTab) {
+        activeTab.value = props.initialTab
+      } else if (isResyncBaseline.value) {
+        activeTab.value = 'resync'
+      } else if (normalConflicts.value.length > 0) {
+        activeTab.value = 'conflicts'
+      } else if (normalDeletions.value.length > 0 || (telemetryStore.pendingDeletions?.total_count || 0) > 0) {
+        activeTab.value = 'deletions'
+      }
+    } else {
+      stopResyncPolling()
+    }
+  }
+)
+
+watch(
+  () => session.value?.id,
+  () => {
+    clearHashes()
+  }
+)
 
 watch(
   [() => props.visible, activeTab, isResyncBaseline, resyncConfirmationToken],
