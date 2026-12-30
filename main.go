@@ -159,6 +159,10 @@ func main() {
 			runRestore(*inPath, *passFile, *rstEnv)
 			return
 
+		case "selfcheck":
+			handleSelfCheckCLI(os.Args[2:])
+			return
+
 		}
 	}
 
