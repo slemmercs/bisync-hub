@@ -17,7 +17,7 @@ Implement `bisync-hub selfcheck`, Docker/NAS-aware read-only health checks (`aud
   - **Scope**: `cli_selfcheck.go`, `cli_selfcheck_test.go`, `main.go`
   - **Verification**: `go test -count=1 . -run TestSelfCheck && go vet .`
 
-- [ ] Task 4: Add `GET /api/selfcheck` and `POST /api/selfcheck/export` endpoints + regenerate TS contracts
+- [x] Task 4: Add `GET /api/selfcheck` and `POST /api/selfcheck/export` endpoints + regenerate TS contracts
   - **Scope**: `internal/server/handlers_selfcheck.go`, `internal/server/handlers_selfcheck_test.go`, `internal/server/routes.go`, `dashboard/frontend/src/types/models.gen.ts`
   - **Verification**: `go test -count=1 ./internal/server -run TestHandleSelfCheck && make generate-ts`
 

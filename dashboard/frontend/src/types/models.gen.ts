@@ -1708,6 +1708,57 @@ export interface SaveDaemonPassphraseRequest {
 }
 
 /**
+ * SelfCheckItem represents a single read-only diagnostic check result.
+ */
+export interface SelfCheckItem {
+  id: string
+  /** "rclone", "remotes", "canary", "database", "storage", "daemon", "docker" */
+  category: string
+  name: string
+  status: SelfCheckStatus
+  message: string
+  detail?: string
+  hint?: string
+}
+
+/**
+ * SelfCheckReport is the structured output of `bisync-hub selfcheck` and `GET /api/selfcheck`.
+ */
+export interface SelfCheckReport {
+  status: SelfCheckStatus
+  summary: SelfCheckSummary
+  checks: SelfCheckItem[]
+  system_info: SelfCheckSystemInfo
+  timestamp: string
+}
+
+/**
+ * SelfCheckSummary aggregates check counts across status levels.
+ */
+export interface SelfCheckSummary {
+  pass: number
+  warn: number
+  fail: number
+  total: number
+}
+
+/**
+ * SelfCheckSystemInfo captures non-secret host and container runtime metadata.
+ */
+export interface SelfCheckSystemInfo {
+  version: string
+  go_version: string
+  os: string
+  arch: string
+  is_container: boolean
+  is_headless: boolean
+  euid: number
+  puid?: string
+  pgid?: string
+  offline: boolean
+}
+
+/**
  * SetEncryptionRequest contains the new password and optional old password for rclone.conf.
  */
 export interface SetEncryptionRequest {
