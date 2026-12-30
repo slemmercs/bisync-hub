@@ -1,16 +1,13 @@
 <script setup lang="ts">
 import { ref, computed, watch } from 'vue'
 import { useRemotesStore } from '../../stores/remotes'
-import { useReviewStore } from '../../stores/review'
-import { useProfilesStore } from '../../stores/profiles'
-import { useToastNotification } from '../../composables/useToastNotification'
 import type { Profile } from '../../types/models'
 import { PROVIDER_OPTIONS_SCHEMA, type ProviderOptionSchema } from '../../data/provider-options-schema'
 import { splitExcludePatterns } from '../../utils/globUtils'
 import { hasExcludeChanges, profileHasSyncBaseline } from '../../data/filter-presets'
 import { useProfileCliPreview } from '../../composables/useProfileCliPreview'
-import FlagsBuilder from '../FlagsBuilder.vue'
-import FilterSimulatorPanel from './FilterSimulatorPanel.vue'
+import ProfileSafetySection from './ProfileSafetySection.vue'
+import ProfileAdvancedSection from './ProfileAdvancedSection.vue'
 import ProfileEncryptionBanner from './ProfileEncryptionBanner.vue'
 import ProfileCliPreviewPanel from './ProfileCliPreviewPanel.vue'
 
@@ -35,14 +32,9 @@ const emit = defineEmits<{
 }>()
 
 const remotesStore = useRemotesStore()
-const reviewStore = useReviewStore()
-const profilesStore = useProfilesStore()
-const toast = useToastNotification()
-const requestingPreview = ref(false)
 
 const editingProfile = ref<Partial<Profile>>(JSON.parse(JSON.stringify(props.profile)))
 const excludeInput = ref((props.profile.exclude_patterns || []).join(', '))
-const showFilterSimulator = ref(false)
 const activeSection = ref<'general' | 'safety' | 'advanced'>('general')
 const hasAttemptedSave = ref(false)
 
@@ -128,24 +120,6 @@ const isModifyingExcludesWithBaseline = computed(() => {
   if (!hasSyncBaseline.value) return false
   return hasExcludeChanges(baselineExcludes.value, splitExcludePatterns(excludeInput.value))
 })
-
-function handleApplyExcludes(patterns: string[]) {
-  excludeInput.value = patterns.join(', ')
-}
-
-async function openResyncPreview() {
-  if (requestingPreview.value) return
-  const targetId = editingProfile.value.id || props.profile.id || 'default'
-  requestingPreview.value = true
-  try {
-    await profilesStore.triggerResyncPreview(targetId)
-    reviewStore.openModal(targetId, 'resync')
-  } catch (err: any) {
-    toast.error(err?.message || 'Failed to enqueue --resync dry-run preview', 'Resync Preview Error')
-  } finally {
-    requestingPreview.value = false
-  }
-}
 
 watch(
   () => props.profile,
@@ -447,192 +421,24 @@ function handleSave() {
       </div>
 
       <!-- ==================== SECTION: SAFETY & FILTERS ==================== -->
-      <div v-show="activeSection === 'safety'" data-testid="form-section-safety" class="space-y-4">
-        <!-- Safety & Excludes -->
-    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 p-3 bg-carbon-surface/60 border border-carbon-border rounded-xl">
-      <div class="space-y-2.5">
-        <div>
-          <div class="flex items-center justify-between mb-1">
-            <label class="text-[11px] text-slate-400 font-semibold">Max Delete Threshold (%)</label>
-            <span class="text-[10px] text-slate-500 font-mono">{{ editingProfile.safety?.delete_threshold_pct ?? 10 }}%</span>
-          </div>
-          <input
-            v-if="editingProfile.safety"
-            v-model.number="editingProfile.safety.delete_threshold_pct"
-            type="number"
-            min="0"
-            max="100"
-            class="w-full bg-carbon-bg border border-carbon-border rounded-md px-2 py-1 text-xs text-white font-mono focus:outline-none focus:border-electric-blue"
-          />
-        </div>
-        <div>
-          <div class="flex items-center justify-between mb-1">
-            <label class="text-[11px] text-slate-400 font-semibold">Failure Threshold (Consecutive)</label>
-            <span class="text-[10px] text-slate-500 font-mono">{{ editingProfile.safety?.failure_threshold ?? 3 }}</span>
-          </div>
-          <input
-            v-if="editingProfile.safety"
-            v-model.number="editingProfile.safety.failure_threshold"
-            type="number"
-            min="1"
-            max="20"
-            class="w-full bg-carbon-bg border border-carbon-border rounded-md px-2 py-1 text-xs text-white font-mono focus:outline-none focus:border-electric-blue"
-          />
-        </div>
-        <div class="flex flex-wrap items-center gap-x-4 gap-y-1.5 pt-0.5">
-          <label class="flex items-center gap-1.5 cursor-pointer text-[11px] text-slate-300">
-            <input
-              v-if="editingProfile.safety"
-              type="checkbox"
-              v-model="editingProfile.safety.canary_validation"
-              class="rounded bg-carbon-bg border-carbon-border text-electric-blue focus:ring-0"
-            />
-            <span>Canary Validation</span>
-          </label>
-          <label class="flex items-center gap-1.5 cursor-pointer text-[11px] text-slate-300">
-            <input
-              v-if="editingProfile.safety"
-              type="checkbox"
-              v-model="editingProfile.safety.deep_verify_after_sync"
-              class="rounded bg-carbon-bg border-carbon-border text-electric-blue focus:ring-0"
-            />
-            <span>Deep Verify After Sync</span>
-          </label>
-        </div>
-      </div>
-      <div class="space-y-2.5">
-        <div>
-          <div class="flex items-center justify-between mb-1">
-            <label class="block text-[11px] text-slate-400 font-semibold">Exclude Patterns</label>
-            <button
-              type="button"
-              @click="showFilterSimulator = !showFilterSimulator"
-              class="text-[10px] text-electric-400 hover:underline flex items-center gap-1 cursor-pointer"
-            >
-              <i class="pi pi-filter text-[9px]"></i>
-              <span>{{ showFilterSimulator ? 'Hide Simulator' : 'Simulate Rules' }}</span>
-            </button>
-          </div>
-          <input
-            v-model="excludeInput"
-            type="text"
-            placeholder=".git/**, *.tmp, .DS_Store"
-            class="w-full bg-carbon-bg border border-carbon-border rounded-md px-2 py-1 text-xs text-white font-mono focus:outline-none focus:border-electric-blue"
-          />
-        </div>
-        <div>
-          <label class="block text-[11px] text-slate-400 font-semibold mb-1">Notifications</label>
-          <select
-            v-model="editingProfile.notification_pref"
-            class="w-full bg-carbon-bg border border-carbon-border rounded-md px-2 py-1 text-xs text-white focus:outline-none focus:border-electric-blue"
-          >
-            <option value="all">All Events</option>
-            <option value="failures-only">Failures Only</option>
-            <option value="review-required">Review Required</option>
-            <option value="disabled">Disabled</option>
-          </select>
-        </div>
-      </div>
-    </div>
-
-    <!-- Exclude Patterns --resync Invalidation Warning -->
-    <div
-      v-if="isModifyingExcludesWithBaseline"
-      data-testid="form-resync-warning"
-      class="p-3 rounded-xl bg-amber-500/10 border border-amber-500/30 text-amber-300 space-y-1"
-    >
-      <div class="flex items-center gap-1.5 font-bold text-amber-200">
-        <i class="pi pi-exclamation-triangle text-amber-400"></i>
-        <span>Filter Changes Require Resync (--resync)</span>
-      </div>
-      <p class="text-[11px] leading-relaxed text-amber-300/90 font-sans">
-        This profile has an existing sync baseline. Save configuration first, then run <strong>--resync</strong> preview so the dry-run reflects the new exclude rules.
-        <button
-          type="button"
-          data-testid="form-resync-preview-btn"
-          :disabled="requestingPreview"
-          @click="openResyncPreview"
-          class="underline font-semibold text-amber-200 hover:text-white cursor-pointer ml-1 disabled:opacity-50 disabled:cursor-not-allowed"
-        >
-          {{ requestingPreview ? 'Starting preview...' : 'Open --resync preview' }}
-        </button>
-      </p>
-    </div>
-
-    <!-- Filter Rule Simulator Panel -->
-    <FilterSimulatorPanel
-      v-if="showFilterSimulator"
-      :profile-id="editingProfile.id || 'default'"
-      :initial-excludes="splitExcludePatterns(excludeInput)"
-      :baseline-excludes="baselineExcludes"
-      :has-sync-baseline="hasSyncBaseline"
-      @apply-excludes="handleApplyExcludes"
-    />
-
+      <div v-show="activeSection === 'safety'" data-testid="form-section-safety">
+        <ProfileSafetySection
+          :editing-profile="editingProfile"
+          :fallback-profile-id="props.profile.id"
+          v-model:exclude-input="excludeInput"
+          :has-sync-baseline="hasSyncBaseline"
+          :baseline-excludes="baselineExcludes"
+          :is-modifying-excludes-with-baseline="isModifyingExcludesWithBaseline"
+        />
       </div>
 
       <!-- ==================== SECTION: ADVANCED ==================== -->
-      <div v-show="activeSection === 'advanced'" data-testid="form-section-advanced" class="space-y-4">
-        <!-- Dynamic Target Provider Options (Tier 1 Providers) -->
-    <div v-if="activeProviderOptions.length > 0" class="p-3 bg-carbon-surface/60 border border-carbon-border rounded-xl space-y-2.5">
-      <div class="flex items-center justify-between">
-        <div class="flex items-center gap-2">
-          <label class="text-xs font-semibold text-slate-200">Target Provider Options</label>
-          <span class="text-[9px] px-2 py-0.5 rounded font-mono font-bold uppercase bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">
-            {{ activeRemoteType }}
-          </span>
-        </div>
-        <span class="text-[10px] text-slate-500 font-mono">{{ editingProfile.remote }}</span>
-      </div>
-
-      <div class="grid grid-cols-2 sm:grid-cols-3 gap-2">
-        <label
-          v-for="opt in activeProviderOptions.filter((o) => o.type === 'bool')"
-          :key="opt.key"
-          class="flex items-center gap-2 p-2 bg-carbon-bg rounded-lg border border-carbon-border cursor-pointer hover:border-slate-600 transition"
-          :title="opt.desc"
-        >
-          <input
-            v-if="editingProfile.flags?.provider_options"
-            type="checkbox"
-            v-model="editingProfile.flags.provider_options[opt.key]"
-            class="rounded bg-carbon-surface border-carbon-border text-electric-blue"
-          />
-          <span class="text-[11px] text-slate-300 font-medium">{{ opt.label }}</span>
-        </label>
-      </div>
-
-      <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
-        <div
-          v-for="opt in activeProviderOptions.filter((o) => o.type !== 'bool')"
-          :key="opt.key"
-        >
-          <label class="block text-[10px] font-semibold text-slate-400 mb-1">{{ opt.label }}</label>
-          <select
-            v-if="opt.type === 'select' && editingProfile.flags?.provider_options"
-            v-model="editingProfile.flags.provider_options[opt.key]"
-            class="w-full bg-carbon-bg border border-carbon-border rounded-md px-2 py-1 text-xs text-white font-mono focus:outline-none focus:border-electric-blue"
-          >
-            <option v-for="c in opt.options" :key="c" :value="c">{{ c }}</option>
-          </select>
-          <input
-            v-else-if="editingProfile.flags?.provider_options"
-            v-model="editingProfile.flags.provider_options[opt.key]"
-            type="text"
-            :placeholder="opt.placeholder || ''"
-            class="w-full bg-carbon-bg border border-carbon-border rounded-md px-2 py-1 text-xs text-white font-mono focus:outline-none focus:border-electric-blue"
-          />
-        </div>
-      </div>
-    </div>
-
-    <!-- Guided Flags Builder -->
-    <FlagsBuilder
-      v-if="editingProfile.flags"
-      v-model="editingProfile.flags.custom_flags"
-      :remote-type="activeRemoteType"
-    />
-
+      <div v-show="activeSection === 'advanced'" data-testid="form-section-advanced">
+        <ProfileAdvancedSection
+          :editing-profile="editingProfile"
+          :active-remote-type="activeRemoteType"
+          :active-provider-options="activeProviderOptions"
+        />
       </div>
     </div>
 
