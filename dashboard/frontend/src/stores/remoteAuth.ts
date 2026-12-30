@@ -139,7 +139,7 @@ export const useRemoteAuthStore = defineStore('remoteAuth', () => {
         `/api/remotes/${encodeURIComponent(name)}/token`,
         { token: trimmed }
       )
-      if (data && data.status === 'success') {
+      if (data && (data.status === 'success' || data.status === 'config_step_required')) {
         reconnectModal.value.tokenInput = ''
         reconnectModal.value.headlessRequired = false
         reconnectModal.value.authorizeCommand = null
