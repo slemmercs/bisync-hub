@@ -21,7 +21,7 @@ Implement `bisync-hub selfcheck`, Docker/NAS-aware read-only health checks (`aud
   - **Scope**: `internal/server/handlers_selfcheck.go`, `internal/server/handlers_selfcheck_test.go`, `internal/server/routes.go`, `dashboard/frontend/src/types/models.gen.ts`
   - **Verification**: `go test -count=1 ./internal/server -run TestHandleSelfCheck && make generate-ts`
 
-- [ ] Task 5: Integrate Self-Check results & Redacted Bundle download into HelpDrawer Diagnostics tab
+- [x] Task 5: Integrate Self-Check results & Redacted Bundle download into HelpDrawer Diagnostics tab
   - **Scope**: `dashboard/frontend/src/components/HelpDrawer.vue` (or its Diagnostics child component) + Vitest test
   - **Verification**: `cd dashboard/frontend && npm run build`
 

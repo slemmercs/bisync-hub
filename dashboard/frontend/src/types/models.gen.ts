@@ -1715,7 +1715,7 @@ export interface SelfCheckItem {
   /** "rclone", "remotes", "canary", "database", "storage", "daemon", "docker" */
   category: string
   name: string
-  status: SelfCheckStatus
+  status: string
   message: string
   detail?: string
   hint?: string
@@ -1725,7 +1725,7 @@ export interface SelfCheckItem {
  * SelfCheckReport is the structured output of `bisync-hub selfcheck` and `GET /api/selfcheck`.
  */
 export interface SelfCheckReport {
-  status: SelfCheckStatus
+  status: string
   summary: SelfCheckSummary
   checks: SelfCheckItem[]
   system_info: SelfCheckSystemInfo

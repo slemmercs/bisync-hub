@@ -3,7 +3,12 @@ import { ref, computed } from 'vue'
 import { api } from '../api/client'
 import { helpPolicies, helpRunbooks, type HelpPolicy, type HelpRunbook } from '../data/help-policies'
 import { helpFlags, type HelpFlag } from '../data/help-flags'
-import type { DiagnosticsResponse, DiagnosticCheck } from '../types/models'
+import type {
+  DiagnosticsResponse,
+  DiagnosticCheck,
+  SelfCheckItem,
+  SelfCheckReport,
+} from '../types/models'
 
 export type HelpTab = 'diagnostics' | 'safety' | 'manual' | 'runbooks'
 
@@ -18,6 +23,13 @@ export const useHelpStore = defineStore('help', () => {
   const diagnostics = ref<DiagnosticsResponse | null>(null)
   const loading = ref<boolean>(false)
   const error = ref<string | null>(null)
+
+  const selfCheck = ref<SelfCheckReport | null>(null)
+  const selfCheckLoading = ref<boolean>(false)
+  const selfCheckError = ref<string | null>(null)
+  const selfCheckOffline = ref<boolean>(false)
+  const bundleExporting = ref<boolean>(false)
+  const bundleError = ref<string | null>(null)
 
   function openDrawer(tab?: HelpTab, searchTopic: string = '', activeContext?: { id: string; title: string }) {
     if (activeContext) {
@@ -61,6 +73,65 @@ export const useHelpStore = defineStore('help', () => {
       error.value = e.message || 'Failed to fetch diagnostics'
     } finally {
       loading.value = false
+    }
+  }
+
+  async function fetchSelfCheck(offline: boolean = selfCheckOffline.value) {
+    selfCheckLoading.value = true
+    selfCheckError.value = null
+    try {
+      const qs = offline ? '?offline=true' : ''
+      const data = await api.get<SelfCheckReport>(`/api/selfcheck${qs}`)
+      selfCheck.value = data
+    } catch (e: any) {
+      selfCheckError.value = e.message || 'Failed to run self-check'
+    } finally {
+      selfCheckLoading.value = false
+    }
+  }
+
+  async function exportDiagnosticBundle(offline: boolean = selfCheckOffline.value): Promise<boolean> {
+    bundleExporting.value = true
+    bundleError.value = null
+    try {
+      const qs = offline ? '?offline=true' : ''
+      const res = await fetch(`/api/selfcheck/export${qs}`, {
+        method: 'POST',
+        headers: {
+          'X-Dashboard-Request': '1',
+        },
+      })
+      if (!res.ok) {
+        let msg = `Export failed (${res.status})`
+        try {
+          const errBody = await res.json()
+          msg = errBody.error || errBody.msg || msg
+        } catch {
+          // ignore non-JSON error body
+        }
+        throw new Error(msg)
+      }
+      const blob = await res.blob()
+      const disposition = res.headers.get('Content-Disposition') || ''
+      const match = disposition.match(/filename="?([^";]+)"?/i)
+      const filename = match?.[1] || 'bisync-hub-diagnostics.zip'
+      const url = URL.createObjectURL(blob)
+      try {
+        const a = document.createElement('a')
+        a.href = url
+        a.download = filename
+        document.body.appendChild(a)
+        a.click()
+        document.body.removeChild(a)
+      } finally {
+        URL.revokeObjectURL(url)
+      }
+      return true
+    } catch (e: any) {
+      bundleError.value = e.message || 'Failed to export diagnostic bundle'
+      return false
+    } finally {
+      bundleExporting.value = false
     }
   }
 
@@ -133,6 +204,19 @@ export const useHelpStore = defineStore('help', () => {
     )
   })
 
+  const filteredSelfCheckItems = computed<SelfCheckItem[]>(() => {
+    const items = selfCheck.value?.checks || []
+    const q = searchQuery.value.toLowerCase().trim()
+    if (!q) return items
+    return items.filter(item =>
+      item.name.toLowerCase().includes(q) ||
+      item.message.toLowerCase().includes(q) ||
+      item.category.toLowerCase().includes(q) ||
+      (item.detail && item.detail.toLowerCase().includes(q)) ||
+      (item.hint && item.hint.toLowerCase().includes(q))
+    )
+  })
+
   return {
     isOpen,
     activeTab,
@@ -143,14 +227,23 @@ export const useHelpStore = defineStore('help', () => {
     diagnostics,
     loading,
     error,
+    selfCheck,
+    selfCheckLoading,
+    selfCheckError,
+    selfCheckOffline,
+    bundleExporting,
+    bundleError,
     openDrawer,
     closeDrawer,
     setTab,
     toggleContextOnly,
     fetchDiagnostics,
+    fetchSelfCheck,
+    exportDiagnosticBundle,
     filteredPolicies,
     filteredFlags,
     filteredRunbooks,
     filteredChecks,
+    filteredSelfCheckItems,
   }
 })
