@@ -3,6 +3,7 @@ import { useProfilesStore } from '../stores/profiles'
 import { useExplorerStore } from '../stores/explorer'
 import { useSettingsStore } from '../stores/settings'
 import { useRemotesStore } from '../stores/remotes'
+import { useToastNotification } from './useToastNotification'
 import type { BrowseItem } from '../types/models'
 
 export function useExplorerPanes() {
@@ -10,6 +11,7 @@ export function useExplorerPanes() {
   const explorerStore = useExplorerStore()
   const settingsStore = useSettingsStore()
   const remotesStore = useRemotesStore()
+  const toast = useToastNotification()
 
   const activeProfile = computed(() => profilesStore.activeProfile)
   const isGlobalScopeLockEnabled = computed(() => !!settingsStore.globalDefaults.lock_explorer_remote)
@@ -225,12 +227,16 @@ export function useExplorerPanes() {
     const isLocal = pane === 'left' ? leftIsLocal.value : rightIsLocal.value
     const targetPath = isLocal ? '' : (activeProfile.value?.remote_path || '')
     try {
-      await explorerStore.touchCanary(remote, targetPath, activeProfile.value?.id)
+      const res = await explorerStore.touchCanary(remote, targetPath, activeProfile.value?.id)
+      if (res?.status === 'error' || res?.error) {
+        toast.error(res.error || 'Failed to create RCLONE_TEST canary file', 'Canary Error')
+        return
+      }
       if (pane === 'left') leftCanary.value = true
       else rightCanary.value = true
       refreshPane(pane)
     } catch (e: any) {
-      alert(e.message || 'Failed to touch canary')
+      toast.error(e?.message || 'Failed to touch canary', 'Canary Error')
     }
   }
 
