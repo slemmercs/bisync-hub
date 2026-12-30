@@ -73,7 +73,7 @@ func IsSensitiveKeyName(key string) bool {
 	switch upper {
 	case "WEBHOOK_MODE", "WEBHOOK_FORMAT", "WEBHOOK_TAG", "WEBHOOK_TEMPLATE",
 		"WEBHOOK_TIMEOUT", "WEBHOOK_TIMEOUT_SEC", "WEBHOOK_ALERTS",
-		"FEATURE_WEBHOOK_ALERTS":
+		"FEATURE_WEBHOOK_ALERTS", "AUTHORIZE_COMMAND", "AUTHORIZECOMMAND":
 		return false
 	}
 	if strings.HasPrefix(upper, "HAS_") || strings.HasPrefix(upper, "IS_") {
