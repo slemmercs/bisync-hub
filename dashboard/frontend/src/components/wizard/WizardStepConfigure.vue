@@ -73,7 +73,21 @@
               <i class="pi pi-key text-[11px]" :class="form.authMode === 'custom' ? 'text-black' : 'text-amber-400'"></i>
               <span>Custom Credentials</span>
             </button>
+            <button
+              type="button"
+              @click="form.authMode = 'token'"
+              :class="form.authMode === 'token' ? 'bg-electric-blue text-black font-bold shadow' : 'text-slate-400 hover:text-white'"
+              class="px-2.5 py-1 rounded-md transition-all cursor-pointer flex items-center gap-1.5"
+              title="Paste JSON token from rclone authorize (headless / Docker)"
+            >
+              <i class="pi pi-code text-[11px]" :class="form.authMode === 'token' ? 'text-black' : 'text-sky-400'"></i>
+              <span>Token Paste</span>
+            </button>
           </div>
+        </div>
+
+        <div v-if="isHeadless" class="p-2.5 rounded-lg bg-amber-500/10 border border-amber-500/20 text-[11px] text-amber-200 font-sans">
+          Headless/Docker environment detected — token-paste mode is recommended because no local browser is available.
         </div>
 
         <div v-if="form.authMode === 'browser'" class="p-3 rounded-lg bg-emerald-500/10 border border-emerald-500/20 text-xs text-emerald-300 flex items-start gap-2.5">
@@ -118,6 +132,49 @@
                 class="w-full bg-carbon-canvas border border-carbon-border rounded-lg px-2.5 py-1.5 text-slate-200 focus:outline-none focus:border-electric-blue"
               />
             </div>
+          </div>
+        </div>
+
+        <div v-else-if="form.authMode === 'token'" class="space-y-2.5 pt-1">
+          <p class="text-[11px] text-slate-400 font-sans leading-relaxed">
+            Run the command below on a machine with a web browser, then paste the returned JSON token object.
+          </p>
+          <div class="flex items-center gap-2 bg-carbon-canvas border border-carbon-border rounded-lg px-2.5 py-1.5">
+            <code class="text-[11px] text-emerald-300 flex-1 break-all select-all">{{ authorizeCommand }}</code>
+            <button
+              type="button"
+              @click="copyAuthorizeCommand"
+              class="px-2 py-1 text-[10px] rounded bg-carbon-elevated hover:bg-slate-700 text-slate-200 border border-carbon-border cursor-pointer shrink-0"
+            >
+              {{ copiedTokenCmd ? 'Copied' : 'Copy' }}
+            </button>
+          </div>
+          <div>
+            <div class="flex justify-between items-center mb-1">
+              <label class="text-slate-300 text-[11px]">OAuth Token JSON</label>
+              <button
+                type="button"
+                @click="showToken = !showToken"
+                class="text-[10px] text-electric-blue hover:text-sky-300 cursor-pointer font-sans"
+              >
+                {{ showToken ? 'Hide' : 'Show' }}
+              </button>
+            </div>
+            <textarea
+              v-if="showToken"
+              v-model="form.oauthToken"
+              rows="3"
+              placeholder='{"access_token":"...","refresh_token":"...","expiry":"..."}'
+              class="w-full bg-carbon-canvas border border-carbon-border rounded-lg px-2.5 py-1.5 text-[11px] text-slate-200 focus:outline-none focus:border-electric-blue font-mono"
+            ></textarea>
+            <input
+              v-else
+              type="password"
+              v-model="form.oauthToken"
+              placeholder='{"access_token":"...","refresh_token":"...","expiry":"..."}'
+              autocomplete="off"
+              class="w-full bg-carbon-canvas border border-carbon-border rounded-lg px-2.5 py-1.5 text-[11px] text-slate-200 focus:outline-none focus:border-electric-blue font-mono"
+            />
           </div>
         </div>
       </div>
@@ -375,7 +432,7 @@
 </template>
 
 <script setup lang="ts">
-import { ref, computed, watch } from 'vue'
+import { ref, computed, watch, onUnmounted } from 'vue'
 import DynamicProviderForm from '../DynamicProviderForm.vue'
 import type { ProviderCatalogItem, WizardConfigForm } from '../../types'
 import {
@@ -388,6 +445,7 @@ import {
 const props = defineProps<{
   provider: ProviderCatalogItem | null
   form: WizardConfigForm
+  isHeadless?: boolean
 }>()
 
 const emit = defineEmits<{
@@ -395,8 +453,38 @@ const emit = defineEmits<{
 }>()
 
 const showSecret = ref<boolean>(false)
+const showToken = ref<boolean>(false)
+const copiedTokenCmd = ref<boolean>(false)
 const showCryptPassword = ref<boolean>(false)
 const showCryptSalt = ref<boolean>(false)
+let copyTimer: ReturnType<typeof setTimeout> | null = null
+
+onUnmounted(() => {
+  if (copyTimer) {
+    clearTimeout(copyTimer)
+    copyTimer = null
+  }
+})
+
+const authorizeCommand = computed(() => {
+  const raw = props.provider?.name || ''
+  const safe = /^[a-zA-Z0-9_-]+$/.test(raw) ? raw : '<provider>'
+  return `rclone authorize "${safe}"`
+})
+
+async function copyAuthorizeCommand() {
+  try {
+    await navigator.clipboard.writeText(authorizeCommand.value)
+    copiedTokenCmd.value = true
+    if (copyTimer) clearTimeout(copyTimer)
+    copyTimer = setTimeout(() => {
+      copiedTokenCmd.value = false
+      copyTimer = null
+    }, 2000)
+  } catch {
+    copiedTokenCmd.value = false
+  }
+}
 
 const isVirtual = computed(() => isVirtualProvider(props.provider))
 const isBisyncBad = computed(() => isBisyncIncompatible(props.provider))

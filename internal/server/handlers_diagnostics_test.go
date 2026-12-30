@@ -107,6 +107,7 @@ func TestHandleDiagnostics_OfflineDaemon(t *testing.T) {
 }
 
 func TestHandleDiagnostics_HealthyDaemonAndRemotes(t *testing.T) {
+	t.Setenv("BISYNC_HEADLESS", "true")
 	tmpDir := t.TempDir()
 
 	mockRC := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -154,6 +155,10 @@ func TestHandleDiagnostics_HealthyDaemonAndRemotes(t *testing.T) {
 	checkMap := make(map[string]models.DiagnosticCheck)
 	for _, c := range resp.Checks {
 		checkMap[c.ID] = c
+	}
+
+	if !resp.SystemInfo.IsHeadless {
+		t.Errorf("expected system_info.is_headless to be true when BISYNC_HEADLESS=true")
 	}
 
 	if daemonCheck := checkMap["daemon_connectivity"]; daemonCheck.Status != models.DiagnosticStatusPass {

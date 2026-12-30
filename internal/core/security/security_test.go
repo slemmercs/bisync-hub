@@ -14,6 +14,15 @@ type CredentialContainer struct {
 	Meta     map[string]string `json:"meta"`
 }
 
+func TestIsSensitiveKeyName_AuthorizeCommandAllowed(t *testing.T) {
+	if IsSensitiveKeyName("authorize_command") || IsSensitiveKeyName("AuthorizeCommand") {
+		t.Fatalf("expected authorize_command to remain unredacted")
+	}
+	if !IsSensitiveKeyName("auth_token") || !IsSensitiveKeyName("authorization") {
+		t.Fatalf("expected actual auth secret keys to remain redacted")
+	}
+}
+
 func TestRedactSecretsBasic(t *testing.T) {
 	input := map[string]interface{}{
 		"normal_field": "visible",

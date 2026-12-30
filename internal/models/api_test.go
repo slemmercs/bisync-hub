@@ -125,6 +125,7 @@ func TestDiagnosticsResponseSchema(t *testing.T) {
 			BaseDir:     "/home/user/.config/rclone-bisync",
 			LogFilePath: "/home/user/.config/rclone-bisync/bisync.log",
 			IsSystemd:   true,
+			IsHeadless:  false,
 		},
 		Timestamp: "2026-11-06T20:00:00Z",
 	}

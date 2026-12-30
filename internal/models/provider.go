@@ -151,7 +151,14 @@ type CreateRemoteResult struct {
 	ProfileName string `json:"profile_name,omitempty"`
 	NeedsAuth   bool   `json:"needs_auth,omitempty"`
 	AuthURL     string `json:"auth_url,omitempty"`
+	ConfigState string `json:"config_state,omitempty"`
+	NextStep    string `json:"next_step,omitempty"`
 	Status      string `json:"status,omitempty"`
 	Success     bool   `json:"success"`
 	Message     string `json:"message"`
+}
+
+// SubmitRemoteTokenRequest defines the payload for pasting an OAuth token JSON into a remote.
+type SubmitRemoteTokenRequest struct {
+	Token string `json:"token"`
 }

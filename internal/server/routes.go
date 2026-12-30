@@ -32,6 +32,7 @@ func (s *Server) routes() {
 	s.Mux.HandleFunc("POST /api/remotes/auth/oauth-stop", s.handleOAuthStop)
 	s.Mux.HandleFunc("POST /api/remotes/{name}/reconnect", s.handleRemoteReconnect)
 	s.Mux.HandleFunc("POST /api/remotes/{name}/reconnect/cancel", s.handleRemoteReconnectCancel)
+	s.Mux.HandleFunc("POST /api/remotes/{name}/token", s.handleRemoteToken)
 	s.Mux.HandleFunc("POST /api/remotes/{name}/credentials", s.handleRemoteCredentials)
 	s.Mux.HandleFunc("POST /api/remotes/{name}/validate", s.handleRemoteValidate)
 	s.Mux.HandleFunc("POST /api/remotes/{name}/cleanup", s.handleRemoteCleanup)

@@ -678,6 +678,9 @@ func TestAuthEndpoints(t *testing.T) {
 	}
 
 	// 3. POST /api/remotes/{name}/reconnect with CSRF header -> 200
+	// Pin desktop display env so CI headless runners exercise the browser reconnect path deterministically.
+	t.Setenv("BISYNC_HEADLESS", "false")
+	t.Setenv("DISPLAY", ":0")
 	req, _ = http.NewRequest("POST", "/api/remotes/gdrive/reconnect", nil)
 	req.Header.Set("X-Dashboard-Request", "1")
 	rec = httptest.NewRecorder()
@@ -691,6 +694,23 @@ func TestAuthEndpoints(t *testing.T) {
 	}
 	if reconResp.Status != "success" || reconResp.Remote != "gdrive" {
 		t.Fatalf("unexpected reconnect response: %+v", reconResp)
+	}
+
+	// 3b. POST /api/remotes/{name}/reconnect in headless mode -> returns unredacted authorize_command
+	t.Setenv("BISYNC_HEADLESS", "true")
+	req, _ = http.NewRequest("POST", "/api/remotes/gdrive/reconnect", nil)
+	req.Header.Set("X-Dashboard-Request", "1")
+	rec = httptest.NewRecorder()
+	srv.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("expected 200 for headless reconnect, got: %d", rec.Code)
+	}
+	var headlessResp models.ReconnectResponse
+	if err := json.Unmarshal(rec.Body.Bytes(), &headlessResp); err != nil {
+		t.Fatalf("failed to decode headless reconnect response: %v", err)
+	}
+	if headlessResp.Status != "headless_required" || headlessResp.AuthorizeCommand != `rclone authorize "drive"` {
+		t.Fatalf("unexpected headless reconnect response: %+v", headlessResp)
 	}
 
 	// 4. POST /api/remotes/{name}/credentials with secret -> ensure NO secret leak in response

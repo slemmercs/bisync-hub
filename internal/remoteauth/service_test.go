@@ -341,6 +341,10 @@ func TestMigrationUpdateCredentials(t *testing.T) {
 }
 
 func TestReconnectRemote(t *testing.T) {
+	origHeadless := isHeadlessFn
+	isHeadlessFn = func() bool { return false }
+	defer func() { isHeadlessFn = origHeadless }()
+
 	// Arrange
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
@@ -571,6 +575,10 @@ func TestValidateRemoteName(t *testing.T) {
 }
 
 func TestReconnectRemote_ConfigFlag(t *testing.T) {
+	origHeadless := isHeadlessFn
+	isHeadlessFn = func() bool { return false }
+	defer func() { isHeadlessFn = origHeadless }()
+
 	var capturedArgs []string
 	runner := func(ctx context.Context, name string, env []string, args ...string) (string, error) {
 		capturedArgs = args
@@ -600,6 +608,71 @@ func TestReconnectRemote_ConfigFlag(t *testing.T) {
 	}
 	if !foundConfig {
 		t.Fatalf("expected --config /custom/path/rclone.conf in args, got %v", capturedArgs)
+	}
+}
+
+func TestReconnectRemote_HeadlessAndSubmitToken(t *testing.T) {
+	origHeadless := isHeadlessFn
+	isHeadlessFn = func() bool { return true }
+	defer func() { isHeadlessFn = origHeadless }()
+
+	var updatedParams map[string]string
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/config/get":
+			_ = json.NewEncoder(w).Encode(map[string]any{"type": "drive"})
+		case "/config/update":
+			var body struct {
+				Name       string            `json:"name"`
+				Parameters map[string]string `json:"parameters"`
+			}
+			_ = json.NewDecoder(r.Body).Decode(&body)
+			updatedParams = body.Parameters
+			_ = json.NewEncoder(w).Encode(map[string]any{})
+		default:
+			w.WriteHeader(http.StatusNotFound)
+		}
+	}))
+	defer server.Close()
+
+	runnerCalled := false
+	runner := func(ctx context.Context, name string, env []string, args ...string) (string, error) {
+		runnerCalled = true
+		return "", nil
+	}
+
+	rClient := client.NewRcloneClient(server.URL, "", "")
+	svc := NewRemoteAuthService(&config.Config{}, rClient, runner)
+
+	// 1. Headless ReconnectRemote returns immediately with rclone authorize command
+	resp, err := svc.ReconnectRemote(context.Background(), "gdrive")
+	if err != nil {
+		t.Fatalf("unexpected error in headless reconnect: %v", err)
+	}
+	if runnerCalled {
+		t.Fatalf("expected runner NOT to be called in headless mode")
+	}
+	if resp.Status != "headless_required" || resp.AuthorizeCommand != `rclone authorize "drive"` {
+		t.Fatalf("unexpected headless response: %+v", resp)
+	}
+
+	// 2. SubmitToken rejects invalid JSON without echoing raw token
+	_, err = svc.SubmitToken(context.Background(), "gdrive", "not-json-SECRET_XYZ")
+	if err == nil {
+		t.Fatalf("expected error for invalid token JSON")
+	}
+	if strings.Contains(err.Error(), "SECRET_XYZ") {
+		t.Fatalf("error leaked raw token value: %v", err)
+	}
+
+	// 3. SubmitToken persists valid token JSON via config/update
+	validTok := `{"access_token":"tok123","expiry":"2099-01-01T00:00:00Z"}`
+	tokResp, err := svc.SubmitToken(context.Background(), "gdrive", validTok)
+	if err != nil {
+		t.Fatalf("unexpected error submitting valid token: %v", err)
+	}
+	if tokResp.Status != "success" || updatedParams["token"] != validTok {
+		t.Fatalf("unexpected token update result: resp=%+v params=%+v", tokResp, updatedParams)
 	}
 }
 

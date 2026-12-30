@@ -41,9 +41,10 @@ export type ProviderCatalogItem = Omit<GenProviderCatalogItem, 'category' | 'opt
 
 export interface WizardConfigForm {
   remoteName: string
-  authMode: 'browser' | 'custom'
+  authMode: 'browser' | 'custom' | 'token'
   customClientId: string
   customClientSecret: string
+  oauthToken: string
   providerParams: Record<string, any>
   encryptRemote: boolean
   cryptPassword: string

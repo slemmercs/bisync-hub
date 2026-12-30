@@ -19,7 +19,7 @@ async function handleConfirmReset() {
   resetting.value = true
   error.value = null
   try {
-    const res = await auditStore.resetAuditLedger()
+    const res = await auditStore.resetAuditLedger(true)
     if (res.backup) {
       backupArchive.value = res.backup
     }
