@@ -123,6 +123,25 @@ func resolveAndEnsureLocalPath(localPath string) (string, error) {
 			}
 		}
 	}
+	if rawRoots := os.Getenv("ALLOWED_LOCAL_ROOTS"); strings.TrimSpace(rawRoots) != "" {
+		for _, entry := range strings.Split(rawRoots, ",") {
+			r := strings.TrimSpace(entry)
+			if r == "" {
+				continue
+			}
+			absR, err := filepath.Abs(r)
+			if err != nil {
+				continue
+			}
+			cleanR := filepath.Clean(absR)
+			if fi, err := os.Stat(cleanR); err == nil && fi.IsDir() {
+				safeRoots = append(safeRoots, cleanR)
+				if realR, err := filepath.EvalSymlinks(cleanR); err == nil && realR != cleanR {
+					safeRoots = append(safeRoots, realR)
+				}
+			}
+		}
+	}
 
 	var matchedRoot string
 	for _, root := range safeRoots {
@@ -133,7 +152,7 @@ func resolveAndEnsureLocalPath(localPath string) (string, error) {
 		}
 	}
 	if matchedRoot == "" {
-		return "", fmt.Errorf("local path %q must reside within your home directory, /tmp, /mnt, or /media", cleanPath)
+		return "", fmt.Errorf("local path %q must reside within your home directory, /tmp, /mnt, /media, or ALLOWED_LOCAL_ROOTS", cleanPath)
 	}
 
 	rootPrefix := matchedRoot + string(filepath.Separator)
