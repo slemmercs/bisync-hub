@@ -354,9 +354,11 @@ export interface ConfigNotificationSettings {
 export interface ConfigOption {
   name?: string
   help?: string
+  type?: string
   default?: string
   required?: boolean
   is_password?: boolean
+  exclusive?: boolean
   examples?: ConfigOptionExample[]
 }
 
