@@ -7,6 +7,7 @@ import type {
   AuditEventsResponse,
   ReconnectResponse,
 } from '../types/models'
+import type { ConfigOption } from '../types/models.gen'
 
 export const useRemoteAuthStore = defineStore('remoteAuth', () => {
   const reconnecting = ref<Record<string, boolean>>({})
@@ -22,6 +23,10 @@ export const useRemoteAuthStore = defineStore('remoteAuth', () => {
     tokenInput: '',
     submittingToken: false,
     tokenError: null as string | null,
+    configState: null as string | null,
+    configOption: null as ConfigOption | null,
+    submittingConfig: false,
+    configError: null as string | null,
     msg: null as string | null,
     error: null as string | null,
   })
@@ -82,6 +87,10 @@ export const useRemoteAuthStore = defineStore('remoteAuth', () => {
       tokenInput: '',
       submittingToken: false,
       tokenError: null,
+      configState: null,
+      configOption: null,
+      submittingConfig: false,
+      configError: null,
       msg: 'Initiating OAuth reconnect flow...',
       error: null,
     }
@@ -144,6 +153,9 @@ export const useRemoteAuthStore = defineStore('remoteAuth', () => {
         reconnectModal.value.headlessRequired = false
         reconnectModal.value.authorizeCommand = null
         reconnectModal.value.error = null
+        reconnectModal.value.configError = null
+        reconnectModal.value.configState = data.status === 'config_step_required' ? data.config_state || null : null
+        reconnectModal.value.configOption = data.status === 'config_step_required' ? data.config_option || null : null
         reconnectModal.value.msg = data.msg || `OAuth token updated for "${name}".`
         await onRefresh()
         if (auditModal.value.show) await viewAuthAudit()
@@ -156,6 +168,48 @@ export const useRemoteAuthStore = defineStore('remoteAuth', () => {
       return false
     } finally {
       reconnectModal.value.submittingToken = false
+    }
+  }
+
+  async function continueRemoteConfig(
+    name: string,
+    state: string,
+    result: string,
+    onRefresh: () => Promise<void>
+  ): Promise<ReconnectResponse | null> {
+    reconnectModal.value.submittingConfig = true
+    reconnectModal.value.configError = null
+    try {
+      const data = await api.post<ReconnectResponse>(
+        `/api/remotes/${encodeURIComponent(name)}/config/continue`,
+        { state, result }
+      )
+      if (data && data.status === 'config_step_required') {
+        reconnectModal.value.configState = data.config_state || null
+        reconnectModal.value.configOption = data.config_option || null
+        reconnectModal.value.msg = data.msg || `Additional configuration step required (${data.config_state || 'pending'}).`
+        await onRefresh()
+        if (auditModal.value.show) await viewAuthAudit()
+        return data
+      }
+      if (data && data.status === 'success') {
+        reconnectModal.value.configState = null
+        reconnectModal.value.configOption = null
+        reconnectModal.value.configError = null
+        reconnectModal.value.error = null
+        reconnectModal.value.msg = data.msg || `Configuration completed for "${name}".`
+        await onRefresh()
+        if (auditModal.value.show) await viewAuthAudit()
+        return data
+      }
+      reconnectModal.value.configError = data?.error || 'Failed to continue configuration.'
+      return null
+    } catch (err: any) {
+      reconnectModal.value.configError =
+        err?.data?.error || err?.message || 'Failed to continue configuration.'
+      return null
+    } finally {
+      reconnectModal.value.submittingConfig = false
     }
   }
 
@@ -257,6 +311,7 @@ export const useRemoteAuthStore = defineStore('remoteAuth', () => {
     clearMigrationTimer,
     reconnectRemote,
     submitRemoteToken,
+    continueRemoteConfig,
     cancelReconnect,
     stopOAuth,
     openMigrationWizard,

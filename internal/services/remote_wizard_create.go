@@ -136,22 +136,24 @@ func (s *RemoteWizardService) CreateRemote(ctx context.Context, req models.Creat
 
 	// Safeguard #1: Surface non-empty follow-up State from multi-step OAuth providers (OneDrive/SharePoint/Drive)
 	if createResp != nil && strings.TrimSpace(createResp.State) != "" {
+		cfgOpt := models.ParseConfigOption(createResp.Option)
 		nextStep := fmt.Sprintf("Additional provider configuration is required (state: %s). Run 'rclone config update %s:' to finish setup.", createResp.State, cleanName)
-		if helpStr, ok := createResp.Option["Help"].(string); ok && strings.TrimSpace(helpStr) != "" {
-			nextStep = strings.TrimSpace(helpStr)
+		if cfgOpt != nil && cfgOpt.Help != "" {
+			nextStep = cfgOpt.Help
 		}
 		res := &models.CreateRemoteResult{
-			RemoteName:  cleanName,
-			RemoteType:  cleanType,
-			NeedsAuth:   false,
-			ConfigState: createResp.State,
-			NextStep:    nextStep,
-			Status:      "config_step_required",
-			Success:     true,
-			Message:     fmt.Sprintf("Remote %q created, but requires an additional configuration step: %s", cleanName, nextStep),
+			RemoteName:   cleanName,
+			RemoteType:   cleanType,
+			NeedsAuth:    false,
+			ConfigState:  createResp.State,
+			ConfigOption: cfgOpt,
+			NextStep:     nextStep,
+			Status:       "config_step_required",
+			Success:      true,
+			Message:      fmt.Sprintf("Remote %q created, but requires an additional configuration step: %s", cleanName, nextStep),
 		}
 		if s.Logger != nil {
-			s.Logger.Info("[remotes] Remote %q (type: %s) created by %s (status: %s, state: %s)", cleanName, cleanType, actor, res.Status, res.ConfigState)
+			s.Logger.Info(fmt.Sprintf("[remotes] Remote %q (type: %s) created by %s (status: %s, state: %s)", cleanName, cleanType, actor, res.Status, res.ConfigState))
 		}
 		if s.Audit != nil {
 			redactedParams := security.RedactSecrets(req.Parameters)
@@ -183,7 +185,7 @@ func (s *RemoteWizardService) CreateRemote(ctx context.Context, req models.Creat
 	}
 
 	if s.Logger != nil {
-		s.Logger.Info("[remotes] Remote %q (type: %s) created by %s (status: %s)", cleanName, cleanType, actor, status)
+		s.Logger.Info(fmt.Sprintf("[remotes] Remote %q (type: %s) created by %s (status: %s)", cleanName, cleanType, actor, status))
 	}
 
 	res := &models.CreateRemoteResult{

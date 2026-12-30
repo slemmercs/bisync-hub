@@ -220,21 +220,23 @@ func (s *RemoteAuthService) SubmitToken(ctx context.Context, remoteName, rawToke
 	}
 
 	if resp != nil && strings.TrimSpace(resp.State) != "" {
+		cfgOpt := models.ParseConfigOption(resp.Option)
+		state := strings.TrimSpace(resp.State)
 		nextStep := ""
-		if resp.Option != nil {
-			if help, ok := resp.Option["Help"].(string); ok {
-				nextStep = strings.TrimSpace(help)
-			}
+		if cfgOpt != nil && cfgOpt.Help != "" {
+			nextStep = cfgOpt.Help
 		}
 		if nextStep == "" {
-			nextStep = fmt.Sprintf("Token saved, but Rclone requires an additional configuration step (%s). Finish setup with 'rclone config reconnect %s:' or 'rclone config'.", strings.TrimSpace(resp.State), cleanName)
+			nextStep = fmt.Sprintf("Token saved, but Rclone requires an additional configuration step (%s). Finish setup below or run 'rclone config'.", state)
 		}
 		s.InvalidateAuthCache()
 		s.logAuditEvent("oauth_token_config_step_required", cleanName, "info", "OAuth token saved; follow-up config step required")
 		return models.ReconnectResponse{
-			Status: "config_step_required",
-			Remote: cleanName,
-			Msg:    nextStep,
+			Status:       "config_step_required",
+			Remote:       cleanName,
+			ConfigState:  state,
+			ConfigOption: cfgOpt,
+			Msg:          nextStep,
 		}, nil
 	}
 
@@ -245,6 +247,71 @@ func (s *RemoteAuthService) SubmitToken(ctx context.Context, remoteName, rawToke
 		Status: "success",
 		Remote: cleanName,
 		Msg:    fmt.Sprintf("OAuth token updated for remote '%s'.", cleanName),
+	}, nil
+}
+
+// ContinueConfig advances a multi-step non-interactive Rclone RC /config/update state machine
+// (e.g., OneDrive choose_type_done -> choose_drive -> drive_ok, or Google Drive Shared Drive selection).
+func (s *RemoteAuthService) ContinueConfig(ctx context.Context, remoteName, state, result string) (models.ReconnectResponse, error) {
+	if err := ValidateRemoteName(remoteName); err != nil {
+		return models.ReconnectResponse{Status: "error", Error: err.Error()}, err
+	}
+	cleanName := strings.TrimRight(strings.TrimSpace(remoteName), ":")
+	cleanState := strings.TrimSpace(state)
+	if cleanState == "" {
+		err := fmt.Errorf("%w: config state cannot be empty", ErrInvalidToken)
+		return models.ReconnectResponse{Status: "error", Remote: cleanName, Error: "Config state cannot be empty"}, err
+	}
+	if s.Client == nil {
+		return models.ReconnectResponse{Status: "error", Remote: cleanName, Error: ErrClientNotConfigured.Error()}, ErrClientNotConfigured
+	}
+
+	resp, err := s.Client.UpdateRemoteConfigWithOptions(
+		ctx,
+		cleanName,
+		map[string]string{},
+		map[string]interface{}{
+			"nonInteractive": true,
+			"state":          cleanState,
+			"result":         result,
+		},
+	)
+	if err != nil {
+		s.logAuditEvent("oauth_config_step_failed", cleanName, "failed", "Failed to advance remote configuration step")
+		return models.ReconnectResponse{Status: "error", Remote: cleanName, Error: fmt.Sprintf("Failed to continue configuration: %v", err)}, err
+	}
+	if resp != nil && strings.TrimSpace(resp.Error) != "" {
+		s.logAuditEvent("oauth_config_step_failed", cleanName, "failed", resp.Error)
+		return models.ReconnectResponse{Status: "error", Remote: cleanName, Error: resp.Error}, fmt.Errorf("%s", resp.Error)
+	}
+
+	if resp != nil && strings.TrimSpace(resp.State) != "" {
+		cfgOpt := models.ParseConfigOption(resp.Option)
+		nextState := strings.TrimSpace(resp.State)
+		nextStep := ""
+		if cfgOpt != nil && cfgOpt.Help != "" {
+			nextStep = cfgOpt.Help
+		}
+		if nextStep == "" {
+			nextStep = fmt.Sprintf("Additional configuration step required (%s).", nextState)
+		}
+		s.InvalidateAuthCache()
+		s.logAuditEvent("oauth_config_step_required", cleanName, "info", "Advanced config step; follow-up step required")
+		return models.ReconnectResponse{
+			Status:       "config_step_required",
+			Remote:       cleanName,
+			ConfigState:  nextState,
+			ConfigOption: cfgOpt,
+			Msg:          nextStep,
+		}, nil
+	}
+
+	s.InvalidateAuthCache()
+	s.logAuditEvent("oauth_config_completed", cleanName, "success", "Multi-step remote configuration completed")
+	return models.ReconnectResponse{
+		Status: "success",
+		Remote: cleanName,
+		Msg:    fmt.Sprintf("Configuration completed for remote '%s'.", cleanName),
 	}, nil
 }
 

@@ -714,6 +714,73 @@ func TestReconnectRemote_HeadlessAndSubmitToken(t *testing.T) {
 	}
 }
 
+func TestContinueConfig_MultiStepOneDriveFlow(t *testing.T) {
+	var calls []map[string]any
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var body map[string]any
+		_ = json.NewDecoder(r.Body).Decode(&body)
+		calls = append(calls, body)
+		opt, _ := body["opt"].(map[string]any)
+		switch opt["state"] {
+		case "choose_type_done":
+			_ = json.NewEncoder(w).Encode(map[string]any{
+				"State": "choose_drive",
+				"Option": map[string]any{
+					"Name":    "config_driveid",
+					"Help":    "Select drive you want to use",
+					"Default": "0",
+					"Examples": []map[string]any{
+						{"Value": "drv-123", "Help": "OneDrive Personal"},
+					},
+				},
+			})
+		case "choose_drive":
+			_ = json.NewEncoder(w).Encode(map[string]any{
+				"State": "drive_ok",
+				"Option": map[string]any{
+					"Name":    "config_drive_ok",
+					"Help":    "Found drive 'OneDrive'. Is this okay?",
+					"Default": true,
+				},
+			})
+		case "drive_ok":
+			_ = json.NewEncoder(w).Encode(map[string]any{})
+		default:
+			w.WriteHeader(http.StatusBadRequest)
+		}
+	}))
+	defer server.Close()
+
+	svc := NewRemoteAuthService(&config.Config{}, client.NewRcloneClient(server.URL, "", ""), nil)
+
+	r1, err := svc.ContinueConfig(context.Background(), "onedrive_remote", "choose_type_done", "onedrive")
+	if err != nil {
+		t.Fatalf("step 1 failed: %v", err)
+	}
+	if r1.Status != "config_step_required" || r1.ConfigState != "choose_drive" || r1.ConfigOption == nil || len(r1.ConfigOption.Examples) != 1 || r1.ConfigOption.Examples[0].Value != "drv-123" {
+		t.Fatalf("unexpected step 1 response: %+v", r1)
+	}
+
+	r2, err := svc.ContinueConfig(context.Background(), "onedrive_remote", "choose_drive", "drv-123")
+	if err != nil {
+		t.Fatalf("step 2 failed: %v", err)
+	}
+	if r2.Status != "config_step_required" || r2.ConfigState != "drive_ok" || r2.ConfigOption == nil || r2.ConfigOption.Default != "true" {
+		t.Fatalf("unexpected step 2 response: %+v", r2)
+	}
+
+	r3, err := svc.ContinueConfig(context.Background(), "onedrive_remote", "drive_ok", "true")
+	if err != nil {
+		t.Fatalf("step 3 failed: %v", err)
+	}
+	if r3.Status != "success" || r3.ConfigState != "" {
+		t.Fatalf("unexpected step 3 response: %+v", r3)
+	}
+	if len(calls) != 3 {
+		t.Fatalf("expected 3 RC calls, got %d", len(calls))
+	}
+}
+
 func TestUpdateCredentials_CacheInvalidation(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")

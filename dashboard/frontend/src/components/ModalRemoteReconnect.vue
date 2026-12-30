@@ -2,6 +2,7 @@
 import { ref, onUnmounted } from 'vue'
 import Dialog from 'primevue/dialog'
 import { useRemotesStore } from '../stores/remotes'
+import ConfigStepPrompt from './wizard/ConfigStepPrompt.vue'
 
 const remotesStore = useRemotesStore()
 const copied = ref(false)
@@ -18,6 +19,9 @@ onUnmounted(() => {
 function handleClose() {
   remotesStore.reconnectModal.tokenInput = ''
   remotesStore.reconnectModal.tokenError = null
+  remotesStore.reconnectModal.configState = null
+  remotesStore.reconnectModal.configOption = null
+  remotesStore.reconnectModal.configError = null
   remotesStore.reconnectModal.show = false
 }
 
@@ -43,6 +47,12 @@ async function handleSaveToken() {
     remotesStore.reconnectModal.remote,
     remotesStore.reconnectModal.tokenInput
   )
+}
+
+async function handleContinueConfig(result: string) {
+  const modal = remotesStore.reconnectModal
+  if (!modal.remote || !modal.configState) return
+  await remotesStore.continueRemoteConfig(modal.remote, modal.configState, result)
 }
 
 async function handleCancel() {
@@ -102,7 +112,7 @@ async function handleCancel() {
           class="pi pi-exclamation-circle text-xl"
         ></i>
         <i
-          v-else-if="remotesStore.reconnectModal.headlessRequired"
+          v-else-if="remotesStore.reconnectModal.headlessRequired || remotesStore.reconnectModal.configState"
           class="pi pi-key text-xl"
         ></i>
         <i
@@ -119,6 +129,8 @@ async function handleCancel() {
               ? 'Authorizing in Browser...'
               : remotesStore.reconnectModal.error
               ? 'Reconnect Failed'
+              : remotesStore.reconnectModal.configState
+              ? 'Finish Remote Setup'
               : remotesStore.reconnectModal.headlessRequired
               ? 'Paste OAuth Token'
               : 'Re-Authentication Successful'
@@ -139,7 +151,18 @@ async function handleCancel() {
           }}
         </p>
 
-        <div v-if="remotesStore.reconnectModal.headlessRequired" class="pt-2 border-t border-carbon-border/80 space-y-2.5">
+        <div v-if="remotesStore.reconnectModal.configState" class="pt-2 border-t border-carbon-border/80">
+          <ConfigStepPrompt
+            :remote-name="remotesStore.reconnectModal.remote"
+            :config-state="remotesStore.reconnectModal.configState"
+            :config-option="remotesStore.reconnectModal.configOption"
+            :loading="remotesStore.reconnectModal.submittingConfig"
+            :error-msg="remotesStore.reconnectModal.configError"
+            @submit="handleContinueConfig"
+          />
+        </div>
+
+        <div v-else-if="remotesStore.reconnectModal.headlessRequired" class="pt-2 border-t border-carbon-border/80 space-y-2.5">
           <div v-if="remotesStore.reconnectModal.authorizeCommand">
             <span class="text-[11px] text-slate-400 block mb-1">Run on a machine with a browser:</span>
             <div class="flex items-center gap-2 bg-carbon-canvas border border-carbon-border rounded-lg px-2.5 py-1.5">

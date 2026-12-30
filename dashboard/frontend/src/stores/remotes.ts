@@ -169,6 +169,8 @@ export const useRemotesStore = defineStore('remotes', () => {
   const reconnectRemote = (name: string) => authStore.reconnectRemote(name, refreshRemotesSilent)
   const submitRemoteToken = (name: string, token: string) =>
     authStore.submitRemoteToken(name, token, refreshRemotesSilent)
+  const continueRemoteConfig = (name: string, state: string, result: string) =>
+    authStore.continueRemoteConfig(name, state, result, refreshRemotesSilent)
   const cancelReconnect = (name: string) => authStore.cancelReconnect(name, refreshRemotesSilent)
   const stopOAuth = () => authStore.stopOAuth()
   const openMigrationWizard = (remote: any) => authStore.openMigrationWizard(remote)
@@ -304,6 +306,7 @@ export const useRemotesStore = defineStore('remotes', () => {
     fetchHeadlessStatus,
     reconnectRemote,
     submitRemoteToken,
+    continueRemoteConfig,
     cancelReconnect,
     stopOAuth,
     openMigrationWizard,
