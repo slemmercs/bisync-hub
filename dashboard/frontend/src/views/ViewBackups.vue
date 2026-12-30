@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, computed, watch, onMounted } from 'vue'
+import { ref, computed, watch, onMounted, onUnmounted } from 'vue'
 import { api } from '../api/client'
 import { useProfilesStore } from '../stores/profiles'
 import { useToastNotification } from '../composables/useToastNotification'
@@ -25,6 +25,8 @@ const targetPath = ref('')
 const touchModTime = ref(false)
 const mirrorToBothSides = ref(false)
 const restoring = ref(false)
+const restoreError = ref<string | null>(null)
+let fetchSeq = 0
 
 const activeProfileId = computed(() => profilesStore.activeProfile?.id || '')
 
@@ -56,17 +58,23 @@ function formatModTime(iso?: string): string {
 }
 
 async function fetchBackups() {
+  const seq = ++fetchSeq
   loading.value = true
   error.value = null
   try {
     const query = activeProfileId.value
       ? `?profile_id=${encodeURIComponent(activeProfileId.value)}`
       : ''
-    data.value = await api.get<ReviewBackupListResponse>(`/api/review/backups${query}`)
+    const resp = await api.get<ReviewBackupListResponse>(`/api/review/backups${query}`)
+    if (seq !== fetchSeq) return
+    data.value = resp
   } catch (err: any) {
+    if (seq !== fetchSeq) return
     error.value = err.message || 'Failed to load review backups'
   } finally {
-    loading.value = false
+    if (seq === fetchSeq) {
+      loading.value = false
+    }
   }
 }
 
@@ -75,6 +83,7 @@ function openRestoreModal(item: ReviewBackupItem) {
   targetPath.value = item.rel_path
   mirrorToBothSides.value = false
   touchModTime.value = (data.value?.conflict_resolve || 'newer') === 'newer'
+  restoreError.value = null
   restoreDialogOpen.value = true
 }
 
@@ -82,11 +91,19 @@ function closeRestoreModal() {
   if (restoring.value) return
   restoreDialogOpen.value = false
   selectedItem.value = null
+  restoreError.value = null
+}
+
+function onModalKeydown(e: KeyboardEvent) {
+  if (e.key === 'Escape' && restoreDialogOpen.value && !restoring.value) {
+    closeRestoreModal()
+  }
 }
 
 async function submitRestore() {
   if (!selectedItem.value || restoring.value) return
   restoring.value = true
+  restoreError.value = null
   try {
     const payload: RestoreBackupRequest = {
       session_id: selectedItem.value.session_id,
@@ -111,18 +128,30 @@ async function submitRestore() {
     selectedItem.value = null
     await fetchBackups()
   } catch (err: any) {
-    toast.error(err.message || 'Failed to restore backup', 'Restore Failed')
+    const msg = err.message || 'Failed to restore backup'
+    restoreError.value = msg
+    toast.error(msg, 'Restore Failed')
   } finally {
     restoring.value = false
   }
 }
 
 watch(activeProfileId, () => {
+  if (!restoring.value) {
+    restoreDialogOpen.value = false
+    selectedItem.value = null
+    restoreError.value = null
+  }
   fetchBackups()
 })
 
 onMounted(() => {
+  window.addEventListener('keydown', onModalKeydown)
   fetchBackups()
+})
+
+onUnmounted(() => {
+  window.removeEventListener('keydown', onModalKeydown)
 })
 </script>
 
@@ -277,12 +306,20 @@ onMounted(() => {
 
         <div class="space-y-3 text-xs">
           <div>
-            <label class="block text-carbon-300 font-medium mb-1">Restore target path</label>
+            <label for="restore-target-path" class="block text-carbon-300 font-medium mb-1">Restore target path</label>
             <input
+              id="restore-target-path"
               v-model="targetPath"
               type="text"
-              class="w-full bg-carbon-950 border border-carbon-700 rounded-lg px-3 py-2 font-mono text-carbon-100 focus:outline-none focus:border-electric-500"
+              placeholder="Defaults to original backup path"
+              class="w-full bg-carbon-950 border border-carbon-700 rounded-lg px-3 py-2 font-mono text-carbon-100 placeholder-carbon-500 focus:outline-none focus:border-electric-500"
             />
+          </div>
+          <div
+            v-if="restoreError"
+            class="bg-rose-950/50 border border-rose-800/70 text-rose-200 rounded-lg px-3 py-2"
+          >
+            {{ restoreError }}
           </div>
           <label class="flex items-center gap-2 text-carbon-300 cursor-pointer">
             <input v-model="touchModTime" type="checkbox" class="rounded" />

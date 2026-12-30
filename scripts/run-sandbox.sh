@@ -375,6 +375,17 @@ cat <<EOF > "$SANDBOX_DIR/active_review_session.json"
 }
 EOF
 
+# 4c. Seed local & remote review backups for browse/restore/retention testing
+mkdir -p "$SANDBOX_DIR/review_backups/rev-sandbox-backup-local/documents"
+mkdir -p "$SANDBOX_DIR/review_backups/rev-sandbox-backup-local/projects/deep/level"
+printf "Previous quarterly executive summary snapshot (v0)\n" > "$SANDBOX_DIR/review_backups/rev-sandbox-backup-local/documents/old_summary.txt"
+printf "# Previous Engineering Specifications (v0)\n\nOriginal spec prior to conflict resolution.\n" > "$SANDBOX_DIR/review_backups/rev-sandbox-backup-local/projects/deep/level/specs_prev.md"
+touch -d "2 hours ago" "$SANDBOX_DIR/review_backups/rev-sandbox-backup-local/documents/old_summary.txt" 2>/dev/null || true
+
+mkdir -p "$SANDBOX_DIR/remote_storage/.review_backups/rev-sandbox-backup-remote/backup_docs"
+printf '{"archived": true, "version": "0.9", "target": "remote_storage", "note": "pre-overwrite backup"}\n' > "$SANDBOX_DIR/remote_storage/.review_backups/rev-sandbox-backup-remote/backup_docs/archive_info_v0.json"
+printf "Remote backup payload ready for restore & mirror testing.\n" > "$SANDBOX_DIR/remote_storage/.review_backups/rev-sandbox-backup-remote/restored_from_remote.txt"
+
 # 5. Generate isolated rclone config with 3 alias remotes
 cat <<EOF > "$CONFIG_DIR/rclone.conf"
 [testremote]
@@ -417,6 +428,8 @@ NOTIFICATION_APP_NAME="Bisync Sandbox"
 DEBUG_MODE=true
 FEATURE_DAEMON_HEALTH_CHECK=true
 FEATURE_METRICS_COLLECTION=true
+REVIEW_BACKUP_TTL_HOURS=48
+REVIEW_BACKUP_MAX_SIZE_MB=50
 EOF
 
 # 8. Generate multi-profile store
@@ -569,6 +582,7 @@ if [[ "$DRY_RUN" == "true" ]]; then
     echo "  - Profiles seeded in profiles.json: prof_sandbox, prof_backup, prof_archive"
     echo "  - Rollback snapshots seeded in profiles_history.json: prof_sandbox (v1)"
     echo "  - Review session seeded: rev-sandbox-2026 (3 conflicts, 2 deletions)"
+    echo "  - Review backups seeded: rev-sandbox-backup-local (2 files), rev-sandbox-backup-remote (2 files)"
     echo "  - Dedupe duplicates seeded: report.txt, hash_match_file.bin"
     echo "  - Cryptographic audit chain: 6 blocks verified in audit.db"
     echo "=================================================================="
@@ -688,6 +702,9 @@ echo "      - Inspect conflict & deletion candidates, evaluate heuristic recomme
 echo "   2. Dedupe Workspace Modal:"
 echo "      - Navigate to Remotes tab, click 'Dedupe' on 'testremote:'"
 echo "      - Select 'Match by Hash' and click 'Scan for Duplicates (Dry Run)'"
+echo "   3. Review Backups & Restore:"
+echo "      - Navigate to 'Backups' tab to browse seeded local & remote snapshots"
+echo "      - Click 'Restore' on any item to test target path, touch_mod_time, and mirroring"
 fi
 echo ""
 echo "Press [Ctrl+C] to stop and completely destroy the sandbox."

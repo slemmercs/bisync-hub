@@ -25,8 +25,13 @@ func sortBackupItemsNewestFirst(items []models.ReviewBackupItem) {
 	})
 }
 
+const (
+	maxBackupWalkDepth = 16
+	maxBackupWalkItems = 5000
+)
+
 func isUnsafeBackupRelPath(rel string) bool {
-	if rel == "" {
+	if rel == "" || strings.ContainsAny(rel, "\\\x00") {
 		return true
 	}
 	clean := filepath.ToSlash(filepath.Clean(rel))
@@ -93,12 +98,18 @@ func ListLocalBackups(backupsDir string) ([]models.ReviewBackupItem, int64, erro
 	return items, totalBytes, nil
 }
 
-func walkRemoteBackupItems(ctx context.Context, client RemoteListingClient, remoteFs, sessionID, sessionPrefix, currentDir string, out *[]models.ReviewBackupItem, total *int64) {
+func walkRemoteBackupItems(ctx context.Context, client RemoteListingClient, remoteFs, sessionID, sessionPrefix, currentDir string, depth int, out *[]models.ReviewBackupItem, total *int64) {
+	if depth > maxBackupWalkDepth || len(*out) >= maxBackupWalkItems || ctx.Err() != nil {
+		return
+	}
 	entries, err := client.ListRemoteEntries(ctx, remoteFs, currentDir)
 	if err != nil {
 		return
 	}
 	for _, e := range entries {
+		if len(*out) >= maxBackupWalkItems || ctx.Err() != nil {
+			return
+		}
 		if strings.Contains(strings.ToUpper(e.Name), "RCLONE_TEST") {
 			continue
 		}
@@ -107,7 +118,7 @@ func walkRemoteBackupItems(ctx context.Context, client RemoteListingClient, remo
 			fullPath = currentDir + "/" + e.Name
 		}
 		if e.IsDir {
-			walkRemoteBackupItems(ctx, client, remoteFs, sessionID, sessionPrefix, fullPath, out, total)
+			walkRemoteBackupItems(ctx, client, remoteFs, sessionID, sessionPrefix, fullPath, depth+1, out, total)
 			continue
 		}
 		relSlash := strings.TrimPrefix(filepath.ToSlash(fullPath), sessionPrefix+"/")
@@ -150,7 +161,7 @@ func ListRemoteBackups(ctx context.Context, client RemoteListingClient, remoteNa
 		}
 		sessionID := entry.Name
 		prefix := ".review_backups/" + sessionID
-		walkRemoteBackupItems(ctx, client, remoteFs, sessionID, prefix, prefix, &items, &totalBytes)
+		walkRemoteBackupItems(ctx, client, remoteFs, sessionID, prefix, prefix, 0, &items, &totalBytes)
 	}
 
 	sortBackupItemsNewestFirst(items)
@@ -182,9 +193,14 @@ func CopyLocalFileNoHardlink(src, dst string, touchModTime bool) error {
 		return err
 	}
 
-	tmpPath := fmt.Sprintf("%s.tmp.%d", dst, os.Getpid())
-	out, err := os.OpenFile(tmpPath, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, info.Mode().Perm()) // #nosec G304 -- dst is confined to the profile's local root by caller
+	out, err := os.CreateTemp(dstDir, filepath.Base(dst)+".tmp.*")
 	if err != nil {
+		return err
+	}
+	tmpPath := out.Name()
+	if err := out.Chmod(info.Mode().Perm()); err != nil {
+		_ = out.Close()
+		_ = os.Remove(tmpPath)
 		return err
 	}
 

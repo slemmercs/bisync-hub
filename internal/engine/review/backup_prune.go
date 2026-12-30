@@ -27,8 +27,11 @@ func PruneExpiredBackups(backupsDir string, ttl time.Duration) (int, error) {
 	pruned := 0
 
 	for _, entry := range entries {
+		if !entry.IsDir() || !isSafeBackupSessionName(entry.Name()) {
+			continue
+		}
 		info, err := entry.Info()
-		if err != nil {
+		if err != nil || info.Mode()&os.ModeSymlink != 0 {
 			continue
 		}
 		if info.ModTime().Before(cutoff) {
@@ -203,7 +206,10 @@ func PruneBackupsBySize(backupsDir string, maxBytes int64) (int, error) {
 	return pruned, nil
 }
 
-func remoteDirSizeAndModTime(ctx context.Context, client RemoteListingClient, remoteFs, relPath string) (int64, time.Time) {
+func remoteDirSizeAndModTime(ctx context.Context, client RemoteListingClient, remoteFs, relPath string, depth int) (int64, time.Time) {
+	if depth > maxBackupWalkDepth || ctx.Err() != nil {
+		return 0, time.Time{}
+	}
 	entries, err := client.ListRemoteEntries(ctx, remoteFs, relPath)
 	if err != nil {
 		return 0, time.Time{}
@@ -211,6 +217,9 @@ func remoteDirSizeAndModTime(ctx context.Context, client RemoteListingClient, re
 	var total int64
 	var maxMod time.Time
 	for _, e := range entries {
+		if ctx.Err() != nil {
+			break
+		}
 		if e.ModTime.After(maxMod) {
 			maxMod = e.ModTime
 		}
@@ -219,7 +228,7 @@ func remoteDirSizeAndModTime(ctx context.Context, client RemoteListingClient, re
 			if subPath == "" {
 				subPath = relPath + "/" + e.Name
 			}
-			subSize, subMod := remoteDirSizeAndModTime(ctx, client, remoteFs, subPath)
+			subSize, subMod := remoteDirSizeAndModTime(ctx, client, remoteFs, subPath, depth+1)
 			total += subSize
 			if subMod.After(maxMod) {
 				maxMod = subMod
@@ -258,7 +267,7 @@ func PruneRemoteBackupsBySize(ctx context.Context, client RemoteListingClient, r
 			continue
 		}
 		targetPath := ".review_backups/" + sessionID
-		dirSize, maxMod := remoteDirSizeAndModTime(ctx, client, remoteFs, targetPath)
+		dirSize, maxMod := remoteDirSizeAndModTime(ctx, client, remoteFs, targetPath, 0)
 		modTime := entry.ModTime
 		if modTime.IsZero() {
 			modTime = maxMod

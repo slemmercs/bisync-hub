@@ -1,7 +1,10 @@
 package server
 
 import (
+	"context"
+	"errors"
 	"net/http"
+	"os"
 	"strings"
 
 	"github.com/slemmercs/rclone-bisync/internal/models"
@@ -47,7 +50,13 @@ func (s *Server) handleReviewBackupRestore(w http.ResponseWriter, r *http.Reques
 	profileID := strings.TrimSpace(r.URL.Query().Get("profile_id"))
 	resp, err := s.ReviewService.RestoreBackup(r.Context(), profileID, "USER", req)
 	if err != nil {
-		writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+		msg := err.Error()
+		if errors.Is(err, os.ErrNotExist) {
+			msg = "backup file not found"
+		} else if errors.Is(err, context.DeadlineExceeded) {
+			msg = "backup restore timed out"
+		}
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": msg})
 		return
 	}
 	writeJSON(w, http.StatusOK, resp)

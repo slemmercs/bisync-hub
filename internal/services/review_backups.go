@@ -86,7 +86,11 @@ func (s *ReviewService) RestoreBackup(ctx context.Context, profileID, actor stri
 	if side != "local" && side != "remote" {
 		return nil, fmt.Errorf("invalid side %q: must be 'local' or 'remote'", req.Side)
 	}
-	relPath := filepath.ToSlash(strings.TrimSpace(req.RelPath))
+	rawRel := strings.TrimSpace(req.RelPath)
+	if strings.ContainsAny(rawRel, "\\\x00") {
+		return nil, fmt.Errorf("invalid rel_path: forbidden character in %q", req.RelPath)
+	}
+	relPath := filepath.ToSlash(rawRel)
 	if relPath == "" {
 		return nil, fmt.Errorf("rel_path is required")
 	}
@@ -94,7 +98,11 @@ func (s *ReviewService) RestoreBackup(ctx context.Context, profileID, actor stri
 		return nil, fmt.Errorf("refusing to restore canary file: %s", relPath)
 	}
 
-	targetRel := filepath.ToSlash(strings.TrimSpace(req.TargetPath))
+	rawTarget := strings.TrimSpace(req.TargetPath)
+	if strings.ContainsAny(rawTarget, "\\\x00") {
+		return nil, fmt.Errorf("invalid target_path: forbidden character in %q", req.TargetPath)
+	}
+	targetRel := filepath.ToSlash(rawTarget)
 	if targetRel == "" {
 		targetRel = relPath
 	}
@@ -124,8 +132,11 @@ func (s *ReviewService) RestoreBackup(ctx context.Context, profileID, actor stri
 			localFs := review.FormatRemoteFs(localPath)
 			remoteFs := review.FormatRemoteFs(remotePath)
 			ok, err := s.Client.CopyFile(ctx, localFs, targetRel, remoteFs, targetRel)
-			if err != nil || !ok {
+			if err != nil {
 				return nil, fmt.Errorf("restored locally, but failed mirroring to remote: %w", err)
+			}
+			if !ok {
+				return nil, fmt.Errorf("restored locally, but failed mirroring to remote: copy returned false")
 			}
 			mirrored = true
 		}
@@ -146,12 +157,17 @@ func (s *ReviewService) RestoreBackup(ctx context.Context, profileID, actor stri
 			localFs := review.FormatRemoteFs(localPath)
 			remoteFs := review.FormatRemoteFs(remotePath)
 			ok, err := s.Client.CopyFile(ctx, remoteFs, targetRel, localFs, targetRel)
-			if err != nil || !ok {
+			if err != nil {
 				return nil, fmt.Errorf("restored remotely, but failed mirroring to local: %w", err)
+			}
+			if !ok {
+				return nil, fmt.Errorf("restored remotely, but failed mirroring to local: copy returned false")
 			}
 			if req.TouchModTime {
 				now := time.Now()
-				_ = os.Chtimes(dstAbs, now, now)
+				if err := os.Chtimes(dstAbs, now, now); err != nil {
+					return nil, fmt.Errorf("mirrored to local, but failed updating modification time: %w", err)
+				}
 			}
 			mirrored = true
 		}
