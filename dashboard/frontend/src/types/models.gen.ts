@@ -1428,6 +1428,7 @@ export interface ReconnectResponse {
   status: string
   remote: string
   auth_url?: string
+  authorize_command?: string
   msg?: string
   error?: string
 }

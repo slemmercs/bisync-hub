@@ -13,7 +13,7 @@ Make the Docker/headless deployment of `bisync-hub` fully functional for OAuth r
   - **Scope**: `internal/core/client/remotes.go`, `internal/models/provider.go`, `internal/services/remote_wizard_create.go`, tests
   - **Verification**: `go test -count=1 ./internal/core/client ./internal/services -run "TestCreateRemote|TestRemoteWizard"`
 
-- [ ] Task 3 (Phase 2B): Backend Headless `ReconnectRemote` & `POST /api/remotes/{name}/token`
+- [x] Task 3 (Phase 2B): Backend Headless `ReconnectRemote` & `POST /api/remotes/{name}/token`
   - **Scope**: `internal/remoteauth/reconnect.go`, `internal/server/handlers_remotes_mgmt.go`, `internal/server/server.go`, tests
   - **Verification**: `go test -count=1 ./internal/remoteauth ./internal/server -run "TestReconnect|TestRemote"`
 
@@ -34,3 +34,4 @@ Make the Docker/headless deployment of `bisync-hub` fully functional for OAuth r
 - 2026-12-30: Created branch `fix/headless-docker-oauth-and-sync` and initialized plan with all 3 safeguards.
 - 2026-12-30: Completed Task 1 (Phase 1): exposed `is_headless` via `DiagnosticSystemInfo` and regenerated `models.gen.ts`.
 - 2026-12-30: Completed Task 2 (Phase 2A): added `CreateRemoteWithResponse`, `nonInteractive` default for headless/token creates, OAuth token JSON validation, and multi-step `config_state` handling.
+- 2026-12-30: Completed Task 3 (Phase 2B): added headless `ReconnectRemote` (`headless_required` + `authorize_command`), `SubmitToken`, and `POST /api/remotes/{name}/token`.
