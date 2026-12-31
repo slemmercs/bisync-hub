@@ -117,17 +117,70 @@ jobs:
             echo "value=dev" >> "$GITHUB_OUTPUT"
           fi
 
+      - name: Split Primary and Alias Tags
+        id: tags
+        env:
+          ALL_TAGS: ${{ steps.meta.outputs.tags }}
+        run: |
+          primary=""
+          aliases=""
+          while IFS= read -r tag; do
+            [[ -z "$tag" ]] && continue
+            if [[ -z "$primary" ]]; then
+              primary="$tag"
+            else
+              aliases+="${tag}"$'\n'
+            fi
+          done <<< "$ALL_TAGS"
+          echo "primary=${primary}" >> "$GITHUB_OUTPUT"
+          {
+            echo "aliases<<EOF"
+            printf '%s' "$aliases"
+            echo "EOF"
+          } >> "$GITHUB_OUTPUT"
+
       - name: Build and Push Multi-Arch Image
+        id: build
         uses: docker/build-push-action@v7
         with:
           context: .
           file: deploy/docker/Dockerfile
           platforms: linux/amd64,linux/arm64
           push: true
-          tags: ${{ steps.meta.outputs.tags }}
+          tags: ${{ steps.tags.outputs.primary }}
           labels: ${{ steps.meta.outputs.labels }}
           build-args: |
             APP_VERSION=${{ steps.version.outputs.value }}
           cache-from: |
             type=gha,scope=amd64
             type=gha,scope=arm64
+
+      # Push alias tags via imagetools create after the primary index push to avoid
+      # GHCR eventual-consistency races ("blob unknown to registry") on in-toto
+      # attestation blobs when BuildKit pushes multiple tags sequentially.
+      - name: Promote Alias Tags
+        if: steps.tags.outputs.aliases != ''
+        env:
+          PRIMARY_TAG: ${{ steps.tags.outputs.primary }}
+          IMAGE_DIGEST: ${{ steps.build.outputs.digest }}
+          ALIAS_TAGS: ${{ steps.tags.outputs.aliases }}
+        run: |
+          set -euo pipefail
+          image_repo="${PRIMARY_TAG%:*}"
+          source_ref="${image_repo}@${IMAGE_DIGEST}"
+          while IFS= read -r tag; do
+            [[ -z "$tag" ]] && continue
+            echo "Promoting ${tag} -> ${source_ref}"
+            for attempt in 1 2 3 4; do
+              if docker buildx imagetools create --tag "$tag" "$source_ref"; then
+                break
+              fi
+              if [[ "$attempt" -eq 4 ]]; then
+                echo "::error::Failed to promote alias tag ${tag} after ${attempt} attempts"
+                exit 1
+              fi
+              delay=$((attempt * 5))
+              echo "GHCR propagation retry for ${tag} in ${delay}s (attempt $((attempt + 1))/4)..."
+              sleep "$delay"
+            done
+          done <<< "$ALIAS_TAGS"
