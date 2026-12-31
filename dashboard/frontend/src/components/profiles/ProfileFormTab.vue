@@ -119,7 +119,7 @@ const originalRemoteInfo = computed(() => {
 })
 
 const isSwitchingEncryption = computed(() => {
-  if (props.isCreate) return false
+  if (props.isCreate || isOneWayCopy.value) return false
   const origType = (originalRemoteInfo.value?.type || '').toLowerCase()
   const newType = (selectedRemoteInfo.value?.type || '').toLowerCase()
   const origEncrypted = origType === 'crypt'
@@ -132,7 +132,7 @@ const hasSyncBaseline = computed(() => !props.isCreate && profileHasSyncBaseline
 const baselineExcludes = computed(() => props.profile.exclude_patterns || [])
 
 const isModifyingExcludesWithBaseline = computed(() => {
-  if (!hasSyncBaseline.value) return false
+  if (!hasSyncBaseline.value || isOneWayCopy.value) return false
   return hasExcludeChanges(baselineExcludes.value, splitExcludePatterns(excludeInput.value))
 })
 

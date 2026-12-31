@@ -172,3 +172,39 @@ func TestResyncGate_NilTicketAuthorityFailsClosed(t *testing.T) {
 		t.Fatalf("expected ErrInvalidConfirmationToken from TriggerSyncWithOptions, got: %v", err)
 	}
 }
+
+func TestResyncGate_OneWayCopyBypassesGate(t *testing.T) {
+	tmp := t.TempDir()
+	store, err := profiles.NewStore(filepath.Join(tmp, "profiles.json"), "")
+	if err != nil {
+		t.Fatalf("failed to create store: %v", err)
+	}
+	svc := profiles.NewService(store, nil, nil)
+	_, err = svc.Create(context.Background(), &profiles.Profile{
+		ID:         "p_copy_gate",
+		Name:       "Copy Gate",
+		Remote:     "b2",
+		RemotePath: "archive",
+		LocalPath:  filepath.Join(tmp, "src"),
+		EngineMode: profiles.EngineModeOneWayCopy,
+		Enabled:    true,
+	})
+	if err != nil {
+		t.Fatalf("failed to create profile: %v", err)
+	}
+
+	opts := profiles.SyncOptions{
+		Resync: true,
+		DryRun: false,
+	}
+	resp, err := svc.CheckResyncGate(context.Background(), "p_copy_gate", &opts)
+	if err != nil || resp != nil {
+		t.Fatalf("expected one_way_copy to bypass resync gate, got resp=%+v err=%v", resp, err)
+	}
+	if opts.Resync {
+		t.Fatal("expected opts.Resync to be cleared for one_way_copy")
+	}
+	if opts.DryRun {
+		t.Fatal("expected opts.DryRun to remain false for one_way_copy")
+	}
+}

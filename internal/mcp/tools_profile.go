@@ -14,16 +14,17 @@ import (
 func (s *Server) registerProfileTools() {
 	s.mcpServer.AddTool(
 		mcp.NewTool("bisync_create_profile",
-			mcp.WithDescription("Create a new bidirectional synchronization profile with path validation"),
+			mcp.WithDescription("Create a new synchronization profile (bisync or one_way_copy) with path validation"),
 			mcp.WithString("name", mcp.Required(), mcp.Description("Human-readable profile name")),
 			mcp.WithString("remote", mcp.Required(), mcp.Description("Configured remote target name (or 'local', e.g. 'drive', 'backup')")),
 			mcp.WithString("local_path", mcp.Required(), mcp.Description("Local filesystem directory path")),
 			mcp.WithString("remote_path", mcp.Description("Optional remote subdirectory path")),
+			mcp.WithString("engine_mode", mcp.Description("Sync engine mode: 'bisync' (default, two-way) or 'one_way_copy' (additive, never deletes destination)")),
 			mcp.WithString("schedule", mcp.Description("Sync schedule interval preset: 'manual', '15m', '30m', '1h', '4h', 'daily' (default: 'manual')")),
-			mcp.WithString("conflict_mode", mcp.Description("Conflict resolution mode: 'path1', 'path2', 'newer', 'older', 'larger', 'smaller'")),
-			mcp.WithString("review_mode", mcp.Description("Review mode for operations: 'disabled', 'deletions', 'conflicts', 'all' (default: 'disabled')")),
-			mcp.WithString("compare_mode", mcp.Description("Comparison mode: 'size,modtime', 'size,modtime,checksum', 'checksum', 'modtime'")),
-			mcp.WithNumber("max_delete", mcp.Description("Max allowable deletion percentage before triggering safety abort")),
+			mcp.WithString("conflict_mode", mcp.Description("Conflict resolution mode (bisync only): 'path1', 'path2', 'newer', 'older', 'larger', 'smaller'")),
+			mcp.WithString("review_mode", mcp.Description("Review mode for operations (bisync only): 'disabled', 'deletions', 'conflicts', 'all' (default: 'disabled')")),
+			mcp.WithString("compare_mode", mcp.Description("Comparison mode (bisync only): 'size,modtime', 'size,modtime,checksum', 'checksum', 'modtime'")),
+			mcp.WithNumber("max_delete", mcp.Description("Max allowable deletion percentage before triggering safety abort (bisync only)")),
 		),
 		s.handleCreateProfile,
 	)
@@ -36,11 +37,12 @@ func (s *Server) registerProfileTools() {
 			mcp.WithString("remote", mcp.Description("Updated remote target name")),
 			mcp.WithString("local_path", mcp.Description("Updated local directory path")),
 			mcp.WithString("remote_path", mcp.Description("Updated remote subdirectory path")),
+			mcp.WithString("engine_mode", mcp.Description("Updated sync engine mode: 'bisync' or 'one_way_copy'")),
 			mcp.WithString("schedule", mcp.Description("Updated sync schedule interval preset: 'manual', '15m', '30m', '1h', '4h', 'daily'")),
-			mcp.WithString("conflict_mode", mcp.Description("Updated conflict resolution mode: 'path1', 'path2', 'newer', 'older', 'larger', 'smaller'")),
-			mcp.WithString("review_mode", mcp.Description("Updated review mode: 'disabled', 'deletions', 'conflicts', 'all'")),
-			mcp.WithString("compare_mode", mcp.Description("Updated comparison mode: 'size,modtime', 'size,modtime,checksum', 'checksum', 'modtime'")),
-			mcp.WithNumber("max_delete", mcp.Description("Updated max delete percentage threshold")),
+			mcp.WithString("conflict_mode", mcp.Description("Updated conflict resolution mode (bisync only): 'path1', 'path2', 'newer', 'older', 'larger', 'smaller'")),
+			mcp.WithString("review_mode", mcp.Description("Updated review mode (bisync only): 'disabled', 'deletions', 'conflicts', 'all'")),
+			mcp.WithString("compare_mode", mcp.Description("Updated comparison mode (bisync only): 'size,modtime', 'size,modtime,checksum', 'checksum', 'modtime'")),
+			mcp.WithNumber("max_delete", mcp.Description("Updated max delete percentage threshold (bisync only)")),
 			mcp.WithBoolean("enabled", mcp.Description("Enable or disable scheduled execution")),
 		),
 		s.handleUpdateProfile,
@@ -107,6 +109,11 @@ func (s *Server) handleCreateProfile(ctx context.Context, req mcp.CallToolReques
 		return mcp.NewToolResultError("remote_path contains prohibited path traversal sequence ('..')"), nil
 	}
 
+	engMode := strings.ToLower(strings.TrimSpace(req.GetString("engine_mode", "")))
+	if engMode != "" && !profiles.IsValidEngineMode(profiles.EngineMode(engMode)) {
+		return mcp.NewToolResultError(fmt.Sprintf("invalid engine_mode %q: must be one of 'bisync', 'one_way_copy'", engMode)), nil
+	}
+
 	sched := strings.TrimSpace(req.GetString("schedule", ""))
 	if sched != "" && !profiles.IsValidSchedule(sched) {
 		return mcp.NewToolResultError(fmt.Sprintf("invalid schedule %q: must be one of 'manual', '15m', '30m', '1h', '4h', 'daily'", sched)), nil
@@ -132,6 +139,7 @@ func (s *Server) handleCreateProfile(ctx context.Context, req mcp.CallToolReques
 		Remote:     cleanRemote,
 		LocalPath:  cleanLocal,
 		RemotePath: strings.Trim(req.GetString("remote_path", ""), "/\\ "),
+		EngineMode: profiles.EngineMode(engMode),
 		Schedule:   sched,
 		ReviewMode: profiles.ReviewMode(rMode),
 		Enabled:    true,
@@ -202,6 +210,12 @@ func (s *Server) handleUpdateProfile(ctx context.Context, req mcp.CallToolReques
 			return mcp.NewToolResultError("remote_path contains prohibited path traversal sequence ('..')"), nil
 		}
 		existing.RemotePath = remPath
+	}
+	if engMode := strings.ToLower(strings.TrimSpace(req.GetString("engine_mode", ""))); engMode != "" {
+		if !profiles.IsValidEngineMode(profiles.EngineMode(engMode)) {
+			return mcp.NewToolResultError(fmt.Sprintf("invalid engine_mode %q: must be one of 'bisync', 'one_way_copy'", engMode)), nil
+		}
+		existing.EngineMode = profiles.EngineMode(engMode)
 	}
 	if sched := strings.TrimSpace(req.GetString("schedule", "")); sched != "" {
 		if !profiles.IsValidSchedule(sched) {

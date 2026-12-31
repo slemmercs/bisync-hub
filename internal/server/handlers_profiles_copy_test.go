@@ -141,4 +141,24 @@ func TestHandleProfile_CopyCollisionAndModeTransition(t *testing.T) {
 		t.Fatalf("expected one_way_copy profile to bypass requires_resync gate, got %+v", syncResp)
 	}
 	waitForProfileIdle(t, svc, "p_base")
+
+	// 6. Never-synced one_way_copy profile also bypasses requires_resync gate on POST /api/action.
+	if err := svc.Store().UpdateStateFunc("p_base", func(st *profiles.OperationalState) {
+		st.LastSync = nil
+	}); err != nil {
+		t.Fatalf("failed to clear LastSync: %v", err)
+	}
+	actionBody, _ := json.Marshal(map[string]any{
+		"action":     "start_sync",
+		"profile_id": "p_base",
+	})
+	req = httptest.NewRequest(http.MethodPost, "/api/action", bytes.NewReader(actionBody))
+	rec = httptest.NewRecorder()
+	s.handleAction(rec, req)
+	var actionResp map[string]any
+	_ = json.Unmarshal(rec.Body.Bytes(), &actionResp)
+	if actionResp["requires_resync"] == true || actionResp["status"] == "requires_resync" {
+		t.Fatalf("expected POST /api/action start_sync on never-synced one_way_copy profile to bypass requires_resync gate, got %+v", actionResp)
+	}
+	waitForProfileIdle(t, svc, "p_base")
 }

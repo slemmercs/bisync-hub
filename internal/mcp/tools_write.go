@@ -63,6 +63,15 @@ func (s *Server) handleTriggerSync(ctx context.Context, req mcp.CallToolRequest)
 	force := req.GetBool("force", false)
 	token := req.GetString("confirmation_token", "")
 
+	// Non-bisync profiles (e.g., one_way_copy) ignore bisync-only resync/force flags
+	// and do not require high-blast-radius confirmation tickets for them.
+	if s.container != nil && s.container.ProfileService != nil {
+		if prof, pErr := s.container.ProfileService.Get(profileID); pErr == nil && prof != nil && prof.EffectiveEngineMode() != profiles.EngineModeBisync {
+			resync = false
+			force = false
+		}
+	}
+
 	// High blast-radius operations require confirmation
 	if (resync || force) && !dryRun {
 		if token == "" {

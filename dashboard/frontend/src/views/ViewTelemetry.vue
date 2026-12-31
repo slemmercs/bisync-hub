@@ -9,6 +9,19 @@
         <span v-if="activeProfile" class="text-[11px] font-mono px-2 py-0.5 rounded bg-carbon-elevated text-electric-blue border border-carbon-border ml-1">
           {{ activeProfile.name }}
         </span>
+        <span
+          v-if="activeProfile"
+          class="text-[11px] font-mono px-2 py-0.5 rounded border flex items-center gap-1 font-semibold"
+          :class="
+            isOneWayCopy
+              ? 'bg-emerald-950/60 border-emerald-700/70 text-emerald-300'
+              : 'bg-electric-950/60 border-electric-700/70 text-electric-300'
+          "
+          :title="isOneWayCopy ? 'One-Way Copy (additive, never deletes destination)' : 'Two-Way Bisync'"
+        >
+          <i :class="isOneWayCopy ? 'pi pi-arrow-right' : 'pi pi-arrows-h'" class="text-[10px]"></i>
+          {{ isOneWayCopy ? 'Copy' : 'Bisync' }}
+        </span>
       </div>
 
       <div class="flex flex-wrap items-center gap-2">
@@ -34,8 +47,8 @@
           <span class="truncate">{{ actionLoading === 'dry_run' ? 'Simulating...' : (activeProfileLabel ? `Dry Run (${activeProfileLabel})` : 'Dry Run') }}</span>
         </button>
 
-        <!-- More Actions ▾ Split Dropdown -->
-        <div ref="moreActionsRef" class="relative inline-block text-left">
+        <!-- More Actions ▾ Split Dropdown (bisync-only: resync & force) -->
+        <div v-if="!isOneWayCopy" ref="moreActionsRef" class="relative inline-block text-left">
           <button
             type="button"
             @click.stop="showMoreActions = !showMoreActions"
@@ -135,7 +148,11 @@
       </div>
       <div class="bg-carbon-surface p-4 rounded-2xl border border-carbon-border">
         <span class="text-slate-500 block uppercase tracking-wider text-[10px] font-bold mb-1">Schedule & Mode</span>
-        <span class="text-white font-semibold">{{ activeProfile?.schedule || 'manual' }} (Review: {{ activeProfile?.review_mode || 'deletions' }})</span>
+        <span class="text-white font-semibold">
+          {{ activeProfile?.schedule || 'manual' }}
+          <template v-if="isOneWayCopy"> (One-Way Copy)</template>
+          <template v-else> (Review: {{ activeProfile?.review_mode || 'deletions' }})</template>
+        </span>
       </div>
     </div>
 
@@ -180,6 +197,7 @@ onUnmounted(() => {
 
 const activeProfile = computed(() => profilesStore.activeProfile)
 const activeProfileLabel = computed(() => activeProfile.value?.name || activeProfile.value?.id || '')
+const isOneWayCopy = computed(() => activeProfile.value?.engine_mode === 'one_way_copy')
 const isSyncing = computed(() => telemetryStore.isSyncing)
 
 const actionLoading = ref<string | null>(null)
