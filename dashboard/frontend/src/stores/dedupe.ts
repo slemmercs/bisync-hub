@@ -293,7 +293,12 @@ export const useDedupeStore = defineStore('dedupe', () => {
     }
 
     try {
-      const res = await api.post<DedupeBatchApplyResponse>('/api/remotes/dedupe/batch', payload)
+      let res = await api.post<DedupeBatchApplyResponse>('/api/remotes/dedupe/batch', payload)
+      const token = (res as { ticket_id?: string; token?: string }).ticket_id || (res as { token?: string }).token
+      if (res && res.status === 'confirmation_required' && token) {
+        payload.confirmation_token = token
+        res = await api.post<DedupeBatchApplyResponse>('/api/remotes/dedupe/batch', payload)
+      }
       if (res.status === 'error') {
         const errMsg = res.error || (res.errors && res.errors[0]) || 'Batch apply failed'
         error.value = errMsg

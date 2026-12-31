@@ -50,15 +50,34 @@ func TestHandleRemoteDedupeBatch_Success(t *testing.T) {
 	body, _ := json.Marshal(payload)
 	req := httptest.NewRequest(http.MethodPost, "/api/remotes/dedupe/batch", bytes.NewReader(body))
 	w := httptest.NewRecorder()
-
 	s.Mux.ServeHTTP(w, req)
 
 	if w.Code != http.StatusOK {
 		t.Fatalf("expected status 200, got %d: %s", w.Code, w.Body.String())
 	}
+	var challenge models.DedupeBatchApplyResponse
+	if err := json.Unmarshal(w.Body.Bytes(), &challenge); err != nil {
+		t.Fatalf("failed to decode challenge response: %v", err)
+	}
+	if challenge.Status != "confirmation_required" || challenge.TicketID == "" {
+		t.Fatalf("expected confirmation_required with ticket_id, got: %+v", challenge)
+	}
+	if _, err := os.Stat(f2); err != nil {
+		t.Fatalf("expected file_b.txt to remain before confirmation, got err: %v", err)
+	}
+
+	payload.ConfirmationToken = challenge.TicketID
+	body2, _ := json.Marshal(payload)
+	req2 := httptest.NewRequest(http.MethodPost, "/api/remotes/dedupe/batch", bytes.NewReader(body2))
+	w2 := httptest.NewRecorder()
+	s.Mux.ServeHTTP(w2, req2)
+
+	if w2.Code != http.StatusOK {
+		t.Fatalf("expected status 200, got %d: %s", w2.Code, w2.Body.String())
+	}
 
 	var res models.DedupeBatchApplyResponse
-	if err := json.Unmarshal(w.Body.Bytes(), &res); err != nil {
+	if err := json.Unmarshal(w2.Body.Bytes(), &res); err != nil {
 		t.Fatalf("failed to decode response: %v", err)
 	}
 	if res.Status != "success" || res.SuccessCount != 2 {

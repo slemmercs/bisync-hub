@@ -9,8 +9,8 @@ Remediate all actionable hardening items tracked in `GHSA-9x3w-vw22-69q4` on bra
   - **Scope**: `internal/services/remote_wizard_create.go`, `internal/services/crypt_service.go`, `internal/services/hasher_service.go`, `internal/services/remote_target_policy.go`, `internal/services/remote_target_policy_test.go`
   - **Verification**: `go test -count=1 ./internal/services -run "TestCreateRemote|TestWrapRemoteInCrypt|TestWrapRemoteInHasher"`
 
-- [ ] Task 2: Harden `Dedupe` arguments, path confinement, and batch confirmation (`SEC-02`)
-  - **Scope**: `internal/core/client/fs_ops.go`, `internal/server/handlers_dedupe.go`, `internal/services/dedupe_service.go`, `internal/mcp/tools_dedupe.go`, adjacent `*_test.go`
+- [x] Task 2: Harden `Dedupe` arguments, path confinement, and batch confirmation (`SEC-02`)
+  - **Scope**: `internal/core/client/fs_ops.go`, `internal/core/client/dedupe_security_test.go`, `internal/models/api_dedupe.go`, `internal/server/handlers_dedupe.go`, `internal/server/handlers_dedupe_test.go`, `internal/mcp/tools_dedupe.go`, `dashboard/frontend/src/stores/dedupe.ts`
   - **Verification**: `go test -count=1 ./internal/core/client ./internal/services ./internal/server ./internal/mcp -run Dedupe`
 
 - [ ] Task 3: Unify `IsLocalRemote`, policy checks, and purge confirmation (`SEC-03`)
@@ -33,3 +33,4 @@ Remediate all actionable hardening items tracked in `GHSA-9x3w-vw22-69q4` on bra
 
 - 2026-12-31: Initialized branch `fix/security-audit-hardening` and plan from draft advisory `GHSA-9x3w-vw22-69q4`.
 - 2026-12-31: Completed Task 1 (`SEC-01`) — disallowed `local` remote creation and added recursive path-policy validation for `alias`, `crypt`, `hasher`, and virtual remote targets.
+- 2026-12-31: Completed Task 2 (`SEC-02`) — hardened `RcloneClient.Dedupe` with `--`, flag/control/traversal checks, enforced local jail & remote-name validation across HTTP and MCP dedupe handlers, and added confirmation-ticket gating to `POST /api/remotes/dedupe/batch`.
