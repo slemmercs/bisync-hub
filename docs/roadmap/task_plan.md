@@ -17,8 +17,8 @@ Remediate all actionable hardening items tracked in `GHSA-9x3w-vw22-69q4` on bra
   - **Scope**: `internal/services/explorer_jail.go`, `internal/services/explorer_purge.go`, `internal/services/explorer_service.go`, `internal/services/explorer_ops.go`, `internal/services/explorer_mkdir.go`, `internal/services/canary_service.go`, `internal/models/operations.go`, `internal/server/handlers_operations.go`, `internal/server/handlers_operations_test.go`
   - **Verification**: `go test -count=1 ./internal/services ./internal/server ./internal/mcp -run "Explorer|Purge|Canary|Operations"`
 
-- [ ] Task 4: Constrain `--filters-file` / `FiltersFilePath` (`SEC-04`)
-  - **Scope**: `internal/core/compiler/payload.go`, `internal/profiles/builder.go`, `internal/server/handlers_profiles_sync.go`, adjacent `*_test.go`
+- [x] Task 4: Constrain `--filters-file` / `FiltersFilePath` (`SEC-04`)
+  - **Scope**: `internal/core/compiler/payload.go`, `internal/core/compiler/filters_security_test.go`, `internal/profiles/builder.go`, `internal/server/handlers_profiles_sync.go`
   - **Verification**: `go test -count=1 ./internal/core/compiler ./internal/profiles ./internal/server -run "Filter|Compile"`
 
 - [ ] Task 5: Harden bare-metal secrets (`rclone-daemon.service`, `bisync.env`) and `Dispatcher.SendWebhook` (`SEC-05`, `SEC-06`)
@@ -35,3 +35,4 @@ Remediate all actionable hardening items tracked in `GHSA-9x3w-vw22-69q4` on bra
 - 2026-12-31: Completed Task 1 (`SEC-01`) — disallowed `local` remote creation and added recursive path-policy validation for `alias`, `crypt`, `hasher`, and virtual remote targets.
 - 2026-12-31: Completed Task 2 (`SEC-02`) — hardened `RcloneClient.Dedupe` with `--`, flag/control/traversal checks, enforced local jail & remote-name validation across HTTP and MCP dedupe handlers, and added confirmation-ticket gating to `POST /api/remotes/dedupe/batch`.
 - 2026-12-31: Completed Task 3 (`SEC-03`) — unified `IsLocalRemote` + `ResolveLocalJailPath` + `remoteauth.ValidateRemoteName` in `PurgeDir`/`GetPublicLink`/`CanaryService`, moved `ValidateLocalPolicy` into `ExplorerService`, and gated `POST /api/operations/purge` behind confirmation tickets.
+- 2026-12-31: Completed Task 4 (`SEC-04`) — added `compiler.ValidateFiltersFilePath` enforcing control-char/hyphen/traversal/symlink/protected-dir (`/etc`, `~/.ssh`, `~/.config/rclone`) checks across `CompileBisyncPayload`, `CompileCopyPayload`, `profiles/builder.go`, and `validateProfilePathsAndFlags`.

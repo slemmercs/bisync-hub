@@ -5,7 +5,51 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+
+	"github.com/slemmercs/bisync-hub/internal/core/pathguard"
 )
+
+// ValidateFiltersFilePath validates and normalizes a --filters-file path,
+// rejecting control characters, leading hyphens, traversal segments, and
+// protected control-plane directories.
+func ValidateFiltersFilePath(ff string) (string, error) {
+	if strings.ContainsAny(ff, "\r\n\x00") {
+		return "", fmt.Errorf("invalid filters-file %q: control character forbidden", ff)
+	}
+	trimmed := strings.TrimSpace(ff)
+	if trimmed == "" {
+		return "", nil
+	}
+	if strings.HasPrefix(trimmed, "-") {
+		return "", fmt.Errorf("invalid filters-file %q: leading hyphen forbidden", ff)
+	}
+	for _, seg := range strings.Split(filepath.ToSlash(trimmed), "/") {
+		if seg == ".." {
+			return "", fmt.Errorf("invalid filters-file %q: path traversal forbidden", ff)
+		}
+	}
+	norm, err := pathguard.NormalizePath(trimmed)
+	if err != nil || norm == "" {
+		return "", fmt.Errorf("invalid filters-file %q: unable to normalize path", ff)
+	}
+	if resolved, rErr := filepath.EvalSymlinks(norm); rErr == nil {
+		for _, seg := range strings.Split(filepath.ToSlash(resolved), "/") {
+			if seg == ".." {
+				return "", fmt.Errorf("invalid filters-file %q: symlink target traversal forbidden", ff)
+			}
+		}
+		norm = resolved
+	}
+	protected := pathguard.ProtectedDirsFromConfig("", "", "", "")
+	protected = append(protected, "/etc")
+	if home, hErr := os.UserHomeDir(); hErr == nil && home != "" {
+		protected = append(protected, filepath.Join(home, ".ssh"))
+	}
+	if err := pathguard.ValidateLocalPathPolicy(norm, protected, nil); err != nil {
+		return "", fmt.Errorf("invalid filters-file %q: %w", ff, err)
+	}
+	return norm, nil
+}
 
 // CompileBisyncPayload translates CLI arguments into /sync/bisync parameters.
 // If any unrecognized or disallowed flags are encountered, it fails closed with an error.
@@ -72,16 +116,13 @@ func CompileBisyncPayload(
 		}
 	}
 
-	// Ensure filtersFile is an absolute path if explicitly provided and free of path traversal
+	// Ensure filtersFile is normalized, free of path traversal, and outside protected directories
 	if ff, ok := bisyncParams["filtersFile"].(string); ok && ff != "" {
-		for _, seg := range strings.Split(filepath.ToSlash(ff), "/") {
-			if seg == ".." {
-				return nil, fmt.Errorf("invalid filters-file %q: path traversal forbidden", ff)
-			}
+		validated, err := ValidateFiltersFilePath(ff)
+		if err != nil {
+			return nil, err
 		}
-		if abs, err := filepath.Abs(ff); err == nil {
-			bisyncParams["filtersFile"] = abs
-		}
+		bisyncParams["filtersFile"] = validated
 	}
 
 	if len(compiled.Filter) > 0 {
@@ -141,22 +182,9 @@ func CompileCopyPayload(
 		filterMap[k] = v
 	}
 	if ff, ok := compiled.Params["filtersFile"].(string); ok && ff != "" {
-		for _, seg := range strings.Split(filepath.ToSlash(ff), "/") {
-			if seg == ".." {
-				return nil, fmt.Errorf("invalid filters-file %q: path traversal forbidden", ff)
-			}
-		}
-		absFF := ff
-		if abs, err := filepath.Abs(ff); err == nil {
-			absFF = abs
-		}
-		if resolved, err := filepath.EvalSymlinks(absFF); err == nil {
-			for _, seg := range strings.Split(filepath.ToSlash(resolved), "/") {
-				if seg == ".." {
-					return nil, fmt.Errorf("invalid filters-file %q: symlink target traversal forbidden", ff)
-				}
-			}
-			absFF = resolved
+		absFF, err := ValidateFiltersFilePath(ff)
+		if err != nil {
+			return nil, err
 		}
 		filterMap["FilterFrom"] = []string{absFF}
 	}

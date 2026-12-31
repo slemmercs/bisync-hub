@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/slemmercs/bisync-hub/internal/config"
+	"github.com/slemmercs/bisync-hub/internal/core/compiler"
 )
 
 // ResolveFlags resolves the effective operational configuration for a profile
@@ -109,7 +110,11 @@ func BuildCLIArgs(p *Profile, globals config.GlobalDefaults, overrides *Executio
 		args = append(args, "--compare", effective.CompareMode)
 	}
 	// Default internal exclusions: protect system metadata and internal review backup staging
-	args = appendExcludesAndFilters(args, p, effective)
+	var fErr error
+	args, fErr = appendExcludesAndFilters(args, p, effective)
+	if fErr != nil {
+		return nil, fmt.Errorf("failed to validate filters file for profile %q: %w", p.ID, fErr)
+	}
 	if effective.RemoveEmptyDirs {
 		args = append(args, "--remove-empty-dirs")
 	}
@@ -146,7 +151,11 @@ func BuildCopyArgs(p *Profile, globals config.GlobalDefaults, overrides *Executi
 		args = append(args, "--dry-run")
 	}
 
-	args = appendExcludesAndFilters(args, p, effective)
+	var fErr error
+	args, fErr = appendExcludesAndFilters(args, p, effective)
+	if fErr != nil {
+		return nil, fmt.Errorf("failed to validate filters file for profile %q: %w", p.ID, fErr)
+	}
 	if effective.CreateEmptyDirs {
 		args = append(args, "--create-empty-src-dirs")
 	}
@@ -167,7 +176,7 @@ func BuildCopyArgs(p *Profile, globals config.GlobalDefaults, overrides *Executi
 	return args, nil
 }
 
-func appendExcludesAndFilters(args []string, p *Profile, effective ResolvedFlags) []string {
+func appendExcludesAndFilters(args []string, p *Profile, effective ResolvedFlags) ([]string, error) {
 	hasReviewBackupsExclude := false
 	hasPersonalVaultExclude := false
 	for _, pattern := range effective.ExcludePatterns {
@@ -192,9 +201,13 @@ func appendExcludesAndFilters(args []string, p *Profile, effective ResolvedFlags
 		}
 	}
 	if strings.TrimSpace(effective.FiltersFilePath) != "" {
-		args = append(args, "--filters-file", strings.TrimSpace(effective.FiltersFilePath))
+		validated, err := compiler.ValidateFiltersFilePath(effective.FiltersFilePath)
+		if err != nil {
+			return nil, err
+		}
+		args = append(args, "--filters-file", validated)
 	}
-	return args
+	return args, nil
 }
 
 func isOneDriveProfile(p *Profile, providerOpts map[string]string) bool {
