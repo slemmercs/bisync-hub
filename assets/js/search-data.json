@@ -911,7 +911,7 @@
   },"130": {
     "doc": "Technical Reference",
     "title": "SafetySettings",
-    "content": "SafetySettings defines thresholds that trigger safeguards. | Property Key | Type | Description | . | delete_threshold_pct | float64 | Deletion percentage limit (e.g. 10.0 = 10%) that triggers review or abort. | . | failure_threshold | int | Consecutive failures (e.g. 3) before alerting or pausing scheduled runs. | . | canary_validation | bool | Require RCLONE_TEST canary files on both sides before mutating data. | . | deep_verify_after_sync | bool | Run parity / cryptcheck verification after each successful sync. | . ",
+    "content": "SafetySettings defines thresholds that trigger safeguards. | Property Key | Type | Description | . | delete_threshold_pct | float64 | Deletion percentage limit (e.g. 10.0 = 10%) that triggers review or abort. | . | failure_threshold | int | Consecutive failures (e.g. 3) before alerting or pausing scheduled runs. | . | canary_validation | bool | Require RCLONE_TEST canary files on both sides before mutating data. | . | deep_verify_after_sync | bool | Run parity / cryptcheck verification after each successful sync. | . | integrity_audit_schedule | string | Optional periodic integrity audit cadence: disabled, daily, weekly, monthly. | . ",
     "url": "/bisync-hub/technical-reference.html#safetysettings",
     
     "relUrl": "/technical-reference.html#safetysettings"
