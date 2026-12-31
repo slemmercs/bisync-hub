@@ -10,8 +10,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/slemmercs/rclone-bisync/internal/models"
-	"github.com/slemmercs/rclone-bisync/internal/selfcheck"
+	"github.com/slemmercs/bisync-hub/internal/models"
+	"github.com/slemmercs/bisync-hub/internal/selfcheck"
 )
 
 func TestSelfCheck_JSONAndExitCodes(t *testing.T) {

@@ -6,10 +6,10 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/slemmercs/rclone-bisync/internal/core/logger"
-	"github.com/slemmercs/rclone-bisync/internal/core/security"
-	"github.com/slemmercs/rclone-bisync/internal/models"
-	"github.com/slemmercs/rclone-bisync/internal/transfer"
+	"github.com/slemmercs/bisync-hub/internal/core/logger"
+	"github.com/slemmercs/bisync-hub/internal/core/security"
+	"github.com/slemmercs/bisync-hub/internal/models"
+	"github.com/slemmercs/bisync-hub/internal/transfer"
 )
 
 func (s *Server) handleTransferDryRun(w http.ResponseWriter, r *http.Request) {

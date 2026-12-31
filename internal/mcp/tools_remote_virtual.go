@@ -7,8 +7,8 @@ import (
 	"strings"
 
 	"github.com/mark3labs/mcp-go/mcp"
-	"github.com/slemmercs/rclone-bisync/internal/models"
-	"github.com/slemmercs/rclone-bisync/internal/profiles"
+	"github.com/slemmercs/bisync-hub/internal/models"
+	"github.com/slemmercs/bisync-hub/internal/profiles"
 )
 
 func (s *Server) registerVirtualRemoteTools() {

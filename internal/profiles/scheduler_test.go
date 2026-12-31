@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/slemmercs/rclone-bisync/internal/core/client"
+	"github.com/slemmercs/bisync-hub/internal/core/client"
 )
 
 func TestParseSchedule(t *testing.T) {

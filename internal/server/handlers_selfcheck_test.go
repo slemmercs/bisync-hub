@@ -12,9 +12,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/slemmercs/rclone-bisync/internal/app"
-	"github.com/slemmercs/rclone-bisync/internal/config"
-	"github.com/slemmercs/rclone-bisync/internal/models"
+	"github.com/slemmercs/bisync-hub/internal/app"
+	"github.com/slemmercs/bisync-hub/internal/config"
+	"github.com/slemmercs/bisync-hub/internal/models"
 )
 
 func TestHandleSelfCheck_GetAndExport(t *testing.T) {

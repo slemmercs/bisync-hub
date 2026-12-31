@@ -5,8 +5,8 @@ import (
 	"log/slog"
 	"net/http"
 
-	"github.com/slemmercs/rclone-bisync/internal/config"
-	"github.com/slemmercs/rclone-bisync/internal/models"
+	"github.com/slemmercs/bisync-hub/internal/config"
+	"github.com/slemmercs/bisync-hub/internal/models"
 )
 
 // Config type aliases pointing to models for backward compatibility.

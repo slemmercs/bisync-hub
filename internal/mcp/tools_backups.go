@@ -7,9 +7,9 @@ import (
 	"time"
 
 	"github.com/mark3labs/mcp-go/mcp"
-	"github.com/slemmercs/rclone-bisync/internal/engine/review"
-	"github.com/slemmercs/rclone-bisync/internal/models"
-	"github.com/slemmercs/rclone-bisync/internal/services"
+	"github.com/slemmercs/bisync-hub/internal/engine/review"
+	"github.com/slemmercs/bisync-hub/internal/models"
+	"github.com/slemmercs/bisync-hub/internal/services"
 )
 
 func (s *Server) registerBackupTools() {

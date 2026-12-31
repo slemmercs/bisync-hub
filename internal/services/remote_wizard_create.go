@@ -7,11 +7,11 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/slemmercs/rclone-bisync/internal/audit"
-	"github.com/slemmercs/rclone-bisync/internal/core/notifier"
-	"github.com/slemmercs/rclone-bisync/internal/core/security"
-	"github.com/slemmercs/rclone-bisync/internal/models"
-	"github.com/slemmercs/rclone-bisync/internal/profiles"
+	"github.com/slemmercs/bisync-hub/internal/audit"
+	"github.com/slemmercs/bisync-hub/internal/core/notifier"
+	"github.com/slemmercs/bisync-hub/internal/core/security"
+	"github.com/slemmercs/bisync-hub/internal/models"
+	"github.com/slemmercs/bisync-hub/internal/profiles"
 )
 
 // hasPathTraversal checks if any path segment contains ".." before or after cleaning, or escapes root.

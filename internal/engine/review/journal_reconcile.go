@@ -1,7 +1,7 @@
 package review
 
 import (
-	"github.com/slemmercs/rclone-bisync/internal/models"
+	"github.com/slemmercs/bisync-hub/internal/models"
 )
 
 // ReconcileSessionWithWAL reconciles an interrupted session using its WAL entries.

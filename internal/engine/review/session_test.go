@@ -3,7 +3,7 @@ package review
 import (
 	"testing"
 
-	"github.com/slemmercs/rclone-bisync/internal/models"
+	"github.com/slemmercs/bisync-hub/internal/models"
 )
 
 func TestSessionFSM_Transitions(t *testing.T) {

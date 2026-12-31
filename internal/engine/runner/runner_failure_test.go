@@ -11,14 +11,14 @@ import (
 	"testing"
 	"time"
 
-	"github.com/slemmercs/rclone-bisync/internal/config"
-	"github.com/slemmercs/rclone-bisync/internal/core/client"
-	"github.com/slemmercs/rclone-bisync/internal/core/lock"
-	"github.com/slemmercs/rclone-bisync/internal/core/logger"
-	"github.com/slemmercs/rclone-bisync/internal/core/state"
-	"github.com/slemmercs/rclone-bisync/internal/engine"
-	"github.com/slemmercs/rclone-bisync/internal/engine/review"
-	"github.com/slemmercs/rclone-bisync/internal/models"
+	"github.com/slemmercs/bisync-hub/internal/config"
+	"github.com/slemmercs/bisync-hub/internal/core/client"
+	"github.com/slemmercs/bisync-hub/internal/core/lock"
+	"github.com/slemmercs/bisync-hub/internal/core/logger"
+	"github.com/slemmercs/bisync-hub/internal/core/state"
+	"github.com/slemmercs/bisync-hub/internal/engine"
+	"github.com/slemmercs/bisync-hub/internal/engine/review"
+	"github.com/slemmercs/bisync-hub/internal/models"
 )
 
 func TestSyncRunner_NewSyncRunnerNilConfig(t *testing.T) {

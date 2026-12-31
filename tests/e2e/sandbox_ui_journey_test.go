@@ -17,12 +17,12 @@ import (
 	"time"
 
 	"github.com/chromedp/chromedp"
-	"github.com/slemmercs/rclone-bisync/internal/config"
-	"github.com/slemmercs/rclone-bisync/internal/core/client"
-	"github.com/slemmercs/rclone-bisync/internal/models"
-	"github.com/slemmercs/rclone-bisync/internal/profiles"
-	"github.com/slemmercs/rclone-bisync/internal/server"
-	"github.com/slemmercs/rclone-bisync/internal/services"
+	"github.com/slemmercs/bisync-hub/internal/config"
+	"github.com/slemmercs/bisync-hub/internal/core/client"
+	"github.com/slemmercs/bisync-hub/internal/models"
+	"github.com/slemmercs/bisync-hub/internal/profiles"
+	"github.com/slemmercs/bisync-hub/internal/server"
+	"github.com/slemmercs/bisync-hub/internal/services"
 )
 
 type sandboxHarness struct {

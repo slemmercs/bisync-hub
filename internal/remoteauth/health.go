@@ -6,7 +6,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/slemmercs/rclone-bisync/internal/models"
+	"github.com/slemmercs/bisync-hub/internal/models"
 )
 
 // OAuthCapableProviders lists cloud providers that use OAuth 2.0 authorization flows.

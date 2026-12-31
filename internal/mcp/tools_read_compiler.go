@@ -6,9 +6,9 @@ import (
 	"strings"
 
 	"github.com/mark3labs/mcp-go/mcp"
-	"github.com/slemmercs/rclone-bisync/internal/config"
-	"github.com/slemmercs/rclone-bisync/internal/core/compiler"
-	"github.com/slemmercs/rclone-bisync/internal/profiles"
+	"github.com/slemmercs/bisync-hub/internal/config"
+	"github.com/slemmercs/bisync-hub/internal/core/compiler"
+	"github.com/slemmercs/bisync-hub/internal/profiles"
 )
 
 func (s *Server) handleValidateFlags(_ context.Context, req mcp.CallToolRequest) (*mcp.CallToolResult, error) {

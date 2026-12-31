@@ -10,9 +10,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/slemmercs/rclone-bisync/internal/config"
-	"github.com/slemmercs/rclone-bisync/internal/core/client"
-	"github.com/slemmercs/rclone-bisync/internal/models"
+	"github.com/slemmercs/bisync-hub/internal/config"
+	"github.com/slemmercs/bisync-hub/internal/core/client"
+	"github.com/slemmercs/bisync-hub/internal/models"
 )
 
 // CanaryFilename is the standardized name of the safety canary file.

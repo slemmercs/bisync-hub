@@ -8,7 +8,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/slemmercs/rclone-bisync/internal/models"
+	"github.com/slemmercs/bisync-hub/internal/models"
 )
 
 // ListRemotes queries /config/listremotes to list configured cloud providers.

@@ -6,8 +6,8 @@ import (
 	"strings"
 
 	"github.com/mark3labs/mcp-go/mcp"
-	"github.com/slemmercs/rclone-bisync/internal/audit"
-	"github.com/slemmercs/rclone-bisync/internal/models"
+	"github.com/slemmercs/bisync-hub/internal/audit"
+	"github.com/slemmercs/bisync-hub/internal/models"
 )
 
 func (s *Server) registerExplorerOpsTools() {

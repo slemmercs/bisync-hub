@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/slemmercs/rclone-bisync/internal/config"
+	"github.com/slemmercs/bisync-hub/internal/config"
 )
 
 func TestResolveFlags_Inheritance(t *testing.T) {

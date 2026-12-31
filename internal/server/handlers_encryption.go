@@ -4,7 +4,7 @@ import (
 	"net/http"
 	"strings"
 
-	"github.com/slemmercs/rclone-bisync/internal/models"
+	"github.com/slemmercs/bisync-hub/internal/models"
 )
 
 // handleGetConfigEncryption reports the encryption status of rclone.conf.

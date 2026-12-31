@@ -4,9 +4,9 @@ import (
 	"fmt"
 	"path/filepath"
 
-	"github.com/slemmercs/rclone-bisync/internal/core/pathguard"
-	"github.com/slemmercs/rclone-bisync/internal/models"
-	"github.com/slemmercs/rclone-bisync/internal/services"
+	"github.com/slemmercs/bisync-hub/internal/core/pathguard"
+	"github.com/slemmercs/bisync-hub/internal/models"
+	"github.com/slemmercs/bisync-hub/internal/services"
 )
 
 func (s *Server) explorerPathPolicy() (protectedDirs, allowedRoots []string) {

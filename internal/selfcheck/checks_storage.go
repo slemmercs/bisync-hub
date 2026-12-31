@@ -8,9 +8,9 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/slemmercs/rclone-bisync/internal/audit"
-	"github.com/slemmercs/rclone-bisync/internal/core/preflight"
-	"github.com/slemmercs/rclone-bisync/internal/models"
+	"github.com/slemmercs/bisync-hub/internal/audit"
+	"github.com/slemmercs/bisync-hub/internal/core/preflight"
+	"github.com/slemmercs/bisync-hub/internal/models"
 )
 
 func checkSQLiteDatabases(ctx context.Context, opts Options) []models.SelfCheckItem {

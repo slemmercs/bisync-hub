@@ -12,11 +12,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/slemmercs/rclone-bisync/internal/audit"
-	"github.com/slemmercs/rclone-bisync/internal/config"
-	"github.com/slemmercs/rclone-bisync/internal/core/security"
-	"github.com/slemmercs/rclone-bisync/internal/profiles"
-	"github.com/slemmercs/rclone-bisync/internal/services"
+	"github.com/slemmercs/bisync-hub/internal/audit"
+	"github.com/slemmercs/bisync-hub/internal/config"
+	"github.com/slemmercs/bisync-hub/internal/core/security"
+	"github.com/slemmercs/bisync-hub/internal/profiles"
+	"github.com/slemmercs/bisync-hub/internal/services"
 )
 
 func setupTestServerWithProfiles(t *testing.T) (*Server, *profiles.Service) {

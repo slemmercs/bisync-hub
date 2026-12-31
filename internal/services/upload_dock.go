@@ -7,7 +7,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/slemmercs/rclone-bisync/internal/models"
+	"github.com/slemmercs/bisync-hub/internal/models"
 )
 
 // SyncStatusChecker defines the contract to inspect active synchronization runs.

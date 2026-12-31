@@ -9,7 +9,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/slemmercs/rclone-bisync/internal/models"
+	"github.com/slemmercs/bisync-hub/internal/models"
 )
 
 // Logger provides thread-safe structured logging with file and console sinks and automatic rotation.

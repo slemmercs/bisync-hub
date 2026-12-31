@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/slemmercs/rclone-bisync/internal/config"
+	"github.com/slemmercs/bisync-hub/internal/config"
 )
 
 func TestSyncActions_HeadlessDirectFallbackAndProcessGroupKill(t *testing.T) {

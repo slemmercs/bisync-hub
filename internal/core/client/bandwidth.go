@@ -7,7 +7,7 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/slemmercs/rclone-bisync/internal/models"
+	"github.com/slemmercs/bisync-hub/internal/models"
 )
 
 // SetBandwidthLimit sets a dynamic bandwidth limit via rclone RC core/bwlimit.

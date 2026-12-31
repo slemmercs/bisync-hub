@@ -5,7 +5,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/slemmercs/rclone-bisync/internal/config"
+	"github.com/slemmercs/bisync-hub/internal/config"
 )
 
 // ResolveFlags resolves the effective operational configuration for a profile

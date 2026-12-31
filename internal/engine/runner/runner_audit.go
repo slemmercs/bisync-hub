@@ -1,7 +1,7 @@
 package runner
 
 import (
-	"github.com/slemmercs/rclone-bisync/internal/audit"
+	"github.com/slemmercs/bisync-hub/internal/audit"
 )
 
 func (r *SyncRunner) recordAuditExecuted(runID string, jobID int, origin string, durationSec float64, filesSynced int, resync, force, dryRun bool) *audit.AuditRecord {

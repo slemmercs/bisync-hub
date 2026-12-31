@@ -12,12 +12,12 @@ import (
 	"strings"
 	"time"
 
-	"github.com/slemmercs/rclone-bisync/internal/config"
-	"github.com/slemmercs/rclone-bisync/internal/core/lock"
-	"github.com/slemmercs/rclone-bisync/internal/core/notifier"
-	"github.com/slemmercs/rclone-bisync/internal/core/preflight"
-	"github.com/slemmercs/rclone-bisync/internal/models"
-	"github.com/slemmercs/rclone-bisync/internal/profiles"
+	"github.com/slemmercs/bisync-hub/internal/config"
+	"github.com/slemmercs/bisync-hub/internal/core/lock"
+	"github.com/slemmercs/bisync-hub/internal/core/notifier"
+	"github.com/slemmercs/bisync-hub/internal/core/preflight"
+	"github.com/slemmercs/bisync-hub/internal/models"
+	"github.com/slemmercs/bisync-hub/internal/profiles"
 	"golang.org/x/sys/unix"
 )
 

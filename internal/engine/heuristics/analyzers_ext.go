@@ -8,7 +8,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/slemmercs/rclone-bisync/internal/models"
+	"github.com/slemmercs/bisync-hub/internal/models"
 )
 
 // ClockSkewAnalyzer detects exact 1-hour/2-hour DST jumps or micro filesystem drift (<=2s).

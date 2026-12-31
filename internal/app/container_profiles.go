@@ -4,12 +4,12 @@ import (
 	"context"
 	"path/filepath"
 
-	"github.com/slemmercs/rclone-bisync/internal/audit"
-	"github.com/slemmercs/rclone-bisync/internal/config"
-	"github.com/slemmercs/rclone-bisync/internal/core/pathguard"
-	"github.com/slemmercs/rclone-bisync/internal/profiles"
-	"github.com/slemmercs/rclone-bisync/internal/services"
-	"github.com/slemmercs/rclone-bisync/internal/transfer"
+	"github.com/slemmercs/bisync-hub/internal/audit"
+	"github.com/slemmercs/bisync-hub/internal/config"
+	"github.com/slemmercs/bisync-hub/internal/core/pathguard"
+	"github.com/slemmercs/bisync-hub/internal/profiles"
+	"github.com/slemmercs/bisync-hub/internal/services"
+	"github.com/slemmercs/bisync-hub/internal/transfer"
 )
 
 type containerProfileInspector struct {

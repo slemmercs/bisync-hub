@@ -8,8 +8,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/slemmercs/rclone-bisync/internal/app"
-	"github.com/slemmercs/rclone-bisync/internal/config"
+	"github.com/slemmercs/bisync-hub/internal/app"
+	"github.com/slemmercs/bisync-hub/internal/config"
 )
 
 func TestNewServer_Initialization(t *testing.T) {

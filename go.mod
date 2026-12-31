@@ -1,4 +1,4 @@
-module github.com/slemmercs/rclone-bisync
+module github.com/slemmercs/bisync-hub
 
 go 1.26.12
 

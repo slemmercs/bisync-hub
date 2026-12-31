@@ -8,7 +8,7 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/slemmercs/rclone-bisync/internal/remoteauth"
+	"github.com/slemmercs/bisync-hub/internal/remoteauth"
 )
 
 // IncompatibleRemoteTypes defines backend remote types that cannot be used as bisync targets (ADR-017).

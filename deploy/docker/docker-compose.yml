@@ -1,6 +1,6 @@
 services:
   bisync-hub:
-    image: ghcr.io/slemmercs/rclone-bisync:latest
+    image: ghcr.io/slemmercs/bisync-hub:latest
     container_name: bisync-hub
     restart: unless-stopped
     stop_grace_period: 60s

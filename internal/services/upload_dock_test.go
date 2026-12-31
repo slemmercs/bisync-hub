@@ -4,7 +4,7 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/slemmercs/rclone-bisync/internal/models"
+	"github.com/slemmercs/bisync-hub/internal/models"
 )
 
 type mockSyncChecker struct {

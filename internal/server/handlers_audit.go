@@ -7,7 +7,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/slemmercs/rclone-bisync/internal/audit"
+	"github.com/slemmercs/bisync-hub/internal/audit"
 )
 
 func (s *Server) resolveProfileFilterID(query string) string {

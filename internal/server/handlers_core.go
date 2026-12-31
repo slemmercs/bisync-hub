@@ -4,7 +4,7 @@ import (
 	"net/http"
 	"strings"
 
-	"github.com/slemmercs/rclone-bisync/internal/models"
+	"github.com/slemmercs/bisync-hub/internal/models"
 )
 
 func (s *Server) handleGetBandwidthLimit(w http.ResponseWriter, r *http.Request) {

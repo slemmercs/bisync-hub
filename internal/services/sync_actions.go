@@ -11,9 +11,9 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/slemmercs/rclone-bisync/internal/core/notifier"
-	"github.com/slemmercs/rclone-bisync/internal/core/state"
-	"github.com/slemmercs/rclone-bisync/internal/models"
+	"github.com/slemmercs/bisync-hub/internal/core/notifier"
+	"github.com/slemmercs/bisync-hub/internal/core/state"
+	"github.com/slemmercs/bisync-hub/internal/models"
 )
 
 var (

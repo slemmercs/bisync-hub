@@ -10,7 +10,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/slemmercs/rclone-bisync/internal/core/security"
+	"github.com/slemmercs/bisync-hub/internal/core/security"
 )
 
 // ErrLedgerTampered is returned when an audit record's hash chain or cryptographic digest is invalidated.

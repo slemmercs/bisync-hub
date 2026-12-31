@@ -8,7 +8,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/slemmercs/rclone-bisync/internal/models"
+	"github.com/slemmercs/bisync-hub/internal/models"
 )
 
 // RollbackSession performs Saga compensation in reverse order for all actions executed in the session.

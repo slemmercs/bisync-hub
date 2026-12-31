@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/slemmercs/rclone-bisync/internal/core/pathguard"
+	"github.com/slemmercs/bisync-hub/internal/core/pathguard"
 )
 
 func TestScheduler_PathLockAndStateChangeHook(t *testing.T) {

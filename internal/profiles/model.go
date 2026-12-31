@@ -8,7 +8,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/slemmercs/rclone-bisync/internal/remoteauth"
+	"github.com/slemmercs/bisync-hub/internal/remoteauth"
 )
 
 var (

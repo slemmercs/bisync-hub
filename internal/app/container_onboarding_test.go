@@ -4,7 +4,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/slemmercs/rclone-bisync/internal/config"
+	"github.com/slemmercs/bisync-hub/internal/config"
 )
 
 func TestInitProfilesSubsystem_BootstrapOnlyWhenExplicit(t *testing.T) {

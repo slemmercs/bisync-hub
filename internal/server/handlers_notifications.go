@@ -6,8 +6,8 @@ import (
 	"net/http"
 	"strings"
 
-	"github.com/slemmercs/rclone-bisync/internal/core/notifier"
-	"github.com/slemmercs/rclone-bisync/internal/models"
+	"github.com/slemmercs/bisync-hub/internal/core/notifier"
+	"github.com/slemmercs/bisync-hub/internal/models"
 )
 
 func (s *Server) handleTestNotification(w http.ResponseWriter, r *http.Request) {

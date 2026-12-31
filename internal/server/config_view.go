@@ -3,8 +3,8 @@ package server
 import (
 	"strings"
 
-	"github.com/slemmercs/rclone-bisync/internal/config"
-	"github.com/slemmercs/rclone-bisync/internal/models"
+	"github.com/slemmercs/bisync-hub/internal/config"
+	"github.com/slemmercs/bisync-hub/internal/models"
 )
 
 // buildConfigResponse constructs a GlobalConfigResponse from active config and defaults,

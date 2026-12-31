@@ -6,7 +6,7 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/slemmercs/rclone-bisync/internal/core/security"
+	"github.com/slemmercs/bisync-hub/internal/core/security"
 )
 
 // RemoteChecker abstracts remote validation against Rclone RC.

@@ -4,7 +4,7 @@ import (
 	"io"
 	"regexp"
 
-	"github.com/slemmercs/rclone-bisync/internal/core/security"
+	"github.com/slemmercs/bisync-hub/internal/core/security"
 )
 
 type redactPattern struct {

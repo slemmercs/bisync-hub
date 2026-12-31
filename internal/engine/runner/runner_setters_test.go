@@ -4,7 +4,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/slemmercs/rclone-bisync/internal/core/security"
+	"github.com/slemmercs/bisync-hub/internal/core/security"
 )
 
 func TestSyncRunner_SettersAndIsNilInterface(t *testing.T) {
