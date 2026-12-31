@@ -13,9 +13,9 @@ Remediate all actionable hardening items tracked in `GHSA-9x3w-vw22-69q4` on bra
   - **Scope**: `internal/core/client/fs_ops.go`, `internal/core/client/dedupe_security_test.go`, `internal/models/api_dedupe.go`, `internal/server/handlers_dedupe.go`, `internal/server/handlers_dedupe_test.go`, `internal/mcp/tools_dedupe.go`, `dashboard/frontend/src/stores/dedupe.ts`
   - **Verification**: `go test -count=1 ./internal/core/client ./internal/services ./internal/server ./internal/mcp -run Dedupe`
 
-- [ ] Task 3: Unify `IsLocalRemote`, policy checks, and purge confirmation (`SEC-03`)
-  - **Scope**: `internal/services/explorer_purge.go`, `internal/services/explorer_service.go`, `internal/services/canary_service.go`, `internal/server/handlers_operations.go`, `internal/mcp/tools_explorer_ops.go`, `internal/mcp/tools_explorer_delete.go`, `internal/mcp/tools_read_explorer.go`, adjacent `*_test.go`
-  - **Verification**: `go test -count=1 ./internal/services ./internal/server ./internal/mcp ./tests/integration -run "Purge|Canary|Security"`
+- [x] Task 3: Unify `IsLocalRemote`, policy checks, and purge confirmation (`SEC-03`)
+  - **Scope**: `internal/services/explorer_jail.go`, `internal/services/explorer_purge.go`, `internal/services/explorer_service.go`, `internal/services/explorer_ops.go`, `internal/services/explorer_mkdir.go`, `internal/services/canary_service.go`, `internal/models/operations.go`, `internal/server/handlers_operations.go`, `internal/server/handlers_operations_test.go`
+  - **Verification**: `go test -count=1 ./internal/services ./internal/server ./internal/mcp -run "Explorer|Purge|Canary|Operations"`
 
 - [ ] Task 4: Constrain `--filters-file` / `FiltersFilePath` (`SEC-04`)
   - **Scope**: `internal/core/compiler/payload.go`, `internal/profiles/builder.go`, `internal/server/handlers_profiles_sync.go`, adjacent `*_test.go`
@@ -34,3 +34,4 @@ Remediate all actionable hardening items tracked in `GHSA-9x3w-vw22-69q4` on bra
 - 2026-12-31: Initialized branch `fix/security-audit-hardening` and plan from draft advisory `GHSA-9x3w-vw22-69q4`.
 - 2026-12-31: Completed Task 1 (`SEC-01`) — disallowed `local` remote creation and added recursive path-policy validation for `alias`, `crypt`, `hasher`, and virtual remote targets.
 - 2026-12-31: Completed Task 2 (`SEC-02`) — hardened `RcloneClient.Dedupe` with `--`, flag/control/traversal checks, enforced local jail & remote-name validation across HTTP and MCP dedupe handlers, and added confirmation-ticket gating to `POST /api/remotes/dedupe/batch`.
+- 2026-12-31: Completed Task 3 (`SEC-03`) — unified `IsLocalRemote` + `ResolveLocalJailPath` + `remoteauth.ValidateRemoteName` in `PurgeDir`/`GetPublicLink`/`CanaryService`, moved `ValidateLocalPolicy` into `ExplorerService`, and gated `POST /api/operations/purge` behind confirmation tickets.

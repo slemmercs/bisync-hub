@@ -24,17 +24,22 @@ type MoveResponse struct {
 
 // PurgeRequest specifies parameters for purging a directory.
 type PurgeRequest struct {
-	ProfileID string `json:"profile_id,omitempty"`
-	Remote    string `json:"remote"`
-	Path      string `json:"path"`
+	ProfileID         string `json:"profile_id,omitempty"`
+	Remote            string `json:"remote"`
+	Path              string `json:"path"`
+	ConfirmationToken string `json:"confirmation_token,omitempty"`
 }
 
 // PurgeResponse describes the outcome of a directory purge.
 type PurgeResponse struct {
-	Status string `json:"status"` // "success" or "error"
-	Msg    string `json:"msg,omitempty"`
-	Path   string `json:"path,omitempty"`
-	Error  string `json:"error,omitempty"`
+	Status     string `json:"status"` // "success", "error", or "confirmation_required"
+	Msg        string `json:"msg,omitempty"`
+	Path       string `json:"path,omitempty"`
+	TicketID   string `json:"ticket_id,omitempty"`
+	Token      string `json:"token,omitempty"`
+	ExpiresAt  string `json:"expires_at,omitempty"`
+	TTLSeconds int    `json:"ttl_seconds,omitempty"`
+	Error      string `json:"error,omitempty"`
 }
 
 // PublicLinkRequest specifies parameters for resolving a public cloud URL.

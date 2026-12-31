@@ -41,6 +41,9 @@ func (e *ExplorerService) MakeDir(ctx context.Context, req models.MkdirRequest, 
 		if err != nil {
 			return models.MkdirResponse{Status: "error", Error: "Path traversal or invalid target directory"}, nil
 		}
+		if err := e.ValidateLocalPolicy(rawBase, resolvedRel); err != nil {
+			return models.MkdirResponse{Status: "error", Error: fmt.Sprintf("Access denied: %v", err)}, nil
+		}
 
 		baseDir, target, ok := isLocalPathJailed(rawBase, resolvedRel)
 		if !ok || target == baseDir {

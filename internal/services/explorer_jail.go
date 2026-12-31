@@ -5,7 +5,32 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+
+	"github.com/slemmercs/bisync-hub/internal/core/pathguard"
 )
+
+// ValidateLocalPolicy validates that rawBase/relPath is permitted by ProtectedDirs and AllowedLocalRoots.
+func (e *ExplorerService) ValidateLocalPolicy(rawBase, relPath string) error {
+	cleanBase := strings.TrimSpace(rawBase)
+	if strings.HasPrefix(cleanBase, "~") {
+		if home, err := os.UserHomeDir(); err == nil && home != "" {
+			cleanBase = filepath.Join(home, strings.TrimPrefix(cleanBase, "~"))
+		}
+	}
+	target := filepath.Clean(cleanBase)
+	if rel := strings.TrimSpace(relPath); rel != "" && rel != "." {
+		target = filepath.Join(target, filepath.FromSlash(rel))
+	}
+	var protectedDirs, allowedRoots []string
+	if e != nil && e.Config != nil {
+		cfg := e.Config
+		protectedDirs = pathguard.ProtectedDirsFromConfig(cfg.RcloneConfigFile, cfg.AuditDBPath, cfg.ProfilesFile, cfg.SecretsFile)
+		allowedRoots = cfg.AllowedLocalRoots
+	} else {
+		protectedDirs = pathguard.ProtectedDirsFromConfig("", "", "", "")
+	}
+	return pathguard.ValidateLocalPathPolicy(target, protectedDirs, allowedRoots)
+}
 
 // IsLocalRemote returns true if remote denotes local storage or a local filesystem path.
 // It detects "local", "local:", empty remote, on-the-fly backends starting with ':',
