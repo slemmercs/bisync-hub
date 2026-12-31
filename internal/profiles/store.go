@@ -85,6 +85,9 @@ func (s *Store) loadLocked() error {
 		}
 		s.profiles = make(map[string]*Profile, len(list))
 		for _, p := range list {
+			if strings.TrimSpace(string(p.EngineMode)) == "" {
+				p.EngineMode = EngineModeBisync
+			}
 			s.profiles[p.ID] = p
 		}
 		s.lastModTime = fi.ModTime()

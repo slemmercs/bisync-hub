@@ -539,3 +539,73 @@ func TestProfile_IntegrityAuditSchedule(t *testing.T) {
 		}
 	})
 }
+
+func TestProfile_EngineMode(t *testing.T) {
+	t.Run("defaults empty to bisync", func(t *testing.T) {
+		p := Profile{
+			ID:        "prof_em_default",
+			Name:      "Default Mode",
+			Remote:    "myremote",
+			LocalPath: "/tmp",
+		}
+		if got := p.EffectiveEngineMode(); got != EngineModeBisync {
+			t.Fatalf("expected EffectiveEngineMode 'bisync', got %q", got)
+		}
+		if err := p.Validate(); err != nil {
+			t.Fatalf("unexpected error: %v", err)
+		}
+		if p.EngineMode != EngineModeBisync {
+			t.Fatalf("expected normalized EngineMode 'bisync', got %q", p.EngineMode)
+		}
+	})
+
+	t.Run("normalizes and accepts valid modes", func(t *testing.T) {
+		cases := map[string]EngineMode{
+			"bisync":         EngineModeBisync,
+			" BISYNC ":       EngineModeBisync,
+			"one_way_copy":   EngineModeOneWayCopy,
+			" ONE_WAY_COPY ": EngineModeOneWayCopy,
+		}
+		for input, want := range cases {
+			p := Profile{
+				ID:         "prof_em_valid",
+				Name:       "Valid Mode",
+				Remote:     "myremote",
+				LocalPath:  "/tmp",
+				EngineMode: EngineMode(input),
+			}
+			if err := p.Validate(); err != nil {
+				t.Fatalf("expected %q to be valid, got %v", input, err)
+			}
+			if p.EngineMode != want {
+				t.Fatalf("expected normalized %q, got %q", want, p.EngineMode)
+			}
+		}
+	})
+
+	t.Run("rejects deferred one_way_sync explicitly", func(t *testing.T) {
+		p := Profile{
+			ID:         "prof_em_sync",
+			Name:       "Deferred Sync",
+			Remote:     "myremote",
+			LocalPath:  "/tmp",
+			EngineMode: EngineModeOneWaySync,
+		}
+		if err := p.Validate(); !errors.Is(err, ErrUnsupportedEngineMode) {
+			t.Fatalf("expected ErrUnsupportedEngineMode, got %v", err)
+		}
+	})
+
+	t.Run("rejects unknown engine mode", func(t *testing.T) {
+		p := Profile{
+			ID:         "prof_em_bad",
+			Name:       "Bad Mode",
+			Remote:     "myremote",
+			LocalPath:  "/tmp",
+			EngineMode: EngineMode("mirror_magic"),
+		}
+		if err := p.Validate(); !errors.Is(err, ErrInvalidEngineMode) {
+			t.Fatalf("expected ErrInvalidEngineMode, got %v", err)
+		}
+	})
+}

@@ -2,6 +2,7 @@ package profiles
 
 import (
 	"fmt"
+	"os"
 	"path/filepath"
 	"testing"
 	"time"
@@ -452,5 +453,62 @@ func TestStore_DeepCopyIsolationAndRollbackAction(t *testing.T) {
 	lastAction := hist[len(hist)-1].Action
 	if lastAction != "ROLLED_BACK" {
 		t.Fatalf("expected history action 'ROLLED_BACK', got %q", lastAction)
+	}
+}
+
+func TestStore_EngineModeNormalizationOnLoad(t *testing.T) {
+	tmpDir := t.TempDir()
+	storePath := filepath.Join(tmpDir, "profiles.json")
+	historyPath := filepath.Join(tmpDir, "history.json")
+
+	// Arrange: legacy profiles.json without engine_mode alongside one explicit one_way_copy profile
+	legacyJSON := `[
+		{
+			"id": "legacy_prof",
+			"name": "Legacy",
+			"enabled": true,
+			"remote": "gdrive",
+			"local_path": "/tmp/legacy",
+			"schedule": "1h",
+			"review_mode": "disabled",
+			"notification_pref": "failures-only"
+		},
+		{
+			"id": "copy_prof",
+			"name": "Copy Backup",
+			"enabled": true,
+			"remote": "b2",
+			"local_path": "/tmp/photos",
+			"engine_mode": "one_way_copy",
+			"schedule": "daily",
+			"review_mode": "disabled",
+			"notification_pref": "failures-only"
+		}
+	]`
+	if err := os.WriteFile(storePath, []byte(legacyJSON), 0600); err != nil {
+		t.Fatalf("failed to write legacy profiles.json: %v", err)
+	}
+
+	// Act
+	store, err := NewStore(storePath, historyPath)
+	if err != nil {
+		t.Fatalf("failed to load store: %v", err)
+	}
+
+	// Assert
+	legacy, err := store.Get("legacy_prof")
+	if err != nil {
+		t.Fatalf("expected legacy_prof to exist: %v", err)
+	}
+	if legacy.EngineMode != EngineModeBisync {
+		t.Fatalf("expected legacy profile to default to bisync, got %q", legacy.EngineMode)
+	}
+
+	copyProf, err := store.Get("copy_prof")
+	if err != nil {
+		t.Fatalf("expected copy_prof to exist: %v", err)
+	}
+	if copyProf.EngineMode != EngineModeOneWayCopy {
+		t.Fatalf("expected copy profile to keep one_way_copy, got %q", copyProf.EngineMode)
 	}
 }
