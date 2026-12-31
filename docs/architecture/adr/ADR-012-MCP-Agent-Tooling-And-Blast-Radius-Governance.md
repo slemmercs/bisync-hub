@@ -27,23 +27,26 @@ Bisync Hub adopts the **Model Context Protocol (MCP)** specification via a dedic
 All MCP interactions are governed by the following architectural safeguards:
 
 ### 1. Dual Transport Architecture (`internal/mcp/server.go`)
-- **CLI Stdio Mode**: Run via `rclone-bisync mcp` for direct invocation by local agent runners (e.g., Claude Desktop, Cline).
-- **HTTP SSE Mode**: Integrated into the daemon web server (`/api/mcp/sse`) for networked agent clients.
+- **CLI Stdio Mode**: Run via `bisync-hub mcp` for direct invocation by local agent runners (e.g., Claude Desktop, Cline).
+- **HTTP SSE Mode**: Dedicated SSE listener started via `ServeSSE(ctx, host, port)` (serving `/sse`) wrapped with `wrapSSESecurity` (`internal/mcp/sse_security.go`) for Host/Origin DNS rebinding protection.
 
 ### 2. Tiered Tooling & Blast-Radius Circuit Breakers (`internal/mcp/confirmation.go`)
-MCP tools are partitioned into two distinct security tiers:
+Bisync Hub exposes **30 native MCP tools** partitioned into three operational guard tiers (see generated catalog in `site/technical-reference.md`):
 - **Tier 1: Read-Only Inspection Tools (Zero Confirmation)**:
-  - `bisync_get_status`, `bisync_get_sync_history`, `bisync_get_logs`, `bisync_list_profiles`, `bisync_list_remotes`, `bisync_list_providers`, `bisync_explore_path`, `bisync_preview_file`, `bisync_validate_flags`, `bisync_inspect_conflict_session`.
+  - Status, history, logs, profiles, remotes, providers, explorer browsing/preview, flag compilation/validation, conflict inspection, and review backup listing (`bisync_list_review_backups`).
   - These return sanitized, redacting-safe telemetry and file previews without modifying state.
-- **Tier 2: Destructive / Mutating Operations (Mandatory Confirmation Token)**:
-  - `bisync_delete_item`, `bisync_purge_dir`, `bisync_delete_remote`, `bisync_delete_profile`, `bisync_rollback_profile`, `bisync_resolve_review` (`execute=true`), `bisync_dedupe_by_hash` (`mode != 'list'`), and `bisync_trigger_sync` (`dry_run=false` or `resync=true`).
-  - High-impact operations enforce a **two-phase token exchange**:
-    1. First invocation without a token performs a blast-radius calculation, dry-run simulation, and returns an ephemeral cryptographic `confirmation_token` (valid for 5 minutes) describing exact impacted paths and counts.
+- **Tier 2: Scoped Mutating / Jail-Confined Operations**:
+  - Profile/remote creation and updates, directory creation (`bisync_mkdir`), hasher cache maintenance, and jail-confined copy/move operations.
+- **Tier 3: Destructive / High-Impact Operations (Mandatory Confirmation Ticket)**:
+  - `bisync_delete_item`, `bisync_purge_dir`, `bisync_delete_remote`, `bisync_delete_profile`, `bisync_rollback_profile`, `bisync_restore_review_backup`, `bisync_resolve_review` (`execute=true`), `bisync_dedupe_by_hash` (`mode != 'list'`), and `bisync_trigger_sync` (`dry_run=false` or `resync=true`).
+  - High-impact operations enforce a **two-phase confirmation ticket exchange** via `security.TicketManager`:
+    1. First invocation without a token performs a blast-radius calculation, dry-run simulation, and returns an ephemeral cryptographic `confirmation_token` (5-minute TTL) describing exact impacted paths and counts.
     2. Execution is rejected unless the client re-invokes the tool supplying the valid `confirmation_token`.
 
-### 3. Local Filesystem Jail Containment
+### 3. Local Filesystem Jail Containment & Prompt-Injection Defenses
 - Any MCP file exploration or write operation targeting `local` storage resolves relative to the active profile's root path or an enforced jail root.
-- Strict path confinement (`filepath.Rel` and `..` prefix rejection) blocks path traversal attempts.
+- Strict path confinement (`filepath.Rel` / `..` prefix rejection and `os.OpenRoot` for symlink-sensitive local paths) blocks path traversal attempts.
+- Untrusted file/remote output returned to agents passes through indirect prompt injection framing (`internal/mcp/ipi.go`).
 
 ### 4. Canary & Infrastructure Protection
 - MCP file operations (`delete_item`, `purge_dir`, `move_item`) strictly refuse actions targeting canary files (`RCLONE_TEST`) or system root directories.

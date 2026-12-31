@@ -32,8 +32,13 @@ For an overarching visual representation of the current system architecture synt
 | [ADR-017](ADR-017-Virtual-Remote-Overlay-Topology-And-Incompatibility-Guards.md) | Virtual Remote Overlay Topology & Incompatibility Guards | Accepted | 2026-11-27 | Storage & Topology |
 | [ADR-018](ADR-018-Non-Blocking-Upload-Dock-And-Explorer-Out-Of-Band-IO.md) | Non-Blocking Upload Dock & Explorer Out-of-Band I/O | Accepted | 2026-11-27 | Explorer & Concurrency |
 | [ADR-019](ADR-019-Go-AST-Contract-Generation-And-CI-Quality-Gates.md) | Go AST Contract Generation & CI Quality Gates | Accepted | 2026-11-28 | Engineering & Tooling |
-| [ADR-020](ADR-020-Reverse-Proxy-Trust-Boundaries-And-OpenTelemetry-Observability.md) | Reverse Proxy Trust Boundaries, Authentication Gateways, and OpenTelemetry Observability | Accepted | 2026-12-11 | Network Security & Observability |
-| [ADR-021](ADR-021-Local-IPC-Via-Unix-Domain-Sockets-And-Daemon-Isolation.md) | Local IPC via Unix Domain Sockets and Daemon Isolation | Accepted | 2026-12-11 | Security & Process Supervision |
+| [ADR-020](ADR-020-Reverse-Proxy-Trust-Boundaries-And-OpenTelemetry-Observability.md) | Reverse Proxy Trust Boundaries, Authentication Gateways, and OpenTelemetry Observability | Partially Implemented | 2026-12-11 | Network Security & Observability |
+| [ADR-021](ADR-021-Local-IPC-Via-Unix-Domain-Sockets-And-Daemon-Isolation.md) | Local IPC via Unix Domain Sockets and Daemon Isolation | Proposed | 2026-12-11 | Security & Process Supervision |
+| [ADR-022](ADR-022-Self-Check-Diagnostics-And-Redacted-Support-Bundle.md) | Self-Check Diagnostics & Redacted Support Bundle Architecture | Accepted | 2026-12-31 | Diagnostics & Security |
+| [ADR-023](ADR-023-Portable-Configuration-Bundles-And-Backup-Restore.md) | Portable Configuration Bundles & Backup/Restore Export Format | Accepted | 2026-12-31 | Configuration & Portability |
+| [ADR-024](ADR-024-Review-Backup-Snapshots-Retention-And-Safe-Restore.md) | Review Backup Snapshots, Retention Pruning & Safe Restore | Accepted | 2026-12-31 | Safety & Recovery |
+| [ADR-025](ADR-025-Multi-Mode-Profile-Sync-Engines.md) | Multi-Mode Profile Sync Engines (`bisync` \| `one_way_sync` \| `one_way_copy`) & Cloud-to-Cloud Semantics | Proposed | 2026-12-31 | Sync Engine & Safety |
+| [ADR-026](ADR-026-Dual-Context-Route-Scope-Model.md) | Dual-Context Route Scope Model (Fleet, Profile & Remote) | Proposed | 2026-12-31 | Frontend & UX Governance |
 
 ---
 
@@ -41,7 +46,8 @@ For an overarching visual representation of the current system architecture synt
 
 - **Proposed**: The decision is under discussion and has not yet been accepted.
 - **Accepted**: The decision has been approved and represents the binding architecture.
-- **Superseded**: The decision has been superseded by a newer ADR (e.g., *ADR-004 superseded by ADR-017*). Superseded records remain in the repository for historical rationale.
+- **Partially Implemented**: Specific subsections are active in code while remaining sections are deferred or proposed.
+- **Superseded**: The decision has been superseded by a newer ADR (e.g., *ADR-010 superseded by ADR-011*). Superseded records remain in the repository for historical rationale.
 - **Deprecated**: The decision is no longer recommended or active, but has not been formally replaced.
 
 ---

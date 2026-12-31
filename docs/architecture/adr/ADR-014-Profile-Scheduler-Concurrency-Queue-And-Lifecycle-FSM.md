@@ -53,6 +53,11 @@ Each profile advances through well-defined lifecycle states (`internal/profiles/
 - **Dispatcher Controls**: Admins can pause admissions (`PauseDispatcher`), resume processing (`ResumeDispatcher`), or cancel specific queued jobs (`CancelQueued`).
 - **Real-Time Snapshot DTOs**: Exposes `GetQueueSnapshot()` (`QueueSnapshotDTO`, `QueueJobDTO`) supplying running jobs, queue depth, wait latencies, and active engine signatures to the dashboard and MCP inspection endpoints.
 
+### 6. Planned Extension: Periodic Read-Only Integrity Audits (Issue #223)
+- Profiles may optionally schedule periodic read-only integrity checks (`disabled` by default; `daily`, `weekly`, `monthly`) delegating to `IntegrityService.StartIntegrityCheck`.
+- Scheduled audits obey profile lock-skip semantics so they never collide with or block active sync jobs for the same profile.
+- Drift or failure records `INTEGRITY_DRIFT_DETECTED` in `audit_logs` and dispatches notifications via the configured webhook/Apprise notifier.
+
 ---
 
 ## Rationale
