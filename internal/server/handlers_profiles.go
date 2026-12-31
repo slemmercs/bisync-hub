@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/http"
 	"os"
+	"strings"
 	"time"
 
 	"github.com/slemmercs/bisync-hub/internal/audit"
@@ -162,25 +163,37 @@ func (s *Server) handleUpdateProfile(w http.ResponseWriter, r *http.Request) {
 
 	var prevMode, newMode profiles.EngineMode
 	modeChanged := false
-	if prev, gerr := s.ProfileService.Get(id); gerr == nil && prev != nil {
-		prevMode = prev.EffectiveEngineMode()
-		newMode = req.Profile.EffectiveEngineMode()
-		if prevMode != newMode {
-			modeChanged = true
-			if !req.ConfirmModeTransition {
-				writeJSON(w, http.StatusConflict, map[string]any{
-					"status":        "error",
-					"code":          "mode_transition_confirmation_required",
-					"error":         fmt.Sprintf("changing engine_mode from %s to %s requires confirm_mode_transition: true", prevMode, newMode),
-					"previous_mode": prevMode,
-					"new_mode":      newMode,
-				})
-				return
-			}
+	prev, gerr := s.ProfileService.Get(id)
+	if gerr != nil {
+		if errors.Is(gerr, profiles.ErrProfileNotFound) {
+			writeJSON(w, http.StatusNotFound, models.ErrorResponse{Status: "error", Error: gerr.Error()})
+			return
+		}
+		writeJSON(w, http.StatusInternalServerError, models.ErrorResponse{Status: "error", Error: "Failed to load profile: " + gerr.Error()})
+		return
+	}
+	prevMode = prev.EffectiveEngineMode()
+	newMode = req.Profile.EffectiveEngineMode()
+	if prevMode != newMode {
+		modeChanged = true
+		if !req.ConfirmModeTransition {
+			writeJSON(w, http.StatusConflict, map[string]any{
+				"status":        "error",
+				"code":          "mode_transition_confirmation_required",
+				"error":         fmt.Sprintf("changing engine_mode from %s to %s requires confirm_mode_transition: true", prevMode, newMode),
+				"previous_mode": prevMode,
+				"new_mode":      newMode,
+			})
+			return
 		}
 	}
 
-	updated, err := s.ProfileService.Update(r.Context(), &req.Profile, req.Reason)
+	auditReason := strings.TrimSpace(req.Reason)
+	if modeChanged && auditReason == "" {
+		auditReason = fmt.Sprintf("Engine mode changed from %s to %s", prevMode, newMode)
+	}
+
+	updated, err := s.ProfileService.Update(r.Context(), &req.Profile, auditReason)
 	if err != nil {
 		status := http.StatusBadRequest
 		if errors.Is(err, profiles.ErrProfileNotFound) {
@@ -195,7 +208,7 @@ func (s *Server) handleUpdateProfile(w http.ResponseWriter, r *http.Request) {
 		_, _ = s.AuditService.RecordEvent(id, "PROFILE_MODE_CHANGED", s.resolveActor(r), map[string]any{
 			"previous_mode": prevMode,
 			"new_mode":      newMode,
-			"reason":        req.Reason,
+			"reason":        auditReason,
 		})
 	}
 	writeJSON(w, http.StatusOK, map[string]any{
@@ -246,7 +259,7 @@ func (s *Server) handleCloneProfile(w http.ResponseWriter, r *http.Request) {
 		status := http.StatusBadRequest
 		if errors.Is(err, profiles.ErrProfileNotFound) {
 			status = http.StatusNotFound
-		} else if errors.Is(err, profiles.ErrProfileAlreadyExists) {
+		} else if errors.Is(err, profiles.ErrProfileAlreadyExists) || errors.Is(err, profiles.ErrDestinationCollision) {
 			status = http.StatusConflict
 		}
 		writeJSON(w, status, models.ErrorResponse{Status: "error", Error: err.Error()})
@@ -271,14 +284,27 @@ func (s *Server) handleRollbackProfile(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusBadRequest, models.ErrorResponse{Status: "error", Error: "Invalid JSON payload: " + err.Error()})
 		return
 	}
+	var prevMode profiles.EngineMode
+	if prev, gerr := s.ProfileService.Get(id); gerr == nil && prev != nil {
+		prevMode = prev.EffectiveEngineMode()
+	}
 	restored, err := s.ProfileService.Rollback(r.Context(), id, req.TargetVersion)
 	if err != nil {
 		status := http.StatusBadRequest
 		if errors.Is(err, profiles.ErrProfileNotFound) || errors.Is(err, profiles.ErrVersionNotFound) {
 			status = http.StatusNotFound
+		} else if errors.Is(err, profiles.ErrDestinationCollision) {
+			status = http.StatusConflict
 		}
 		writeJSON(w, status, models.ErrorResponse{Status: "error", Error: err.Error()})
 		return
+	}
+	if prevMode != "" && restored != nil && prevMode != restored.EffectiveEngineMode() && s.AuditService != nil {
+		_, _ = s.AuditService.RecordEvent(id, "PROFILE_MODE_CHANGED", s.resolveActor(r), map[string]any{
+			"previous_mode": prevMode,
+			"new_mode":      restored.EffectiveEngineMode(),
+			"reason":        fmt.Sprintf("Rollback to version %d", req.TargetVersion),
+		})
 	}
 	writeJSON(w, http.StatusOK, map[string]any{
 		"status":  "success",

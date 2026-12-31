@@ -2,6 +2,7 @@ package profiles
 
 import (
 	"fmt"
+	"strings"
 	"time"
 )
 
@@ -58,6 +59,16 @@ func (s *Store) Rollback(id string, targetVersion int) (*Profile, error) {
 		newVersion := p.Version + 1
 
 		restored := targetSnapshot.Clone()
+		if strings.TrimSpace(string(restored.EngineMode)) == "" {
+			restored.EngineMode = EngineModeBisync
+		}
+		others := make([]*Profile, 0, len(s.profiles))
+		for _, other := range s.profiles {
+			others = append(others, other)
+		}
+		if err := CheckDestinationCollision(restored, others); err != nil {
+			return err
+		}
 		restored.Version = newVersion
 		restored.UpdatedAt = now
 		pStateClone := p.Clone().State

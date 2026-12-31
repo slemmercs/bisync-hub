@@ -188,6 +188,15 @@ func (s *Store) saveWithMode(p *Profile, reason string, mode int) error {
 			return ErrProfileNotFound
 		}
 
+		// Atomic destination collision check under both file lock and mutex (SEC-1 / BUG-2).
+		others := make([]*Profile, 0, len(s.profiles))
+		for _, other := range s.profiles {
+			others = append(others, other)
+		}
+		if err := CheckDestinationCollision(p, others); err != nil {
+			return err
+		}
+
 		now := time.Now().UTC()
 		clone := p.Clone()
 		if !exists {

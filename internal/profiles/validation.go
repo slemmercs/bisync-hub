@@ -24,7 +24,19 @@ func NormalizeDestinationKey(p *Profile) string {
 	path := strings.TrimSpace(p.RemotePath)
 	if remote == "local" {
 		if path != "" {
+			if strings.HasPrefix(path, "~/") || path == "~" {
+				if home, err := os.UserHomeDir(); err == nil {
+					if path == "~" {
+						path = home
+					} else {
+						path = filepath.Join(home, path[2:])
+					}
+				}
+			}
 			path = filepath.Clean(path)
+			if resolved, err := filepath.EvalSymlinks(path); err == nil {
+				path = resolved
+			}
 		}
 		return "local:" + path
 	}

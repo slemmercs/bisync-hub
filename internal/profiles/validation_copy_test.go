@@ -1,7 +1,10 @@
 package profiles
 
 import (
+	"context"
 	"errors"
+	"path/filepath"
+	"sync"
 	"testing"
 )
 
@@ -65,5 +68,83 @@ func TestCheckDestinationCollision(t *testing.T) {
 	}
 	if err := CheckDestinationCollision(bisyncDup, existing); err != nil {
 		t.Fatalf("expected bisync-to-bisync not to trigger copy guard, got %v", err)
+	}
+}
+
+func TestStore_CloneRollbackAndConcurrentDestinationCollision(t *testing.T) {
+	tmp := t.TempDir()
+	store, err := NewStore(filepath.Join(tmp, "profiles.json"), filepath.Join(tmp, "history.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	svc := NewService(store, nil, nil)
+	ctx := context.Background()
+
+	// Concurrent create for same one_way_copy destination must allow exactly one.
+	var wg sync.WaitGroup
+	errs := make(chan error, 2)
+	for _, id := range []string{"race_a", "race_b"} {
+		wg.Add(1)
+		go func(profID string) {
+			defer wg.Done()
+			errs <- store.Create(&Profile{
+				ID:         profID,
+				Name:       profID,
+				Remote:     "b2",
+				RemotePath: "photos",
+				LocalPath:  filepath.Join(tmp, profID),
+				EngineMode: EngineModeOneWayCopy,
+				Enabled:    true,
+			}, "race create")
+		}(id)
+	}
+	wg.Wait()
+	close(errs)
+	var okCount, collCount int
+	for err := range errs {
+		if err == nil {
+			okCount++
+		} else if errors.Is(err, ErrDestinationCollision) {
+			collCount++
+		} else {
+			t.Fatalf("unexpected error: %v", err)
+		}
+	}
+	if okCount != 1 || collCount != 1 {
+		t.Fatalf("expected 1 success and 1 collision, got ok=%d collision=%d", okCount, collCount)
+	}
+
+	winnerID := "race_a"
+	if _, err := store.Get("race_a"); err != nil {
+		winnerID = "race_b"
+	}
+
+	// Clone must reject collision with source's active one_way_copy destination.
+	if _, err := svc.Clone(ctx, winnerID, "race_clone", "Clone"); !errors.Is(err, ErrDestinationCollision) {
+		t.Fatalf("expected ErrDestinationCollision on Clone, got %v", err)
+	}
+
+	// Move winner to a different destination, create another copy on "photos", then rollback must fail.
+	moved, err := store.Get(winnerID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	moved.RemotePath = "archive"
+	if err := store.Update(moved, "move target"); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.Create(&Profile{
+		ID:         "blocker",
+		Name:       "Blocker",
+		Remote:     "b2",
+		RemotePath: "photos",
+		LocalPath:  filepath.Join(tmp, "blocker"),
+		EngineMode: EngineModeOneWayCopy,
+		Enabled:    true,
+	}, "create blocker"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := store.Rollback(winnerID, 1); !errors.Is(err, ErrDestinationCollision) {
+		t.Fatalf("expected ErrDestinationCollision on Rollback, got %v", err)
 	}
 }

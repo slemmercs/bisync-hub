@@ -119,6 +119,11 @@ func CompileCopyPayload(
 	}
 
 	if len(compiled.BackendOptions) > 0 {
+		for _, opt := range compiled.BackendOptions {
+			if strings.ContainsAny(opt, ":\r\n,") {
+				return nil, fmt.Errorf("invalid backend option %q: forbidden separator or control character", opt)
+			}
+		}
 		if colonIdx := strings.Index(dstFs, ":"); colonIdx != -1 {
 			baseRemote := dstFs[:colonIdx]
 			subPath := dstFs[colonIdx+1:]
@@ -144,6 +149,14 @@ func CompileCopyPayload(
 		absFF := ff
 		if abs, err := filepath.Abs(ff); err == nil {
 			absFF = abs
+		}
+		if resolved, err := filepath.EvalSymlinks(absFF); err == nil {
+			for _, seg := range strings.Split(filepath.ToSlash(resolved), "/") {
+				if seg == ".." {
+					return nil, fmt.Errorf("invalid filters-file %q: symlink target traversal forbidden", ff)
+				}
+			}
+			absFF = resolved
 		}
 		filterMap["FilterFrom"] = []string{absFF}
 	}

@@ -78,10 +78,6 @@ func (s *Service) Create(ctx context.Context, p *Profile) (*Profile, error) {
 		p.RemotePath = resolvedRemote
 	}
 
-	if err := CheckDestinationCollision(p, s.store.List(false)); err != nil {
-		return nil, err
-	}
-
 	if strings.TrimSpace(p.ID) == "" {
 		created := false
 		for attempt := 0; attempt < 100; attempt++ {
@@ -134,10 +130,6 @@ func (s *Service) Update(ctx context.Context, p *Profile, reason string) (*Profi
 			return nil, err
 		}
 		p.RemotePath = resolvedRemote
-	}
-
-	if err := CheckDestinationCollision(p, s.store.List(false)); err != nil {
-		return nil, err
 	}
 
 	if prev, err := s.store.Get(p.ID); err == nil && prev != nil {
@@ -284,22 +276,24 @@ func (s *Service) TriggerSyncWithOptions(ctx context.Context, id string, opts Sy
 		return fmt.Errorf("scheduler is not active")
 	}
 
+	if prof, err := s.store.Get(id); err == nil && prof != nil && prof.EffectiveEngineMode() == EngineModeOneWayCopy {
+		opts.Resync = false
+		opts.Force = false
+	} else if err != nil && !errors.Is(err, ErrProfileNotFound) {
+		return err
+	}
+
 	if opts.Resync && !opts.DryRun {
-		if prof, err := s.store.Get(id); err == nil && prof != nil && prof.EffectiveEngineMode() == EngineModeOneWayCopy {
-			opts.Resync = false
-			opts.Force = false
-		} else {
-			_, gateErr := s.CheckResyncGate(ctx, id, &opts)
-			if gateErr != nil {
-				if errors.Is(gateErr, ErrInvalidConfirmationToken) {
-					return gateErr
-				}
-				// Enqueue the downgraded preview dry-run
-				if err := s.scheduler.TriggerSyncWithOptions(ctx, id, opts); err != nil {
-					return err
-				}
+		_, gateErr := s.CheckResyncGate(ctx, id, &opts)
+		if gateErr != nil {
+			if errors.Is(gateErr, ErrInvalidConfirmationToken) {
 				return gateErr
 			}
+			// Enqueue the downgraded preview dry-run
+			if err := s.scheduler.TriggerSyncWithOptions(ctx, id, opts); err != nil {
+				return err
+			}
+			return gateErr
 		}
 	}
 
@@ -317,22 +311,24 @@ func (s *Service) EnqueueSyncWithOptions(ctx context.Context, id string, opts Sy
 		return fmt.Errorf("scheduler is not active")
 	}
 
+	if prof, err := s.store.Get(id); err == nil && prof != nil && prof.EffectiveEngineMode() == EngineModeOneWayCopy {
+		opts.Resync = false
+		opts.Force = false
+	} else if err != nil && !errors.Is(err, ErrProfileNotFound) {
+		return err
+	}
+
 	if opts.Resync && !opts.DryRun {
-		if prof, err := s.store.Get(id); err == nil && prof != nil && prof.EffectiveEngineMode() == EngineModeOneWayCopy {
-			opts.Resync = false
-			opts.Force = false
-		} else {
-			_, gateErr := s.CheckResyncGate(ctx, id, &opts)
-			if gateErr != nil {
-				if errors.Is(gateErr, ErrInvalidConfirmationToken) {
-					return gateErr
-				}
-				// Enqueue the downgraded preview dry-run asynchronously
-				if err := s.scheduler.EnqueueSyncWithOptions(id, opts); err != nil {
-					return err
-				}
+		_, gateErr := s.CheckResyncGate(ctx, id, &opts)
+		if gateErr != nil {
+			if errors.Is(gateErr, ErrInvalidConfirmationToken) {
 				return gateErr
 			}
+			// Enqueue the downgraded preview dry-run asynchronously
+			if err := s.scheduler.EnqueueSyncWithOptions(id, opts); err != nil {
+				return err
+			}
+			return gateErr
 		}
 	}
 

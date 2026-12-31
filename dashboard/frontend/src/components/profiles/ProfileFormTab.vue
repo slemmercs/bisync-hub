@@ -134,6 +134,13 @@ const isModifyingExcludesWithBaseline = computed(() => {
 })
 
 watch(
+  () => editingProfile.value.engine_mode,
+  () => {
+    confirmModeTransition.value = false
+  }
+)
+
+watch(
   () => props.profile,
   (newVal) => {
     editingProfile.value = JSON.parse(JSON.stringify(newVal))
@@ -409,7 +416,7 @@ function handleSave() {
         <span>
           <strong>One-Way Copy (Additive):</strong> Never deletes destination files, but
           <strong>overwrites differing destination files</strong> when the source changes.
-          Manual edits on the destination may be replaced.
+          Manual edits on the destination may be replaced. Bisync-only settings (Review, Compare, Conflict) are hidden and preserved if you switch back.
         </span>
       </div>
 

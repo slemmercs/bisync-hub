@@ -238,7 +238,15 @@ async function handleSaveProfile(
       activeTab.value = 'list'
     }
   } catch (e: any) {
-    formError.value = e.message || 'Failed to save'
+    if (e?.status === 409 && e?.data?.code === 'mode_transition_confirmation_required') {
+      formError.value =
+        e.data.error ||
+        `Changing engine mode from ${e.data.previous_mode} to ${e.data.new_mode} requires explicit confirmation.`
+    } else if (e?.status === 409) {
+      formError.value = e?.data?.error || e?.message || 'Conflict: destination or profile already exists.'
+    } else {
+      formError.value = e?.message || 'Failed to save'
+    }
   }
 }
 </script>
