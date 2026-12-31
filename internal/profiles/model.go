@@ -25,6 +25,8 @@ var (
 	ErrInvalidCompareMode       = errors.New("invalid compare mode: must be one of 'size,modtime', 'size,modtime,checksum', 'checksum', 'modtime'")
 	ErrInvalidNotificationPref  = errors.New("invalid notification preference: must be one of 'all', 'failures-only', 'review-required', 'disabled'")
 	ErrInvalidIntegritySchedule = errors.New("invalid integrity audit schedule: must be one of 'disabled', 'daily', 'weekly', 'monthly'")
+	ErrInvalidEngineMode        = errors.New("invalid engine_mode: must be one of 'bisync', 'one_way_copy'")
+	ErrUnsupportedEngineMode    = errors.New("engine_mode 'one_way_sync' is not yet enabled (deferred to Phase 2 with mandatory deletion guards)")
 	ErrInvalidMaxDelete         = errors.New("invalid max_delete: must be a non-negative integer or percentage between 0% and 100%")
 	validIDRegex                = regexp.MustCompile(`^[a-zA-Z0-9_-]+$`)
 )
@@ -227,6 +229,7 @@ type Profile struct {
 	Remote           string                 `json:"remote"`                     // Configured rclone remote name (e.g. gdrive) or local.
 	RemotePath       string                 `json:"remote_path,omitempty"`      // Optional subdirectory or bucket path inside the remote.
 	LocalPath        string                 `json:"local_path"`                 // Local filesystem root directory for this replica.
+	EngineMode       EngineMode             `json:"engine_mode,omitempty"`      // Sync engine mode: bisync (default) or one_way_copy.
 	Schedule         string                 `json:"schedule"`                   // Sync interval preset (e.g. 15m, 1h, daily, manual).
 	ReviewMode       ReviewMode             `json:"review_mode"`                // Interactive review gate: disabled, deletions, conflicts, or all.
 	NotificationPref NotificationPreference `json:"notification_pref"`          // Alert preference: all, failures-only, review-required, disabled.
@@ -301,6 +304,16 @@ func (p *Profile) Validate() error {
 	p.LocalPath = strings.TrimSpace(p.LocalPath)
 	if p.LocalPath == "" {
 		return ErrInvalidLocalPath
+	}
+	p.EngineMode = EngineMode(strings.ToLower(strings.TrimSpace(string(p.EngineMode))))
+	if p.EngineMode == "" {
+		p.EngineMode = EngineModeBisync
+	}
+	if p.EngineMode == EngineModeOneWaySync {
+		return ErrUnsupportedEngineMode
+	}
+	if !IsValidEngineMode(p.EngineMode) {
+		return fmt.Errorf("%w: %q", ErrInvalidEngineMode, p.EngineMode)
 	}
 	p.Schedule = strings.ToLower(strings.TrimSpace(p.Schedule))
 	if p.Schedule == "" {

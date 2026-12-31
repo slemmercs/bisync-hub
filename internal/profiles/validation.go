@@ -8,8 +8,158 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/slemmercs/bisync-hub/internal/core/pathguard"
 	"github.com/slemmercs/bisync-hub/internal/remoteauth"
 )
+
+// ErrDestinationCollision is returned when a one_way_copy profile targets the same
+// destination as another active (non-archived) profile.
+var ErrDestinationCollision = errors.New("destination collision with existing active profile")
+
+// NormalizeDestinationKey returns a canonical key for a profile's remote target.
+func NormalizeDestinationKey(p *Profile) string {
+	if p == nil {
+		return ""
+	}
+	remote := strings.ToLower(strings.TrimRight(strings.TrimSpace(p.Remote), ":"))
+	path := strings.TrimSpace(p.RemotePath)
+	if remote == "local" {
+		if path != "" {
+			if normalized, err := pathguard.NormalizePath(path); err == nil {
+				path = normalized
+			} else {
+				path = filepath.Clean(path)
+			}
+		}
+		return "local:" + path
+	}
+	path = strings.Trim(strings.ReplaceAll(path, "\\", "/"), "/")
+	return remote + ":" + path
+}
+
+// splitDestinationKey splits a canonical key ("remote:path") into remote and slash-normalized path.
+func splitDestinationKey(key string) (remote, path string) {
+	idx := strings.IndexByte(key, ':')
+	if idx == -1 {
+		return key, ""
+	}
+	remote = key[:idx]
+	path = key[idx+1:]
+	if remote == "local" {
+		p := filepath.ToSlash(path)
+		if p == "/" {
+			return remote, "/"
+		}
+		return remote, strings.TrimRight(p, "/")
+	}
+	return remote, strings.Trim(path, "/")
+}
+
+// isSubpathWithin returns (relativeSubpath, true) if child is strictly inside parent
+// using clean '/' segment boundaries. An empty parent means the remote root.
+func isSubpathWithin(parent, child string) (string, bool) {
+	if parent == child {
+		return "", false
+	}
+	if parent == "" {
+		return child, child != ""
+	}
+	if parent == "/" {
+		return strings.TrimPrefix(child, "/"), child != ""
+	}
+	prefix := parent + "/"
+	if strings.HasPrefix(child, prefix) {
+		return strings.TrimPrefix(child, prefix), true
+	}
+	return "", false
+}
+
+// isSubpathExcludedByPatterns reports whether the given relative folder subtree is
+// excluded by at least one exclude pattern (root-anchored unless prefixed with "**/").
+// Bare wildcards ("*", "**") are rejected so they cannot bypass collision checks.
+func isSubpathExcludedByPatterns(rel string, patterns []string) bool {
+	rel = strings.Trim(strings.ReplaceAll(rel, "\\", "/"), "/")
+	if rel == "" {
+		return false
+	}
+	segments := strings.Split(rel, "/")
+	for _, raw := range patterns {
+		pat := strings.TrimSpace(strings.ReplaceAll(raw, "\\", "/"))
+		if pat == "" {
+			continue
+		}
+		unanchored := strings.HasPrefix(pat, "**/")
+		pat = strings.TrimPrefix(strings.TrimPrefix(pat, "**/"), "/")
+		patNoStar := strings.TrimSuffix(strings.TrimSuffix(pat, "/**"), "/")
+		if patNoStar == "" || strings.Trim(patNoStar, "*?/") == "" {
+			continue
+		}
+		maxStart := 0
+		if unanchored {
+			maxStart = len(segments) - 1
+		}
+		for start := 0; start <= maxStart; start++ {
+			for end := start + 1; end <= len(segments); end++ {
+				sub := strings.Join(segments[start:end], "/")
+				if sub == patNoStar {
+					return true
+				}
+				if matched, err := filepath.Match(patNoStar, sub); err == nil && matched {
+					return true
+				}
+			}
+		}
+	}
+	return false
+}
+
+// CheckDestinationCollision ensures no active profile overlaps another active profile's
+// destination target on the same remote unless the nested subpath is excluded by the
+// parent profile's ExcludePatterns.
+func CheckDestinationCollision(candidate *Profile, existing []*Profile) error {
+	if candidate == nil || candidate.Archived {
+		return nil
+	}
+	candKey := NormalizeDestinationKey(candidate)
+	if candKey == "" || candKey == ":" {
+		return nil
+	}
+	candRemote, candPath := splitDestinationKey(candKey)
+	for _, other := range existing {
+		if other == nil || other.Archived || other.ID == candidate.ID {
+			continue
+		}
+		otherKey := NormalizeDestinationKey(other)
+		otherRemote, otherPath := splitDestinationKey(otherKey)
+		if candRemote != otherRemote {
+			continue
+		}
+		// For local remotes, an empty remote_path means "unset" rather than filesystem root "/".
+		if candRemote == "local" && (candPath == "" || otherPath == "") {
+			continue
+		}
+		if candPath == otherPath {
+			if candidate.EffectiveEngineMode() == EngineModeOneWayCopy || other.EffectiveEngineMode() == EngineModeOneWayCopy {
+				return fmt.Errorf("%w: target %q is already used by profile %q (%s)", ErrDestinationCollision, candKey, other.ID, other.EffectiveEngineMode())
+			}
+			continue
+		}
+		if rel, nested := isSubpathWithin(otherPath, candPath); nested {
+			if !isSubpathExcludedByPatterns(rel, other.ExcludePatterns) {
+				return fmt.Errorf("%w: target %q is inside profile %q (%s); exclude %q in profile %q to allow it",
+					ErrDestinationCollision, candKey, other.ID, otherKey, rel+"/**", other.ID)
+			}
+			continue
+		}
+		if rel, nested := isSubpathWithin(candPath, otherPath); nested {
+			if !isSubpathExcludedByPatterns(rel, candidate.ExcludePatterns) {
+				return fmt.Errorf("%w: target %q encompasses profile %q (%s); exclude %q in this profile to allow it",
+					ErrDestinationCollision, candKey, other.ID, otherKey, rel+"/**")
+			}
+		}
+	}
+	return nil
+}
 
 // IncompatibleRemoteTypes defines backend remote types that cannot be used as bisync targets (ADR-017).
 var IncompatibleRemoteTypes = map[string]string{

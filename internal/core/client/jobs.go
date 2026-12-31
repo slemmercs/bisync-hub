@@ -11,7 +11,16 @@ import (
 
 // TriggerBisync calls /sync/bisync?_async=true and returns the job ID integer.
 func (c *RcloneClient) TriggerBisync(ctx context.Context, params map[string]interface{}, group string) (int, error) {
-	endpoint := "sync/bisync?_async=true"
+	return c.triggerAsyncSync(ctx, "sync/bisync", params, group)
+}
+
+// TriggerCopy calls /sync/copy?_async=true and returns the job ID integer.
+func (c *RcloneClient) TriggerCopy(ctx context.Context, params map[string]interface{}, group string) (int, error) {
+	return c.triggerAsyncSync(ctx, "sync/copy", params, group)
+}
+
+func (c *RcloneClient) triggerAsyncSync(ctx context.Context, rcPath string, params map[string]interface{}, group string) (int, error) {
+	endpoint := rcPath + "?_async=true"
 	if group != "" {
 		endpoint += fmt.Sprintf("&_group=%s", url.QueryEscape(group))
 	}
@@ -27,7 +36,7 @@ func (c *RcloneClient) TriggerBisync(ctx context.Context, params map[string]inte
 	}
 
 	if resp.StatusCode != http.StatusOK {
-		return 0, ExtractRCError("sync/bisync", resp.StatusCode, body)
+		return 0, ExtractRCError(rcPath, resp.StatusCode, body)
 	}
 
 	var res struct {

@@ -1,30 +1,39 @@
-# Task Plan: Scheduled Periodic Integrity Audit & Webhook Drift Alerts (#223)
+# Task Plan: `engine_mode` Foundation & `one_way_copy` (Issue #135, Phase 1)
 
 ## Goal
-Add optional per-profile periodic read-only integrity audits (`disabled`, `daily`, `weekly`, `monthly`) with lock-skip protection, 1-per-tick anti-thundering-herd throttling, `LastIntegrityAudit` updates on all completed checks, webhook drift/failure alerts, and dashboard UI controls.
+Implement the narrow Phase 1 scope of Issue #135: add `engine_mode` (`bisync` default, `one_way_copy`) with safe migration, `sync/copy` execution, collision/transition guards, audit metadata, portability tests, and dashboard UI controls.
 
 ## Tasks
 
-- [x] Task 1: Profile model cadence & state fields
-  - **Scope**: `internal/profiles/model.go`, `internal/profiles/model_test.go`
-  - **Verification**: `go test -race -count=1 ./internal/profiles/...`
+- [x] Task 1: Add `EngineMode` model, safe default normalization (`bisync`), `Profile.Validate()`, and unit tests
+  - **Scope**: `internal/profiles/model.go`, `internal/profiles/store.go`, `internal/profiles/model_test.go`, `internal/profiles/store_test.go`
+  - **Verification**: `go test -count=1 ./internal/profiles/... -run "TestEngineMode|TestProfile_EngineMode|TestStore_EngineMode"`
 
-- [x] Task 2: IntegrityService scheduler, `LastIntegrityAudit` persistence & webhook drift/failure alerts
-  - **Scope**: `internal/services/integrity_service.go`, `internal/services/integrity_scheduler.go`, `internal/services/integrity_service_test.go`
-  - **Verification**: `go test -race -count=1 ./internal/services/... -run TestIntegrityService`
+- [x] Task 2: Add `BuildCopyArgs`, `CompileCopyPayload`, and `TriggerCopy` RC client method with unit tests
+  - **Scope**: `internal/profiles/builder.go`, `internal/core/compiler/payload.go`, `internal/core/client/jobs.go` + adjacent `*_test.go`
+  - **Verification**: `go test -count=1 ./internal/profiles/... ./internal/core/compiler/... ./internal/core/client/...`
 
-- [x] Task 3: Wire IntegrityService scheduler & sync-busy checker in Container
-  - **Scope**: `internal/app/container.go`, `internal/app/container_services.go`, `internal/app/container_test.go`
-  - **Verification**: `go test -race -count=1 ./internal/app/...`
+- [x] Task 3: Wire `EngineMode` through `config.Config`, `container_executor.go`, and `SyncRunner` (dispatch, FSM shared path, audit fields)
+  - **Scope**: `internal/config/config.go`, `internal/app/container_executor.go`, `internal/engine/runner/runner_run.go`, `internal/engine/runner/runner_audit.go`, `internal/engine/runner/runner_success.go` + adjacent `*_test.go`
+  - **Verification**: `go test -count=1 ./internal/engine/runner/... ./internal/app/...`
 
-- [x] Task 4: Frontend types, ProfileSafetySection & ModalIntegrityVerify UI + dist build
-  - **Scope**: `dashboard/frontend/src/types/models.gen.ts`, `dashboard/frontend/src/types/models.ts`, `dashboard/frontend/src/components/profiles/ProfileSafetySection.vue`, `dashboard/frontend/src/components/ModalIntegrityVerify.vue`, `dashboard/frontend/dist/`
-  - **Verification**: `cd dashboard/frontend && npm run build`
+- [x] Task 4: Add destination collision check, mode-transition confirmation & auditing, and bypass `requires_resync` gate for `one_way_copy`
+  - **Scope**: `internal/profiles/service.go`, `internal/profiles/validation.go`, `internal/server/handlers_profiles.go`, `internal/server/handlers_profiles_sync.go` + adjacent `*_test.go`
+  - **Verification**: `go test -count=1 ./internal/profiles/... ./internal/server/...`
 
-- [x] Task 5: Full verification suite (`go test -race -count=1 ./...` & `./scripts/check.sh`)
-  - **Scope**: Entire repository
-  - **Verification**: `go test -race -count=1 ./... && ./scripts/check.sh`
+- [x] Task 5: Verify `.bhub` portability round-trip and legacy-bundle default-to-`bisync`
+  - **Scope**: `internal/portability/` tests
+  - **Verification**: `go test -count=1 ./internal/portability/...`
+
+- [x] Task 6: Update TS contracts, `ProfileManagerModal.vue`, and `FleetProfileCard.vue`; rebuild `dashboard/frontend/dist/`
+  - **Scope**: `dashboard/frontend/src/types/models.gen.ts`, `dashboard/frontend/src/types/models.ts`, `dashboard/frontend/src/components/ProfileManagerModal.vue`, `dashboard/frontend/src/components/fleet/FleetProfileCard.vue`, `dashboard/frontend/dist/`
+  - **Verification**: `cd dashboard/frontend && npm test && npm run build`
+
+- [x] Task 7: Run full `./scripts/check.sh` verification and finalize docs
+  - **Scope**: Full repo verification, `docs/roadmap/task_plan.md`, `docs/architecture/adr/ADR-025-Multi-Mode-Profile-Sync-Engines.md`
+  - **Verification**: `./scripts/check.sh`
 
 ## Status Updates
 
-- 2026-12-31: Initialized plan from approved `implementation_plan.md` on branch `feat/scheduled-integrity-audit`.
+- 2026-12-31: Initialized plan from Issue #135 (narrow Phase 1 scope: `engine_mode` + `one_way_copy`).
+- 2026-12-31: Completed Tasks 1–7, remediated audit findings (`8aec79b3`), formatted `runner_copy_test.go`, split `internal/profiles/engine_mode.go` & `service_queue.go` to satisfy LOC gate, and verified `./scripts/check.sh`.

@@ -28,15 +28,20 @@ Add an `engine_mode` field to profiles and reuse the existing scheduler, locks, 
 - Portability bundles ([ADR-023](ADR-023-Portable-Configuration-Bundles-And-Backup-Restore.md)) missing `engine_mode` always import as `bisync`, never as a one-way mode.
 - UI warnings must disclose exact `one_way_sync` filter/exclusion behavior (`--delete-excluded`, verified against pinned `rclone`) and warn that `one_way_copy` overwrites manual destination edits when the source changes.
 
-### 2. Mandatory Safety Guards for `one_way_sync`
+### 2. Mandatory Safety Guards for `one_way_sync` & Official rclone Flag Boundaries
+
+Per official `rclone copy` and `rclone sync` docs:
+- **Canary flags (`--check-access` / `--check-filename`) are `bisync`-only.** Neither `rclone copy` nor `rclone sync` accepts them. When `canary_validation` is enabled on one-way profiles, Bisync Hub enforces `RCLONE_TEST` as an application-level pre-flight check (`SyncRunner.dispatchStage` / `CanaryService.CheckCanaryInDir`).
+- **`rclone sync` deletion caps are count/size, not percentages.** Use `--max-delete int` (file count, default `-1`) and/or `--max-delete-size SizeSuffix` (bytes); excluded files are kept unless `--delete-excluded` is set.
+- **Overlapping paths** are rejected unless the nested subpath is excluded by the parent profile's exclude patterns (or `--exclude-if-present`).
 
 1. **Source Sanity Check**: Source listing must succeed; file count and total size are compared against the last successful run. Empty or implausibly changed sources abort until the operator confirms (protects against unmounted paths, failed auth, or unready mounts).
 2. **First-Run Preview**: First run—and any run after destination path changes or bundle import—requires a dry-run preview showing deletion count and total bytes. Approval is bound to that exact preview and rejected if it changes.
-3. **Per-Run Deletion Cap & Review**: Enforce a per-run deletion cap (e.g., `--max-delete`, verified against pinned `rclone` rather than assuming bisync's `TOO_MANY_DELETES`). Exceeding the cap routes into the existing Deletion Review Modal.
+3. **Per-Run Deletion Cap & Review**: Enforce `--max-delete` (file count) / `--max-delete-size` (bytes) verified against pinned `rclone` rather than assuming bisync's percentage semantics or `TOO_MANY_DELETES`. Exceeding the cap routes into the existing Deletion Review Modal.
 
 ### 3. Mode Transitions & State Hygiene
 
-- Transitions discarding or altering sync state (e.g., `bisync` → `one_way_copy` / `one_way_sync` discarding `.lst` files) require explicit confirmation and are audited.
+- Transitions discarding or altering sync state (e.g., `bisync` → `one_way_copy` / `one_way_sync` discarding `.lst` files on a previously synced profile) require explicit confirmation and are recorded in profile version history ([ADR-016](ADR-016-Configuration-Snapshots-And-One-Click-Rollback.md)). Per [ADR-004](ADR-004-Immutable-Audit-Ledger.md), configuration edits are excluded from `audit_logs`, which strictly records file/sync mutations.
 - Entering `one_way_sync` always arms the first-run preview guard.
 
 ### 4. Cloud-to-Cloud Data Path Transparency

@@ -17,6 +17,7 @@ type Config struct {
 	RemotePathExplicit bool
 	ProfileID          string
 	ProfileName        string
+	EngineMode         string
 
 	LogFile               string
 	LockFile              string

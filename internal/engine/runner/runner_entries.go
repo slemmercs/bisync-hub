@@ -20,6 +20,13 @@ func (r *SyncRunner) profileIdentity() (id, name string) {
 	return id, name
 }
 
+func (r *SyncRunner) engineMode() string {
+	if r.Config != nil && strings.TrimSpace(r.Config.EngineMode) == "one_way_copy" {
+		return "one_way_copy"
+	}
+	return "bisync"
+}
+
 func actionLabel(dryRun, resync bool) string {
 	if dryRun {
 		return "Dry run"

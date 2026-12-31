@@ -81,23 +81,39 @@ func NewProfileExecutorWithVerifier(
 		profCfg := *cfg
 		profCfg.ProfileID = p.ID
 		profCfg.ProfileName = p.Name
+		profCfg.EngineMode = string(p.EffectiveEngineMode())
 		profCfg.RemotePath = p.FullRemoteTarget()
 		profCfg.LocalPath = localPath
 		profCfg.LockFile = p.LockFilePath()
 
-		// Build operational arguments from 3-tier flag hierarchy
-		cliArgs, err := profiles.BuildCLIArgs(p, cfg.GlobalDefaults, &profiles.ExecutionOverrides{
+		overrides := &profiles.ExecutionOverrides{
 			DryRun: &opts.DryRun,
 			Resync: &opts.Resync,
 			Force:  &opts.Force,
-		})
-		if err != nil {
-			return fmt.Errorf("failed to build CLI arguments for profile %s: %w", p.ID, err)
 		}
+		if p.EffectiveEngineMode() == profiles.EngineModeOneWayCopy {
+			// Build copy-only arguments without global bisync defaults (e.g. --resilient, --conflict-resolve).
+			copyArgs, err := profiles.BuildCopyArgs(p, cfg.GlobalDefaults, overrides)
+			if err != nil {
+				return fmt.Errorf("failed to build copy arguments for profile %s: %w", p.ID, err)
+			}
+			profCfg.RcloneCommonArgs = copyArgs
+			// rclone copy does not support --check-access/--check-filename; carry the resolved
+			// canary flag so SyncRunner enforces RCLONE_TEST as a Bisync Hub pre-flight check.
+			profCfg.GlobalDefaults.CanaryValidation = profiles.ResolveFlags(p, cfg.GlobalDefaults, overrides).CanaryValidation
+			opts.Resync = false
+			opts.Force = false
+		} else {
+			// Build operational arguments from 3-tier flag hierarchy
+			cliArgs, err := profiles.BuildCLIArgs(p, cfg.GlobalDefaults, overrides)
+			if err != nil {
+				return fmt.Errorf("failed to build CLI arguments for profile %s: %w", p.ID, err)
+			}
 
-		commonArgs := append([]string{}, profCfg.RcloneCommonArgs...)
-		commonArgs = append(commonArgs, cliArgs...)
-		profCfg.RcloneCommonArgs = commonArgs
+			commonArgs := append([]string{}, profCfg.RcloneCommonArgs...)
+			commonArgs = append(commonArgs, cliArgs...)
+			profCfg.RcloneCommonArgs = commonArgs
+		}
 
 		syncRunner := runner.NewSyncRunnerWithDeps(&profCfg, rcClient, runLogger, auditRec)
 		if tickets != nil {

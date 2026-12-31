@@ -33,7 +33,8 @@ func (s *Server) handleAction(w http.ResponseWriter, r *http.Request) {
 			}
 			if req.Action == "start_sync" {
 				prof, err := s.ProfileService.Get(targetProfileID)
-				if err == nil && prof != nil && (prof.State.LastSync == nil || prof.State.LastSync.IsZero()) {
+				// Only bisync profiles maintain baseline listings and require initial --resync.
+				if err == nil && prof != nil && prof.EffectiveEngineMode() == profiles.EngineModeBisync && (prof.State.LastSync == nil || prof.State.LastSync.IsZero()) {
 					if l := s.getLogger(); l != nil {
 						_ = l.RecordSyncRun(models.BisyncLogEntry{
 							Time:      time.Now().Format(time.RFC3339),

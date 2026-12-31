@@ -33,6 +33,14 @@ func (s *Service) CheckResyncGate(ctx context.Context, profileID string, opts *S
 		return nil, nil
 	}
 
+	// Non-bisync profiles (e.g., one_way_copy) do not have baseline listings or --resync semantics.
+	if s.store != nil {
+		if prof, err := s.Get(profileID); err == nil && prof != nil && prof.EffectiveEngineMode() != EngineModeBisync {
+			opts.Resync = false
+			return nil, nil
+		}
+	}
+
 	// Explicit CLI override flag bypasses safety barrier
 	if opts.ConfirmResync {
 		return nil, nil

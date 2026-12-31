@@ -132,6 +132,14 @@ func (s *Service) Update(ctx context.Context, p *Profile, reason string) (*Profi
 		p.RemotePath = resolvedRemote
 	}
 
+	if prev, err := s.store.Get(p.ID); err == nil && prev != nil {
+		prevMode := prev.EffectiveEngineMode()
+		newMode := p.EffectiveEngineMode()
+		if prevMode != newMode && strings.TrimSpace(reason) == "" {
+			reason = fmt.Sprintf("Engine mode changed from %s to %s", prevMode, newMode)
+		}
+	}
+
 	if reason == "" {
 		reason = "Profile updated"
 	}
@@ -268,6 +276,13 @@ func (s *Service) TriggerSyncWithOptions(ctx context.Context, id string, opts Sy
 		return fmt.Errorf("scheduler is not active")
 	}
 
+	if prof, err := s.store.Get(id); err == nil && prof != nil && prof.EffectiveEngineMode() == EngineModeOneWayCopy {
+		opts.Resync = false
+		opts.Force = false
+	} else if err != nil && !errors.Is(err, ErrProfileNotFound) {
+		return err
+	}
+
 	if opts.Resync && !opts.DryRun {
 		_, gateErr := s.CheckResyncGate(ctx, id, &opts)
 		if gateErr != nil {
@@ -296,6 +311,13 @@ func (s *Service) EnqueueSyncWithOptions(ctx context.Context, id string, opts Sy
 		return fmt.Errorf("scheduler is not active")
 	}
 
+	if prof, err := s.store.Get(id); err == nil && prof != nil && prof.EffectiveEngineMode() == EngineModeOneWayCopy {
+		opts.Resync = false
+		opts.Force = false
+	} else if err != nil && !errors.Is(err, ErrProfileNotFound) {
+		return err
+	}
+
 	if opts.Resync && !opts.DryRun {
 		_, gateErr := s.CheckResyncGate(ctx, id, &opts)
 		if gateErr != nil {
@@ -311,76 +333,6 @@ func (s *Service) EnqueueSyncWithOptions(ctx context.Context, id string, opts Sy
 	}
 
 	return s.scheduler.EnqueueSyncWithOptions(id, opts)
-}
-
-// IsAnySyncing reports whether any profile worker is actively executing a synchronization cycle.
-func (s *Service) IsAnySyncing() bool {
-	if s == nil || s.scheduler == nil {
-		return false
-	}
-	return s.scheduler.IsAnyRunning()
-}
-
-// IsProfileSyncing reports whether the specified profile is actively executing a synchronization cycle.
-func (s *Service) IsProfileSyncing(id string) bool {
-	if s == nil || s.scheduler == nil {
-		return false
-	}
-	return s.scheduler.IsProfileRunning(id)
-}
-
-// GetQueueSnapshot returns the current state of the execution queue and running cohorts.
-func (s *Service) GetQueueSnapshot() QueueSnapshotDTO {
-	if s == nil || s.scheduler == nil {
-		return QueueSnapshotDTO{}
-	}
-	return s.scheduler.GetQueueSnapshot()
-}
-
-// PauseQueue halts admission of queued profiles.
-func (s *Service) PauseQueue() {
-	if s != nil && s.scheduler != nil {
-		s.scheduler.PauseDispatcher()
-	}
-}
-
-// ResumeQueue resumes admission of queued profiles.
-func (s *Service) ResumeQueue() {
-	if s != nil && s.scheduler != nil {
-		s.scheduler.ResumeDispatcher()
-	}
-}
-
-// IsQueuePaused reports whether queue admissions are paused.
-func (s *Service) IsQueuePaused() bool {
-	if s == nil || s.scheduler == nil {
-		return false
-	}
-	return s.scheduler.IsDispatcherPaused()
-}
-
-// CancelQueuedJob removes a pending profile from the execution queue.
-func (s *Service) CancelQueuedJob(profileID string) error {
-	if s == nil || s.scheduler == nil {
-		return fmt.Errorf("scheduler is not active")
-	}
-	return s.scheduler.CancelQueued(profileID)
-}
-
-// CancelJob cancels an active running job or removes a pending profile from the execution queue.
-func (s *Service) CancelJob(profileID string) error {
-	if s == nil || s.scheduler == nil {
-		return fmt.Errorf("scheduler is not active")
-	}
-	return s.scheduler.CancelJob(profileID)
-}
-
-// ClearQueue cancels all pending queued jobs and restores baseline engine options if idle.
-func (s *Service) ClearQueue() int {
-	if s == nil || s.scheduler == nil {
-		return 0
-	}
-	return s.scheduler.ClearQueue()
 }
 
 // ListRemotes queries available remotes from Rclone RC.

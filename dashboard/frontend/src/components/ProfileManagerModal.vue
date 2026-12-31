@@ -88,6 +88,7 @@ function openCreate() {
     local_path: defRem !== 'local' ? `~/Sync/${defRem}` : '~/Sync',
     remote: defRem,
     remote_path: '',
+    engine_mode: 'bisync',
     schedule: 'manual',
     review_mode: 'deletions',
     notification_pref: 'failures-only',
@@ -101,6 +102,7 @@ function openCreate() {
 }
 function openEdit(p: Profile) {
   editingProfile.value = JSON.parse(JSON.stringify(p))
+  editingProfile.value.engine_mode = editingProfile.value.engine_mode || 'bisync'
   editingProfile.value.remote = (editingProfile.value.remote || '').replace(/:+$/, '').trim()
   if (!editingProfile.value.flags) editingProfile.value.flags = {}
   if (!editingProfile.value.flags.provider_options) editingProfile.value.flags.provider_options = {}
@@ -168,7 +170,11 @@ function confirmDelete(p: Profile) {
   showDeleteModal.value = true
 }
 
-async function handleSaveProfile(p: Partial<Profile>, excludeInput: string) {
+async function handleSaveProfile(
+  p: Partial<Profile>,
+  excludeInput: string,
+  confirmModeTransition = false
+) {
   formError.value = null
   if (!p.name?.trim()) {
     formError.value = 'Profile name required'
@@ -224,11 +230,23 @@ async function handleSaveProfile(p: Partial<Profile>, excludeInput: string) {
         activeTab.value = 'list'
       }
     } else if (p.id) {
-      await profilesStore.updateProfile(p.id, p as Profile)
+      const updatePayload: Partial<Profile> & { confirm_mode_transition?: boolean } = {
+        ...(p as Profile),
+        ...(confirmModeTransition ? { confirm_mode_transition: true } : {}),
+      }
+      await profilesStore.updateProfile(p.id, updatePayload)
       activeTab.value = 'list'
     }
   } catch (e: any) {
-    formError.value = e.message || 'Failed to save'
+    if (e?.status === 409 && e?.data?.code === 'mode_transition_confirmation_required') {
+      formError.value =
+        e.data.error ||
+        `Changing engine mode from ${e.data.previous_mode} to ${e.data.new_mode} requires explicit confirmation.`
+    } else if (e?.status === 409) {
+      formError.value = e?.data?.error || e?.message || 'Conflict: destination or profile already exists.'
+    } else {
+      formError.value = e?.message || 'Failed to save'
+    }
   }
 }
 </script>

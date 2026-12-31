@@ -1,4 +1,4 @@
-import { computed, ref, type Ref } from 'vue'
+import { computed, getCurrentScope, onScopeDispose, ref, type Ref } from 'vue'
 import type { Profile } from '../types/models'
 import type { ProviderOptionSchema } from '../data/provider-options-schema'
 import { splitExcludePatterns } from '../utils/globUtils'
@@ -65,14 +65,17 @@ export function synthesizeProfileCliPreview(
   const local = profile.local_path || '~/Sync'
   const cleanRem = (profile.remote || '').replace(/:+$/, '').trim()
   const remote = cleanRem ? `${cleanRem}:${profile.remote_path || ''}` : 'remote:'
-  const flags = ['rclone', 'bisync', local, remote]
-  if (profile.safety?.canary_validation) {
-    flags.push('--check-access', '--check-filename', 'RCLONE_TEST')
-  }
-  if (profile.flags?.compare_mode) flags.push(`--compare ${profile.flags.compare_mode}`)
-  if (profile.flags?.conflict_resolve) flags.push(`--conflict-resolve ${profile.flags.conflict_resolve}`)
-  if (profile.safety?.delete_threshold_pct !== undefined) {
-    flags.push(`--max-delete ${profile.safety.delete_threshold_pct}%`)
+  const isOneWayCopy = profile.engine_mode === 'one_way_copy'
+  const flags = ['rclone', isOneWayCopy ? 'copy' : 'bisync', local, remote]
+  if (!isOneWayCopy) {
+    if (profile.safety?.canary_validation) {
+      flags.push('--check-access', '--check-filename', 'RCLONE_TEST')
+    }
+    if (profile.flags?.compare_mode) flags.push(`--compare ${profile.flags.compare_mode}`)
+    if (profile.flags?.conflict_resolve) flags.push(`--conflict-resolve ${profile.flags.conflict_resolve}`)
+    if (profile.safety?.delete_threshold_pct !== undefined) {
+      flags.push(`--max-delete ${profile.safety.delete_threshold_pct}%`)
+    }
   }
   const userExcludes = (options?.excludePatterns ?? profile.exclude_patterns ?? [])
     .map((p) => p.trim())
@@ -109,12 +112,31 @@ export function useProfileCliPreview(
     })
   )
 
-  function copyCli() {
-    navigator.clipboard.writeText(synthesizedCliPreview.value)
-    cliCopied.value = true
-    setTimeout(() => {
+  let copyTimer: ReturnType<typeof setTimeout> | null = null
+
+  if (getCurrentScope()) {
+    onScopeDispose(() => {
+      if (copyTimer !== null) {
+        clearTimeout(copyTimer)
+        copyTimer = null
+      }
+    })
+  }
+
+  async function copyCli() {
+    try {
+      await navigator.clipboard.writeText(synthesizedCliPreview.value)
+      cliCopied.value = true
+      if (copyTimer !== null) {
+        clearTimeout(copyTimer)
+      }
+      copyTimer = setTimeout(() => {
+        cliCopied.value = false
+        copyTimer = null
+      }, 2000)
+    } catch {
       cliCopied.value = false
-    }, 2000)
+    }
   }
 
   return {

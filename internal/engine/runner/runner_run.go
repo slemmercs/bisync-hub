@@ -3,6 +3,8 @@ package runner
 import (
 	"context"
 	"fmt"
+	"os"
+	"path/filepath"
 	"strings"
 	"time"
 
@@ -163,39 +165,53 @@ func (r *SyncRunner) dispatchStage(
 		remotePath = r.Config.RemotePath
 	}
 
-	params, err := compiler.CompileBisyncPayload(commonArgs, localPath, remotePath, resync, force, dryRun)
-	if err != nil {
-		if r.FSM != nil {
-			_, _ = r.FSM.Transition(engine.StateAborted, runID, fmt.Sprintf("configuration/canary check failed: %v", err), "CANARY_GUARD")
-		}
-		r.recordAbort(runID, origin, fmt.Sprintf("Sync aborted: %v", err), "CANARY_GUARD", "error", startTime)
-		if !noNotify && r.Notifier != nil {
-			_ = r.Notifier.SendDesktop(r.notificationTitle("Sync Aborted - Canary Safety Guard"), err.Error(), "critical")
-			if r.Notifier.HasWebhook() {
-				notifierRef := r.Notifier
-				loggerRef := r.Logger
-				profID, profName := r.profileIdentity()
-				evt := notifier.WebhookEvent{
-					Event:       "canary_missing",
-					Severity:    "failure",
-					Title:       r.notificationTitle("Sync Aborted - Canary Safety Guard"),
-					Message:     err.Error(),
-					ProfileID:   profID,
-					ProfileName: profName,
-					RunID:       runID,
+	mode := r.engineMode()
+	var (
+		params map[string]interface{}
+		err    error
+	)
+	if mode == "one_way_copy" {
+		// rclone copy does not accept --check-access/--check-filename; enforce RCLONE_TEST
+		// as a Bisync Hub pre-flight guard when canary validation is enabled.
+		if r.Config != nil && r.Config.GlobalDefaults.CanaryValidation && localPath != "" {
+			canaryPath := filepath.Join(localPath, "RCLONE_TEST")
+			fi, statErr := os.Lstat(canaryPath)
+			if statErr != nil || !fi.Mode().IsRegular() {
+				canaryErr := fmt.Errorf("safety guard triggered: canary validation is enabled, but '%s' was not found as a regular file - aborting one_way_copy", canaryPath)
+				if r.FSM != nil {
+					_, _ = r.FSM.Transition(engine.StateAborted, runID, canaryErr.Error(), "CANARY_GUARD")
 				}
-				wCtx := context.WithoutCancel(ctx)
-				go func() {
-					if werr := notifierRef.SendWebhookEvent(wCtx, evt); werr != nil && loggerRef != nil {
-						loggerRef.Warn(fmt.Sprintf("[%s] %v", profID, werr))
-					}
-				}()
+				r.recordAbort(runID, origin, fmt.Sprintf("Copy aborted: %v", canaryErr), "CANARY_GUARD", "error", startTime)
+				r.notifyCanaryAbort(ctx, noNotify, runID, r.notificationTitle("Copy Aborted - Canary Safety Guard"), canaryErr.Error())
+				return 0, canaryErr
 			}
 		}
-		return 0, fmt.Errorf("configuration/canary check failed: %w", err)
+		params, err = compiler.CompileCopyPayload(commonArgs, localPath, remotePath, dryRun)
+		if err != nil {
+			if r.FSM != nil {
+				_, _ = r.FSM.Transition(engine.StateAborted, runID, fmt.Sprintf("copy configuration check failed: %v", err), "CONFIG_ERROR")
+			}
+			r.recordAbort(runID, origin, fmt.Sprintf("Copy aborted: %v", err), "CONFIG_ERROR", "error", startTime)
+			return 0, fmt.Errorf("copy configuration check failed: %w", err)
+		}
+	} else {
+		params, err = compiler.CompileBisyncPayload(commonArgs, localPath, remotePath, resync, force, dryRun)
+		if err != nil {
+			if r.FSM != nil {
+				_, _ = r.FSM.Transition(engine.StateAborted, runID, fmt.Sprintf("configuration/canary check failed: %v", err), "CANARY_GUARD")
+			}
+			r.recordAbort(runID, origin, fmt.Sprintf("Sync aborted: %v", err), "CANARY_GUARD", "error", startTime)
+			r.notifyCanaryAbort(ctx, noNotify, runID, r.notificationTitle("Sync Aborted - Canary Safety Guard"), err.Error())
+			return 0, fmt.Errorf("configuration/canary check failed: %w", err)
+		}
 	}
 
-	jobID, err := r.Client.TriggerBisync(ctx, params, fmt.Sprintf("bisync-%s", runID))
+	var jobID int
+	if mode == "one_way_copy" {
+		jobID, err = r.Client.TriggerCopy(ctx, params, fmt.Sprintf("copy-%s", runID))
+	} else {
+		jobID, err = r.Client.TriggerBisync(ctx, params, fmt.Sprintf("bisync-%s", runID))
+	}
 	if err != nil {
 		errStr := err.Error()
 		errType := classifier.ClassifyError(errStr)
@@ -238,4 +254,32 @@ func (r *SyncRunner) dispatchStage(
 	}
 
 	return jobID, nil
+}
+
+func (r *SyncRunner) notifyCanaryAbort(ctx context.Context, noNotify bool, runID, title, message string) {
+	if noNotify || r.Notifier == nil {
+		return
+	}
+	_ = r.Notifier.SendDesktop(title, message, "critical")
+	if !r.Notifier.HasWebhook() {
+		return
+	}
+	notifierRef := r.Notifier
+	loggerRef := r.Logger
+	profID, profName := r.profileIdentity()
+	evt := notifier.WebhookEvent{
+		Event:       "canary_missing",
+		Severity:    "failure",
+		Title:       title,
+		Message:     message,
+		ProfileID:   profID,
+		ProfileName: profName,
+		RunID:       runID,
+	}
+	wCtx := context.WithoutCancel(ctx)
+	go func() {
+		if werr := notifierRef.SendWebhookEvent(wCtx, evt); werr != nil && loggerRef != nil {
+			loggerRef.Warn(fmt.Sprintf("[%s] %v", profID, werr))
+		}
+	}()
 }

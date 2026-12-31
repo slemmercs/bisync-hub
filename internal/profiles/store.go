@@ -85,6 +85,9 @@ func (s *Store) loadLocked() error {
 		}
 		s.profiles = make(map[string]*Profile, len(list))
 		for _, p := range list {
+			if strings.TrimSpace(string(p.EngineMode)) == "" {
+				p.EngineMode = EngineModeBisync
+			}
 			s.profiles[p.ID] = p
 		}
 		s.lastModTime = fi.ModTime()
@@ -183,6 +186,15 @@ func (s *Store) saveWithMode(p *Profile, reason string, mode int) error {
 		}
 		if mode == 2 && !exists {
 			return ErrProfileNotFound
+		}
+
+		// Atomic destination collision check under both file lock and mutex (SEC-1 / BUG-2).
+		others := make([]*Profile, 0, len(s.profiles))
+		for _, other := range s.profiles {
+			others = append(others, other)
+		}
+		if err := CheckDestinationCollision(p, others); err != nil {
+			return err
 		}
 
 		now := time.Now().UTC()

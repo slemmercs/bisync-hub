@@ -87,8 +87,8 @@ async function openResyncPreview() {
   <div class="space-y-4">
     <!-- Safety & Excludes -->
     <div class="grid grid-cols-1 sm:grid-cols-2 gap-x-3 gap-y-2.5 p-3 bg-carbon-surface/60 border border-carbon-border rounded-xl">
-      <!-- Row 1 Left: Max Delete Threshold -->
-      <div>
+      <!-- Row 1 Left: Max Delete Threshold (bisync only; one_way_copy never deletes) -->
+      <div v-if="editingProfile.engine_mode !== 'one_way_copy'">
         <div class="flex items-center justify-between mb-1">
           <div class="flex items-center gap-1">
             <label class="text-[11px] text-slate-400 font-semibold">Max Delete Threshold (%)</label>
@@ -231,7 +231,14 @@ async function openResyncPreview() {
       <div class="flex flex-col justify-end gap-2 pb-1">
         <div class="flex flex-wrap items-center gap-x-4 gap-y-2">
           <div class="flex items-center gap-1">
-            <label class="flex items-center gap-1.5 cursor-pointer text-[11px] text-slate-300">
+            <label
+              class="flex items-center gap-1.5 cursor-pointer text-[11px] text-slate-300"
+              :title="
+                editingProfile.engine_mode === 'one_way_copy'
+                  ? 'One-Way Copy checks for RCLONE_TEST in the local source directory before copying (remote destination is not required to exist yet)'
+                  : 'Verifies RCLONE_TEST canary file on both local and remote before syncing'
+              "
+            >
               <input
                 v-if="editingProfile.safety"
                 type="checkbox"

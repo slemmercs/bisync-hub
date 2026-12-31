@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/http"
 	"os"
+	"strings"
 	"time"
 
 	"github.com/slemmercs/bisync-hub/internal/audit"
@@ -127,7 +128,7 @@ func (s *Server) handleCreateProfile(w http.ResponseWriter, r *http.Request) {
 	created, err := s.ProfileService.Create(r.Context(), &p)
 	if err != nil {
 		status := http.StatusBadRequest
-		if errors.Is(err, profiles.ErrProfileAlreadyExists) {
+		if errors.Is(err, profiles.ErrProfileAlreadyExists) || errors.Is(err, profiles.ErrDestinationCollision) {
 			status = http.StatusConflict
 		}
 		writeJSON(w, status, models.ErrorResponse{Status: "error", Error: err.Error()})
@@ -147,7 +148,8 @@ func (s *Server) handleUpdateProfile(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
 	var req struct {
 		profiles.Profile
-		Reason string `json:"reason"`
+		Reason                string `json:"reason"`
+		ConfirmModeTransition bool   `json:"confirm_mode_transition"`
 	}
 	if err := decodeJSONBody(w, r, &req); err != nil {
 		writeJSON(w, http.StatusBadRequest, models.ErrorResponse{Status: "error", Error: "Invalid JSON payload: " + err.Error()})
@@ -158,15 +160,52 @@ func (s *Server) handleUpdateProfile(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	req.Profile.ID = id
-	updated, err := s.ProfileService.Update(r.Context(), &req.Profile, req.Reason)
+
+	var prevMode, newMode profiles.EngineMode
+	modeChanged := false
+	prev, gerr := s.ProfileService.Get(id)
+	if gerr != nil {
+		if errors.Is(gerr, profiles.ErrProfileNotFound) {
+			writeJSON(w, http.StatusNotFound, models.ErrorResponse{Status: "error", Error: gerr.Error()})
+			return
+		}
+		writeJSON(w, http.StatusInternalServerError, models.ErrorResponse{Status: "error", Error: "Failed to load profile: " + gerr.Error()})
+		return
+	}
+	prevMode = prev.EffectiveEngineMode()
+	newMode = req.Profile.EffectiveEngineMode()
+	if prevMode != newMode {
+		modeChanged = true
+		if prev.State.LastSync != nil && !prev.State.LastSync.IsZero() && !req.ConfirmModeTransition {
+			writeJSON(w, http.StatusConflict, map[string]any{
+				"status":        "error",
+				"code":          "mode_transition_confirmation_required",
+				"error":         fmt.Sprintf("changing engine_mode from %s to %s requires confirm_mode_transition: true", prevMode, newMode),
+				"previous_mode": prevMode,
+				"new_mode":      newMode,
+			})
+			return
+		}
+	}
+
+	auditReason := strings.TrimSpace(req.Reason)
+	if modeChanged && auditReason == "" {
+		auditReason = fmt.Sprintf("Engine mode changed from %s to %s", prevMode, newMode)
+	}
+
+	updated, err := s.ProfileService.Update(r.Context(), &req.Profile, auditReason)
 	if err != nil {
 		status := http.StatusBadRequest
 		if errors.Is(err, profiles.ErrProfileNotFound) {
 			status = http.StatusNotFound
+		} else if errors.Is(err, profiles.ErrDestinationCollision) {
+			status = http.StatusConflict
 		}
 		writeJSON(w, status, models.ErrorResponse{Status: "error", Error: err.Error()})
 		return
 	}
+	// Config changes are recorded in profile version history (ADR-016), NOT the
+	// immutable audit ledger (ADR-004 strictly records file/sync mutations only).
 	writeJSON(w, http.StatusOK, map[string]any{
 		"status":  "success",
 		"profile": updated,
@@ -215,7 +254,7 @@ func (s *Server) handleCloneProfile(w http.ResponseWriter, r *http.Request) {
 		status := http.StatusBadRequest
 		if errors.Is(err, profiles.ErrProfileNotFound) {
 			status = http.StatusNotFound
-		} else if errors.Is(err, profiles.ErrProfileAlreadyExists) {
+		} else if errors.Is(err, profiles.ErrProfileAlreadyExists) || errors.Is(err, profiles.ErrDestinationCollision) {
 			status = http.StatusConflict
 		}
 		writeJSON(w, status, models.ErrorResponse{Status: "error", Error: err.Error()})
@@ -245,6 +284,8 @@ func (s *Server) handleRollbackProfile(w http.ResponseWriter, r *http.Request) {
 		status := http.StatusBadRequest
 		if errors.Is(err, profiles.ErrProfileNotFound) || errors.Is(err, profiles.ErrVersionNotFound) {
 			status = http.StatusNotFound
+		} else if errors.Is(err, profiles.ErrDestinationCollision) {
+			status = http.StatusConflict
 		}
 		writeJSON(w, status, models.ErrorResponse{Status: "error", Error: err.Error()})
 		return

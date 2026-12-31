@@ -520,3 +520,54 @@ func TestBuildCLIArgs_FiltersProcessGlobalFlags(t *testing.T) {
 		t.Errorf("expected --fast-list to be preserved in CLI args, got: %s", argsStr)
 	}
 }
+
+func TestBuildCopyArgs_ExcludesBisyncOnlyFlags(t *testing.T) {
+	globals := config.DefaultGlobalDefaults()
+	resync := true
+	force := true
+	dryRun := true
+	createEmpty := true
+	removeEmpty := true
+	maxDel := MaxDeleteValue("10")
+	conflict := "newer"
+	compare := "size,modtime"
+	canary := true
+	p := &Profile{
+		ID:              "prof_copy",
+		Remote:          "onedrive:",
+		LocalPath:       "/tmp/photos",
+		EngineMode:      EngineModeOneWayCopy,
+		ExcludePatterns: []string{"*.tmp"},
+		Flags: ProfileFlags{
+			CanaryValidation: &canary,
+			ConflictResolve:  &conflict,
+			MaxDelete:        &maxDel,
+			CompareMode:      &compare,
+			RemoveEmptyDirs:  &removeEmpty,
+			CreateEmptyDirs:  &createEmpty,
+			ProviderOptions:  ProviderOptionsMap{"onedrive_delta": "true"},
+			CustomFlags:      "--transfers 4",
+		},
+	}
+
+	args, err := BuildCopyArgs(p, globals, &ExecutionOverrides{
+		DryRun: &dryRun,
+		Resync: &resync,
+		Force:  &force,
+	})
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	argsStr := strings.Join(args, " ")
+
+	for _, forbidden := range []string{"--resync", "--force", "--conflict-resolve", "--max-delete", "--check-access", "--check-filename", "--compare", "--remove-empty-dirs"} {
+		if strings.Contains(argsStr, forbidden) {
+			t.Errorf("expected bisync-only flag %s to be omitted from copy args, got: %s", forbidden, argsStr)
+		}
+	}
+	for _, required := range []string{"--dry-run", "--exclude .review_backups/**", "--exclude Personal Vault/**", "--exclude *.tmp", "--create-empty-src-dirs", "--onedrive-delta", "--transfers 4"} {
+		if !strings.Contains(argsStr, required) {
+			t.Errorf("expected %q in copy args, got: %s", required, argsStr)
+		}
+	}
+}

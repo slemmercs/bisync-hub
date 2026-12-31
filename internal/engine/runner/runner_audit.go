@@ -13,15 +13,21 @@ func (r *SyncRunner) recordAuditExecuted(runID string, jobID int, origin string,
 	if origin == "dashboard" || origin == "cli" {
 		actor = "USER"
 	}
-	rec, _ := r.Audit.RecordEvent(profileID, audit.ActionSyncExecuted, actor, map[string]any{
+	mode := r.engineMode()
+	details := map[string]any{
 		"run_id":       runID,
 		"job_id":       jobID,
 		"origin":       origin,
+		"engine_mode":  mode,
 		"duration_sec": durationSec,
 		"files_synced": filesSynced,
 		"resync":       resync,
 		"force":        force,
 		"dry_run":      dryRun,
-	})
+	}
+	if mode == "one_way_copy" {
+		details["deletes"] = 0
+	}
+	rec, _ := r.Audit.RecordEvent(profileID, audit.ActionSyncExecuted, actor, details)
 	return rec
 }
