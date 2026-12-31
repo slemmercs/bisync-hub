@@ -94,3 +94,75 @@ func CompileBisyncPayload(
 
 	return bisyncParams, nil
 }
+
+// CompileCopyPayload translates CLI arguments into /sync/copy RC parameters.
+// It fails closed on unrecognized or disallowed flags, attaches backend options
+// to dstFs, maps dryRun to _config.DryRun, and never passes bisync-only parameters.
+func CompileCopyPayload(
+	argsList []string,
+	srcFs string,
+	dstFs string,
+	dryRunAttempt bool,
+) (map[string]interface{}, error) {
+	compiled, err := CompileFlagsToParams(argsList)
+	if err != nil {
+		return nil, err
+	}
+
+	if len(compiled.UnrecognizedFlags) > 0 {
+		return nil, fmt.Errorf("unrecognized flag(s) rejected: %s", strings.Join(compiled.UnrecognizedFlags, ", "))
+	}
+
+	copyParams := map[string]interface{}{
+		"srcFs": srcFs,
+		"dstFs": dstFs,
+	}
+
+	if len(compiled.BackendOptions) > 0 {
+		if colonIdx := strings.Index(dstFs, ":"); colonIdx != -1 {
+			baseRemote := dstFs[:colonIdx]
+			subPath := dstFs[colonIdx+1:]
+			optsStr := strings.Join(compiled.BackendOptions, ",")
+			copyParams["dstFs"] = fmt.Sprintf("%s,%s:%s", baseRemote, optsStr, subPath)
+		}
+	}
+
+	if createEmpty, ok := compiled.Params["createEmptySrcDirs"].(bool); ok && createEmpty {
+		copyParams["createEmptySrcDirs"] = true
+	}
+
+	filterMap := make(map[string]interface{}, len(compiled.Filter))
+	for k, v := range compiled.Filter {
+		filterMap[k] = v
+	}
+	if ff, ok := compiled.Params["filtersFile"].(string); ok && ff != "" {
+		for _, seg := range strings.Split(filepath.ToSlash(ff), "/") {
+			if seg == ".." {
+				return nil, fmt.Errorf("invalid filters-file %q: path traversal forbidden", ff)
+			}
+		}
+		absFF := ff
+		if abs, err := filepath.Abs(ff); err == nil {
+			absFF = abs
+		}
+		filterMap["FilterFrom"] = []string{absFF}
+	}
+	if len(filterMap) > 0 {
+		copyParams["_filter"] = filterMap
+	}
+
+	configMap := make(map[string]interface{}, len(compiled.Config))
+	for k, v := range compiled.Config {
+		configMap[k] = v
+	}
+	if dryRunAttempt {
+		configMap["DryRun"] = true
+	} else if dr, ok := compiled.Params["dryRun"].(bool); ok && dr {
+		configMap["DryRun"] = true
+	}
+	if len(configMap) > 0 {
+		copyParams["_config"] = configMap
+	}
+
+	return copyParams, nil
+}

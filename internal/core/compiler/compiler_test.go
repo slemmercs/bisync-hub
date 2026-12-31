@@ -555,3 +555,63 @@ func TestCompileBisyncPayload_FiltersFileTraversalRejection(t *testing.T) {
 		t.Fatalf("expected 'path traversal forbidden' error, got: %v", err)
 	}
 }
+
+func TestCompileCopyPayload(t *testing.T) {
+	t.Run("compiles srcFs dstFs filter config and backend options", func(t *testing.T) {
+		args := []string{
+			"--exclude", "*.tmp",
+			"--create-empty-src-dirs",
+			"--onedrive-delta",
+			"--transfers", "4",
+			"--bwlimit", "10M",
+			"--conflict-resolve", "newer", // bisync-only, must not leak into copy payload
+		}
+
+		payload, err := CompileCopyPayload(args, "/tmp/photos", "onedrive:Backups/Photos", true)
+		if err != nil {
+			t.Fatalf("unexpected error: %v", err)
+		}
+		if payload["srcFs"] != "/tmp/photos" {
+			t.Fatalf("expected srcFs '/tmp/photos', got %v", payload["srcFs"])
+		}
+		if dst, ok := payload["dstFs"].(string); !ok || !strings.Contains(dst, "delta=true") || !strings.HasSuffix(dst, ":Backups/Photos") {
+			t.Fatalf("expected dstFs with delta=true option, got %v", payload["dstFs"])
+		}
+		if payload["createEmptySrcDirs"] != true {
+			t.Fatalf("expected createEmptySrcDirs=true, got %v", payload["createEmptySrcDirs"])
+		}
+		if _, leaked := payload["conflictResolve"]; leaked {
+			t.Fatalf("expected bisync-only conflictResolve not to leak into copy payload: %+v", payload)
+		}
+		filter, ok := payload["_filter"].(map[string]interface{})
+		if !ok {
+			t.Fatalf("expected _filter map, got %T", payload["_filter"])
+		}
+		rules, ok := filter["ExcludeRule"].([]string)
+		if !ok || len(rules) != 1 || rules[0] != "*.tmp" {
+			t.Fatalf("expected ExcludeRule [*.tmp], got %v", filter["ExcludeRule"])
+		}
+		cfg, ok := payload["_config"].(map[string]interface{})
+		if !ok {
+			t.Fatalf("expected _config map, got %T", payload["_config"])
+		}
+		if cfg["DryRun"] != true || cfg["Transfers"] != 4 || cfg["BwLimit"] != "10M" {
+			t.Fatalf("unexpected _config: %+v", cfg)
+		}
+	})
+
+	t.Run("fails closed on unrecognized or delete flags", func(t *testing.T) {
+		for _, args := range [][]string{{"--delete-excluded"}, {"--unknown-flag"}} {
+			if _, err := CompileCopyPayload(args, "/tmp/src", "b2:dst", false); err == nil {
+				t.Fatalf("expected error for %v, got nil", args)
+			}
+		}
+	})
+
+	t.Run("rejects filters-file path traversal", func(t *testing.T) {
+		_, err := CompileCopyPayload([]string{"--filters-file", "../../etc/passwd"}, "/tmp/src", "b2:dst", false)
+		if err == nil || !strings.Contains(err.Error(), "path traversal forbidden") {
+			t.Fatalf("expected path traversal error, got: %v", err)
+		}
+	})
+}

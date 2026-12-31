@@ -109,6 +109,65 @@ func BuildCLIArgs(p *Profile, globals config.GlobalDefaults, overrides *Executio
 		args = append(args, "--compare", effective.CompareMode)
 	}
 	// Default internal exclusions: protect system metadata and internal review backup staging
+	args = appendExcludesAndFilters(args, p, effective)
+	if effective.RemoveEmptyDirs {
+		args = append(args, "--remove-empty-dirs")
+	}
+	if effective.CreateEmptyDirs {
+		args = append(args, "--create-empty-src-dirs")
+	}
+
+	// Provider Options (Provider-Specific Settings)
+	if providerArgs := buildProviderCLIArgs(effective.ProviderOptions); len(providerArgs) > 0 {
+		args = append(args, providerArgs...)
+	}
+
+	// Custom Flags Escape Hatch (Audited CLI arguments)
+	customTokens, err := ValidateCustomFlags(effective.CustomFlags)
+	if err != nil {
+		return nil, fmt.Errorf("failed to validate custom flags for profile %q: %w", p.ID, err)
+	}
+	customTokens = FilterProcessGlobalTokens(customTokens)
+	if len(customTokens) > 0 {
+		args = append(args, customTokens...)
+	}
+
+	return args, nil
+}
+
+// BuildCopyArgs generates operational rclone copy arguments for one_way_copy profiles.
+// Bisync-only flags (--resync, --force, --conflict-resolve, --max-delete, --check-access,
+// --check-filename, --compare, --remove-empty-dirs) are intentionally excluded.
+func BuildCopyArgs(p *Profile, globals config.GlobalDefaults, overrides *ExecutionOverrides) ([]string, error) {
+	effective := ResolveFlags(p, globals, overrides)
+
+	var args []string
+	if effective.DryRun {
+		args = append(args, "--dry-run")
+	}
+
+	args = appendExcludesAndFilters(args, p, effective)
+	if effective.CreateEmptyDirs {
+		args = append(args, "--create-empty-src-dirs")
+	}
+
+	if providerArgs := buildProviderCLIArgs(effective.ProviderOptions); len(providerArgs) > 0 {
+		args = append(args, providerArgs...)
+	}
+
+	customTokens, err := ValidateCustomFlags(effective.CustomFlags)
+	if err != nil {
+		return nil, fmt.Errorf("failed to validate custom flags for profile %q: %w", p.ID, err)
+	}
+	customTokens = FilterProcessGlobalTokens(customTokens)
+	if len(customTokens) > 0 {
+		args = append(args, customTokens...)
+	}
+
+	return args, nil
+}
+
+func appendExcludesAndFilters(args []string, p *Profile, effective ResolvedFlags) []string {
 	hasReviewBackupsExclude := false
 	hasPersonalVaultExclude := false
 	for _, pattern := range effective.ExcludePatterns {
@@ -135,29 +194,7 @@ func BuildCLIArgs(p *Profile, globals config.GlobalDefaults, overrides *Executio
 	if strings.TrimSpace(effective.FiltersFilePath) != "" {
 		args = append(args, "--filters-file", strings.TrimSpace(effective.FiltersFilePath))
 	}
-	if effective.RemoveEmptyDirs {
-		args = append(args, "--remove-empty-dirs")
-	}
-	if effective.CreateEmptyDirs {
-		args = append(args, "--create-empty-src-dirs")
-	}
-
-	// Provider Options (Provider-Specific Settings)
-	if providerArgs := buildProviderCLIArgs(effective.ProviderOptions); len(providerArgs) > 0 {
-		args = append(args, providerArgs...)
-	}
-
-	// Custom Flags Escape Hatch (Audited CLI arguments)
-	customTokens, err := ValidateCustomFlags(effective.CustomFlags)
-	if err != nil {
-		return nil, fmt.Errorf("failed to validate custom flags for profile %q: %w", p.ID, err)
-	}
-	customTokens = FilterProcessGlobalTokens(customTokens)
-	if len(customTokens) > 0 {
-		args = append(args, customTokens...)
-	}
-
-	return args, nil
+	return args
 }
 
 func isOneDriveProfile(p *Profile, providerOpts map[string]string) bool {

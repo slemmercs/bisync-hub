@@ -58,6 +58,30 @@ func TestTriggerBisync(t *testing.T) {
 	}
 }
 
+func TestTriggerCopy(t *testing.T) {
+	var gotPath, gotAsync, gotGroup string
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		gotPath = r.URL.Path
+		gotAsync = r.URL.Query().Get("_async")
+		gotGroup = r.URL.Query().Get("_group")
+		w.WriteHeader(http.StatusOK)
+		_, _ = w.Write([]byte(`{"jobid": 77}`))
+	}))
+	defer server.Close()
+
+	c := NewRcloneClient(server.URL, "user", "pass")
+	jobID, err := c.TriggerCopy(context.Background(), map[string]interface{}{"srcFs": "/tmp/src", "dstFs": "b2:dst"}, "copy-run-1")
+	if err != nil {
+		t.Fatalf("unexpected trigger copy error: %v", err)
+	}
+	if jobID != 77 {
+		t.Fatalf("expected jobID 77, got %d", jobID)
+	}
+	if gotPath != "/sync/copy" || gotAsync != "true" || gotGroup != "copy-run-1" {
+		t.Fatalf("unexpected request: path=%q _async=%q _group=%q", gotPath, gotAsync, gotGroup)
+	}
+}
+
 func TestListDirectoryWithCanary(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == "/operations/list" {

@@ -9,7 +9,7 @@ Implement the narrow Phase 1 scope of Issue #135: add `engine_mode` (`bisync` de
   - **Scope**: `internal/profiles/model.go`, `internal/profiles/store.go`, `internal/profiles/model_test.go`, `internal/profiles/store_test.go`
   - **Verification**: `go test -count=1 ./internal/profiles/... -run "TestEngineMode|TestProfile_EngineMode|TestStore_EngineMode"`
 
-- [ ] Task 2: Add `BuildCopyArgs`, `CompileCopyPayload`, and `TriggerCopy` RC client method with unit tests
+- [x] Task 2: Add `BuildCopyArgs`, `CompileCopyPayload`, and `TriggerCopy` RC client method with unit tests
   - **Scope**: `internal/profiles/builder.go`, `internal/core/compiler/payload.go`, `internal/core/client/jobs.go` + adjacent `*_test.go`
   - **Verification**: `go test -count=1 ./internal/profiles/... ./internal/core/compiler/... ./internal/core/client/...`
 
