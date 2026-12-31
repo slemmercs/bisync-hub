@@ -36,6 +36,8 @@ watch(
   async ([open, targetId]) => {
     const seq = ++activeRequestSeq
     stopPolling()
+    loading.value = false
+    savingSchedule.value = false
     if (open && targetId) {
       auditSchedule.value = activeProfile.value?.safety?.integrity_audit_schedule || 'disabled'
       checkResult.value = null
@@ -53,6 +55,7 @@ watch(
 
 async function saveAuditSchedule() {
   const targetId = profileId.value
+  const seq = activeRequestSeq
   if (!targetId || !activeProfile.value) return
   const nextSchedule = auditSchedule.value
   savingSchedule.value = true
@@ -66,12 +69,20 @@ async function saveAuditSchedule() {
         integrity_audit_schedule: nextSchedule,
       },
     })
+    if (seq !== activeRequestSeq || !profilesStore.integrityModalOpen || profileId.value !== targetId) {
+      return
+    }
     toast.success(`Scheduled integrity audit set to "${nextSchedule}" for ${targetId}`)
   } catch (err: any) {
+    if (seq !== activeRequestSeq || !profilesStore.integrityModalOpen || profileId.value !== targetId) {
+      return
+    }
     auditSchedule.value = activeProfile.value?.safety?.integrity_audit_schedule || 'disabled'
     toast.error(err?.message || 'Failed to update integrity audit schedule')
   } finally {
-    savingSchedule.value = false
+    if (seq === activeRequestSeq) {
+      savingSchedule.value = false
+    }
   }
 }
 
@@ -102,6 +113,8 @@ function startPolling() {
           toast.success(`Integrity verified: 0 differences for ${targetId}`)
         } else if (res.status === 'completed' && res.differences > 0) {
           toast.error(`Drift detected: ${res.differences} difference(s) for ${targetId}`)
+        } else if (res.status === 'failed') {
+          toast.error(res.error || `Integrity check failed for ${targetId}`)
         }
       }
     } catch (_) {
@@ -125,20 +138,30 @@ function stopPolling() {
 }
 
 async function startVerification() {
-  if (!profileId.value) return
+  const targetId = profileId.value
+  const seq = activeRequestSeq
+  if (!targetId) return
   loading.value = true
   try {
-    const res = await profilesStore.triggerIntegrityCheck(profileId.value, {
+    const res = await profilesStore.triggerIntegrityCheck(targetId, {
       download: download.value,
       oneWay: oneWay.value,
     })
+    if (seq !== activeRequestSeq || !profilesStore.integrityModalOpen || profileId.value !== targetId) {
+      return
+    }
     checkResult.value = res
     toast.success(`Integrity verification job #${res.job_id} dispatched.`)
     startPolling()
   } catch (err: any) {
+    if (seq !== activeRequestSeq || !profilesStore.integrityModalOpen || profileId.value !== targetId) {
+      return
+    }
     toast.error(err.message || 'Failed to dispatch integrity check')
   } finally {
-    loading.value = false
+    if (seq === activeRequestSeq) {
+      loading.value = false
+    }
   }
 }
 

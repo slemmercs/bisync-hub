@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"sort"
 	"time"
+	"unicode/utf8"
 
 	"github.com/slemmercs/bisync-hub/internal/core/logger"
 	"github.com/slemmercs/bisync-hub/internal/core/notifier"
@@ -37,6 +38,7 @@ func (s *IntegrityService) StartScheduler(ctx context.Context) {
 	s.schedCancel = cancel
 	s.schedDone = done
 	s.schedRunning = true
+	s.stopped = false
 	if s.pollCtx == nil || s.pollCtx.Err() != nil {
 		s.pollCtx, s.pollCancel = context.WithCancel(ctx)
 	}
@@ -71,6 +73,7 @@ func (s *IntegrityService) StopScheduler() {
 	s.schedCancel = nil
 	s.schedDone = nil
 	s.schedRunning = false
+	s.stopped = true
 	s.pollCtx = nil
 	s.pollCancel = nil
 	s.mu.Unlock()
@@ -288,7 +291,11 @@ const maxIntegrityWebhookErrLen = 512
 func sanitizeIntegrityWebhookError(raw string) string {
 	sanitized := logger.RedactString(raw)
 	if len(sanitized) > maxIntegrityWebhookErrLen {
-		sanitized = sanitized[:maxIntegrityWebhookErrLen] + "...(truncated)"
+		cut := maxIntegrityWebhookErrLen
+		for cut > 0 && !utf8.RuneStart(sanitized[cut]) {
+			cut--
+		}
+		sanitized = sanitized[:cut] + "...(truncated)"
 	}
 	return sanitized
 }
@@ -344,8 +351,18 @@ func (s *IntegrityService) notifyIntegrityAlert(
 	}
 
 	loggerRef := s.Logger
+	s.mu.Lock()
+	if s.stopped {
+		s.mu.Unlock()
+		return
+	}
+	s.pollWG.Add(1)
+	s.mu.Unlock()
 	go func() {
-		if err := disp.SendWebhookEvent(context.Background(), evt); err != nil && loggerRef != nil {
+		defer s.pollWG.Done()
+		hookCtx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+		defer cancel()
+		if err := disp.SendWebhookEvent(hookCtx, evt); err != nil && loggerRef != nil {
 			loggerRef.Warn(fmt.Sprintf("[%s] %v", profileID, err))
 		}
 	}()

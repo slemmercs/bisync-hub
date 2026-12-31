@@ -13,6 +13,7 @@ import (
 
 	"github.com/slemmercs/bisync-hub/internal/models"
 	"github.com/slemmercs/bisync-hub/internal/profiles"
+	"github.com/slemmercs/bisync-hub/internal/services"
 )
 
 const resyncPreviewTimeout = 30 * time.Second
@@ -62,11 +63,17 @@ func (s *Server) handleProfileVerify(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		slog.Warn("integrity check start failed", "profile_id", id, "actor", actor, "error", err)
 		msg := "Failed to start integrity check; inspect daemon logs for details"
-		errStr := err.Error()
-		if strings.Contains(errStr, "not found") ||
-			strings.Contains(errStr, "already running") ||
-			strings.Contains(errStr, "already starting") {
-			msg = errStr
+		switch {
+		case errors.Is(err, services.ErrIntegrityProfileNotFound),
+			errors.Is(err, services.ErrIntegrityAlreadyRunning),
+			errors.Is(err, services.ErrIntegrityAlreadyStarting):
+			msg = err.Error()
+		case errors.Is(err, services.ErrIntegrityServiceStopped):
+			writeJSON(w, http.StatusServiceUnavailable, models.ErrorResponse{
+				Status: "error",
+				Error:  "Integrity service is shutting down",
+			})
+			return
 		}
 		writeJSON(w, http.StatusBadRequest, models.ErrorResponse{
 			Status: "error",

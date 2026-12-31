@@ -2,6 +2,7 @@ package services
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strings"
 	"sync"
@@ -34,10 +35,19 @@ type IntegrityService struct {
 	schedCancel       context.CancelFunc
 	schedDone         chan struct{}
 	schedRunning      bool
+	stopped           bool
 	pollCtx           context.Context
 	pollCancel        context.CancelFunc
 	pollWG            sync.WaitGroup
 }
+
+// Sentinel errors returned by StartIntegrityCheck for safe HTTP error mapping.
+var (
+	ErrIntegrityProfileNotFound = errors.New("integrity check profile not found")
+	ErrIntegrityAlreadyStarting = errors.New("integrity check already starting")
+	ErrIntegrityAlreadyRunning  = errors.New("integrity check already running")
+	ErrIntegrityServiceStopped  = errors.New("integrity service stopped")
+)
 
 // NewIntegrityService constructs an IntegrityService instance.
 func NewIntegrityService(
@@ -111,7 +121,7 @@ func (s *IntegrityService) StartIntegrityCheck(ctx context.Context, req models.I
 
 	p, err := s.Profiles.Get(req.ProfileID)
 	if err != nil || p == nil {
-		return nil, fmt.Errorf("profile %q not found", req.ProfileID)
+		return nil, fmt.Errorf("%w: %q", ErrIntegrityProfileNotFound, req.ProfileID)
 	}
 
 	if actor == "SYSTEM" && !p.Safety.DeepVerifyAfterSync {
@@ -128,17 +138,21 @@ func (s *IntegrityService) StartIntegrityCheck(ctx context.Context, req models.I
 	}
 
 	s.mu.Lock()
+	if s.stopped {
+		s.mu.Unlock()
+		return nil, ErrIntegrityServiceStopped
+	}
 	if s.starting == nil {
 		s.starting = make(map[string]bool)
 	}
 	if !req.Force {
 		if s.starting[p.ID] {
 			s.mu.Unlock()
-			return nil, fmt.Errorf("integrity check already starting for profile %q", p.ID)
+			return nil, fmt.Errorf("%w for profile %q", ErrIntegrityAlreadyStarting, p.ID)
 		}
 		if existing, ok := s.results[p.ID]; ok && existing != nil && existing.Status == "running" {
 			s.mu.Unlock()
-			return nil, fmt.Errorf("integrity check already running for profile %q (job #%d)", p.ID, existing.JobID)
+			return nil, fmt.Errorf("%w for profile %q (job #%d)", ErrIntegrityAlreadyRunning, p.ID, existing.JobID)
 		}
 	}
 	s.starting[p.ID] = true
@@ -164,6 +178,10 @@ func (s *IntegrityService) StartIntegrityCheck(ctx context.Context, req models.I
 	}
 
 	s.mu.Lock()
+	if s.stopped {
+		s.mu.Unlock()
+		return nil, ErrIntegrityServiceStopped
+	}
 	if s.results == nil {
 		s.results = make(map[string]*models.IntegrityCheckResult)
 	}

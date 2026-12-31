@@ -1416,3 +1416,46 @@ func TestScheduler_CancelJob_ActiveAndQueued(t *testing.T) {
 		t.Fatalf("expected ErrJobNotQueued, got: %v", err)
 	}
 }
+
+func TestSchedulerExec_PreservesConcurrentLastIntegrityAudit(t *testing.T) {
+	tmpDir := t.TempDir()
+	store, err := NewStore(filepath.Join(tmpDir, "p.json"), filepath.Join(tmpDir, "h.json"))
+	if err != nil {
+		t.Fatalf("NewStore failed: %v", err)
+	}
+	prof := &Profile{
+		ID:        "prof-concurrent-audit",
+		Name:      "Concurrent Audit",
+		Remote:    "drive",
+		LocalPath: tmpDir,
+		Schedule:  "daily",
+		Enabled:   true,
+	}
+	if err := store.Save(prof, "init"); err != nil {
+		t.Fatalf("Save failed: %v", err)
+	}
+
+	auditTS := time.Date(2026, 12, 31, 15, 0, 0, 0, time.UTC)
+	sched := NewScheduler(store, func(ctx context.Context, p *Profile, opts SyncOptions) error {
+		// Simulate an integrity check completing mid-sync and updating LastIntegrityAudit atomically.
+		return store.UpdateStateFunc(p.ID, func(cur *OperationalState) {
+			ts := auditTS
+			cur.LastIntegrityAudit = &ts
+		})
+	})
+
+	if err := sched.executeJob(context.Background(), &QueueItem{ProfileID: prof.ID}); err != nil {
+		t.Fatalf("executeJob failed: %v", err)
+	}
+
+	got, err := store.Get(prof.ID)
+	if err != nil {
+		t.Fatalf("Get failed: %v", err)
+	}
+	if got.State.LastIntegrityAudit == nil || !got.State.LastIntegrityAudit.Equal(auditTS) {
+		t.Fatalf("expected LastIntegrityAudit %v to be preserved, got %v", auditTS, got.State.LastIntegrityAudit)
+	}
+	if got.State.Status != StatusHealthy {
+		t.Fatalf("expected StatusHealthy, got %s", got.State.Status)
+	}
+}

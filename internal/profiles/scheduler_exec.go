@@ -37,26 +37,29 @@ func (s *Scheduler) executeJob(ctx context.Context, item *QueueItem) error {
 		return ErrProfileNotActive
 	}
 
-	state := prof.State
-	state.Status = StatusRunning
-	_ = s.store.UpdateState(item.ProfileID, state)
-	s.emitStateChange(item.ProfileID, string(state.Status))
+	_ = s.store.UpdateStateFunc(item.ProfileID, func(cur *OperationalState) {
+		cur.Status = StatusRunning
+	})
+	s.emitStateChange(item.ProfileID, string(StatusRunning))
 
 	var releasePathLock func()
 	if s.pathLocks != nil && prof.LocalPath != "" {
 		rel, lockErr := s.pathLocks.Acquire(ctx, prof.LocalPath)
 		if lockErr != nil {
 			now := time.Now().UTC()
-			state.ConsecutiveFailures++
-			state.LastError = lockErr.Error()
-			state.LastSync = &now
-			if prof.Safety.FailureThreshold > 0 && state.ConsecutiveFailures >= prof.Safety.FailureThreshold {
-				state.Status = StatusPaused
-			} else {
-				state.Status = StatusSyncFailed
-			}
-			_ = s.store.UpdateState(item.ProfileID, state)
-			s.emitStateChange(item.ProfileID, string(state.Status))
+			var nextStatus ProfileStatus
+			_ = s.store.UpdateStateFunc(item.ProfileID, func(cur *OperationalState) {
+				cur.ConsecutiveFailures++
+				cur.LastError = lockErr.Error()
+				cur.LastSync = &now
+				if prof.Safety.FailureThreshold > 0 && cur.ConsecutiveFailures >= prof.Safety.FailureThreshold {
+					cur.Status = StatusPaused
+				} else {
+					cur.Status = StatusSyncFailed
+				}
+				nextStatus = cur.Status
+			})
+			s.emitStateChange(item.ProfileID, string(nextStatus))
 			return lockErr
 		}
 		releasePathLock = rel
@@ -71,37 +74,36 @@ func (s *Scheduler) executeJob(ctx context.Context, item *QueueItem) error {
 	duration := time.Since(startTime).Seconds()
 	now := time.Now().UTC()
 
-	// Re-fetch profile to avoid overwriting state or settings mutated during the sync run
+	// Re-fetch profile to avoid using stale schedule or safety threshold settings
 	if freshProf, getErr := s.store.Get(item.ProfileID); getErr == nil && freshProf != nil {
 		prof = freshProf
 	}
-	state = prof.State
-
-	state.LastSync = &now
-	state.LastDurationSec = duration
 
 	interval := ParseSchedule(prof.Schedule)
-	if interval > 0 {
-		next := now.Add(interval)
-		state.NextSync = &next
-	}
-
-	if execErr != nil {
-		state.ConsecutiveFailures++
-		state.LastError = execErr.Error()
-		if prof.Safety.FailureThreshold > 0 && state.ConsecutiveFailures >= prof.Safety.FailureThreshold {
-			state.Status = StatusPaused
-		} else {
-			state.Status = StatusSyncFailed
+	var nextStatus ProfileStatus
+	_ = s.store.UpdateStateFunc(item.ProfileID, func(cur *OperationalState) {
+		cur.LastSync = &now
+		cur.LastDurationSec = duration
+		if interval > 0 {
+			next := now.Add(interval)
+			cur.NextSync = &next
 		}
-	} else {
-		state.ConsecutiveFailures = 0
-		state.LastError = ""
-		state.Status = StatusHealthy
-	}
-
-	_ = s.store.UpdateState(item.ProfileID, state)
-	s.emitStateChange(item.ProfileID, string(state.Status))
+		if execErr != nil {
+			cur.ConsecutiveFailures++
+			cur.LastError = execErr.Error()
+			if prof.Safety.FailureThreshold > 0 && cur.ConsecutiveFailures >= prof.Safety.FailureThreshold {
+				cur.Status = StatusPaused
+			} else {
+				cur.Status = StatusSyncFailed
+			}
+		} else {
+			cur.ConsecutiveFailures = 0
+			cur.LastError = ""
+			cur.Status = StatusHealthy
+		}
+		nextStatus = cur.Status
+	})
+	s.emitStateChange(item.ProfileID, string(nextStatus))
 	return execErr
 }
 

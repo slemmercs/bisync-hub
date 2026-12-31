@@ -11,6 +11,7 @@ import (
 	"sync/atomic"
 	"testing"
 	"time"
+	"unicode/utf8"
 
 	"github.com/slemmercs/bisync-hub/internal/audit"
 	"github.com/slemmercs/bisync-hub/internal/config"
@@ -665,6 +666,115 @@ func TestIntegrityService_WebhookErrorSanitizedAndTruncated(t *testing.T) {
 		}
 	case <-time.After(2 * time.Second):
 		t.Fatal("timed out waiting for webhook payload")
+	}
+	svc.StopScheduler()
+}
+
+func TestIntegrityService_WebhookErrorValidUTF8OnTruncation(t *testing.T) {
+	// 511 ASCII bytes + multi-byte UTF-8 rune ("é" = 2 bytes) straddling byte offset 512.
+	utf8Err := strings.Repeat("a", 511) + "é" + strings.Repeat("b", 100)
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/config/get":
+			_ = json.NewEncoder(w).Encode(map[string]any{"type": "local"})
+		case "/operations/check":
+			_ = json.NewEncoder(w).Encode(map[string]any{"jobid": 89})
+		case "/job/status":
+			_ = json.NewEncoder(w).Encode(map[string]any{
+				"finished": true,
+				"error":    utf8Err,
+			})
+		default:
+			w.WriteHeader(http.StatusNotFound)
+		}
+	}))
+	defer srv.Close()
+
+	msgCh := make(chan string, 1)
+	hookSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var payload map[string]any
+		_ = json.NewDecoder(r.Body).Decode(&payload)
+		if m, ok := payload["message"].(string); ok {
+			msgCh <- m
+		}
+		w.WriteHeader(http.StatusOK)
+	}))
+	defer hookSrv.Close()
+
+	svc := newLocalIntegritySvcForURL(t, srv.URL)
+	svc.SetPollSleep(5 * time.Millisecond)
+	disp := notifier.NewDispatcher("TestApp", hookSrv.URL, 5, false, 0, "")
+	disp.SetWebhookConfig(notifier.WebhookConfig{Mode: "custom", URL: hookSrv.URL, TimeoutSec: 5})
+	disp.EnabledWebhookAlerts = true
+	svc.SetNotifier(disp)
+
+	if _, err := svc.StartIntegrityCheck(context.Background(), models.IntegrityCheckRequest{
+		ProfileID: "prof-integrity",
+	}, "SCHEDULER"); err != nil {
+		t.Fatalf("start check failed: %v", err)
+	}
+
+	select {
+	case msg := <-msgCh:
+		if !utf8.ValidString(msg) {
+			t.Fatalf("truncated webhook error produced invalid UTF-8: %q", msg)
+		}
+		if !strings.Contains(msg, "truncated") {
+			t.Fatalf("expected truncated suffix, got: %q", msg)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("timed out waiting for webhook payload")
+	}
+	svc.StopScheduler()
+}
+
+func TestIntegrityService_RejectsStartAfterStop(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/config/get" {
+			_ = json.NewEncoder(w).Encode(map[string]any{"type": "local"})
+			return
+		}
+		w.WriteHeader(http.StatusNotFound)
+	}))
+	defer srv.Close()
+
+	svc := newLocalIntegritySvcForURL(t, srv.URL)
+	svc.StopScheduler()
+
+	_, err := svc.StartIntegrityCheck(context.Background(), models.IntegrityCheckRequest{
+		ProfileID: "prof-integrity",
+	}, "operator")
+	if err == nil || !strings.Contains(err.Error(), "stopped") {
+		t.Fatalf("expected ErrIntegrityServiceStopped after StopScheduler, got %v", err)
+	}
+}
+
+func TestIntegrityService_ForgetProfileClearsState(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/config/get":
+			_ = json.NewEncoder(w).Encode(map[string]any{"type": "local"})
+		case "/operations/check":
+			_ = json.NewEncoder(w).Encode(map[string]any{"jobid": 91})
+		case "/job/status":
+			_ = json.NewEncoder(w).Encode(map[string]any{"finished": true, "output": map[string]any{"checks": 1}})
+		default:
+			w.WriteHeader(http.StatusNotFound)
+		}
+	}))
+	defer srv.Close()
+
+	svc := newLocalIntegritySvcForURL(t, srv.URL)
+	svc.SetPollSleep(5 * time.Millisecond)
+
+	if _, err := svc.StartIntegrityCheck(context.Background(), models.IntegrityCheckRequest{
+		ProfileID: "prof-integrity",
+	}, "operator"); err != nil {
+		t.Fatalf("start check failed: %v", err)
+	}
+	svc.ForgetProfile("prof-integrity")
+	if _, err := svc.GetIntegrityStatus("prof-integrity"); err == nil {
+		t.Fatal("expected GetIntegrityStatus to fail after ForgetProfile")
 	}
 	svc.StopScheduler()
 }
