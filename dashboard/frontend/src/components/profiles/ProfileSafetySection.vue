@@ -140,8 +140,8 @@ async function openResyncPreview() {
         </select>
       </div>
 
-      <!-- Row 3: Safety toggles -->
-      <div class="sm:col-span-2 flex flex-wrap items-center gap-x-4 gap-y-1.5 pt-0.5">
+      <!-- Row 3: Safety toggles & scheduled integrity audit -->
+      <div class="sm:col-span-2 flex flex-wrap items-center gap-x-4 gap-y-2 pt-0.5">
         <label class="flex items-center gap-1.5 cursor-pointer text-[11px] text-slate-300">
           <input
             v-if="editingProfile.safety"
@@ -160,6 +160,21 @@ async function openResyncPreview() {
           />
           <span>Deep Verify After Sync</span>
         </label>
+        <div v-if="editingProfile.safety" class="flex items-center gap-1.5 ml-auto">
+          <label for="integrity-audit-schedule" class="text-[11px] text-slate-400 font-semibold whitespace-nowrap">
+            Integrity Audit:
+          </label>
+          <select
+            id="integrity-audit-schedule"
+            v-model="editingProfile.safety.integrity_audit_schedule"
+            class="bg-carbon-bg border border-carbon-border rounded-md px-2 py-0.5 text-[11px] text-white focus:outline-none focus:border-electric-blue"
+          >
+            <option value="disabled">Disabled</option>
+            <option value="daily">Daily</option>
+            <option value="weekly">Weekly</option>
+            <option value="monthly">Monthly</option>
+          </select>
+        </div>
       </div>
 
       <!-- Row 4: Full-width Auto-excluded pills -->

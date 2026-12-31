@@ -128,6 +128,7 @@ export interface ProfileSafety {
   max_delete_percent?: number
   canary_protection?: boolean
   deep_verify_after_sync?: boolean
+  integrity_audit_schedule?: string
 }
 
 export interface RemoteEntry {

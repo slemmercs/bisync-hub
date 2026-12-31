@@ -150,6 +150,9 @@ func (c *Container) Start(ctx context.Context) error {
 			return fmt.Errorf("failed to start profile scheduler: %w", err)
 		}
 	}
+	if c.IntegrityService != nil {
+		c.IntegrityService.StartScheduler(ctx)
+	}
 	c.started = true
 	return nil
 }
@@ -164,11 +167,15 @@ func (c *Container) Close() error {
 	c.closing = true
 	c.stopped = true
 	sched := c.ProfileScheduler
+	integritySvc := c.IntegrityService
 	xferOrch := c.TransferOrchestrator
 	auditSvc := c.AuditService
 	logSvc := c.Logger
 	c.mu.Unlock()
 
+	if integritySvc != nil {
+		integritySvc.StopScheduler()
+	}
 	if sched != nil {
 		sched.Stop()
 	}
@@ -294,7 +301,7 @@ func (c *Container) UpdateConfig(next *config.Config) {
 		c.RemoteWizardService.Config = next
 	}
 	if c.IntegrityService != nil {
-		c.IntegrityService.Config = next
+		c.IntegrityService.SetConfig(next)
 	}
 	if c.FilterSimulatorService != nil {
 		c.FilterSimulatorService.Config = next

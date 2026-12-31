@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -14,6 +15,7 @@ import (
 	"github.com/slemmercs/bisync-hub/internal/config"
 	"github.com/slemmercs/bisync-hub/internal/core/client"
 	"github.com/slemmercs/bisync-hub/internal/core/logger"
+	"github.com/slemmercs/bisync-hub/internal/core/notifier"
 	"github.com/slemmercs/bisync-hub/internal/models"
 	"github.com/slemmercs/bisync-hub/internal/profiles"
 	"github.com/slemmercs/bisync-hub/internal/services"
@@ -280,4 +282,211 @@ func TestIntegrityService_DuplicateGuardAndCloning(t *testing.T) {
 	if status2.Status == "tampered" {
 		t.Fatal("mutating status pointer mutated internal service state; cloning missing")
 	}
+}
+
+func TestIntegrityService_ScheduledAudit_CapAndLockSkip(t *testing.T) {
+	var checkCalls int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		switch r.URL.Path {
+		case "/config/get":
+			_ = json.NewEncoder(w).Encode(map[string]interface{}{"type": "drive"})
+		case "/operations/check":
+			id := atomic.AddInt32(&checkCalls, 1)
+			_ = json.NewEncoder(w).Encode(map[string]interface{}{"jobid": int(id)})
+		case "/job/status":
+			_ = json.NewEncoder(w).Encode(map[string]interface{}{
+				"finished": true,
+				"success":  true,
+				"output":   map[string]interface{}{"checks": 3, "differences": 0, "errors": 0},
+			})
+		default:
+			w.WriteHeader(http.StatusNotFound)
+		}
+	}))
+	defer srv.Close()
+
+	rcClient := client.NewRcloneClient(srv.URL, "", "")
+	tmpDir := t.TempDir()
+	store, _ := profiles.NewStore(filepath.Join(tmpDir, "profiles.json"), "")
+	profSvc := profiles.NewService(store, rcClient, nil)
+
+	_, _ = profSvc.Create(context.Background(), &profiles.Profile{
+		ID:        "p-a",
+		Name:      "Profile A",
+		Enabled:   true,
+		LocalPath: filepath.Join(tmpDir, "a"),
+		Remote:    "drive",
+		Safety:    profiles.SafetySettings{DeepVerifyAfterSync: false, IntegrityAuditSchedule: "daily"},
+	})
+	_, _ = profSvc.Create(context.Background(), &profiles.Profile{
+		ID:        "p-b",
+		Name:      "Profile B",
+		Enabled:   true,
+		LocalPath: filepath.Join(tmpDir, "b"),
+		Remote:    "drive",
+		Safety:    profiles.SafetySettings{DeepVerifyAfterSync: false, IntegrityAuditSchedule: "daily"},
+	})
+	_, _ = profSvc.Create(context.Background(), &profiles.Profile{
+		ID:        "p-disabled",
+		Name:      "Disabled",
+		Enabled:   true,
+		LocalPath: filepath.Join(tmpDir, "c"),
+		Remote:    "drive",
+		Safety:    profiles.SafetySettings{IntegrityAuditSchedule: "disabled"},
+	})
+
+	svc := services.NewIntegrityService(&config.Config{}, rcClient, nil, profSvc, nil)
+	svc.SetPollSleep(10 * time.Millisecond)
+
+	// Mark p-a busy -> scheduler should skip p-a and dispatch p-b.
+	svc.SetSyncBusyChecker(func(id string) bool { return id == "p-a" })
+	now := time.Now().UTC()
+	dispatched := svc.RunDueScheduledChecks(context.Background(), now)
+	if dispatched != "p-b" {
+		t.Fatalf("expected p-b dispatched while p-a busy, got %q", dispatched)
+	}
+
+	var pB *profiles.Profile
+	for i := 0; i < 50; i++ {
+		time.Sleep(15 * time.Millisecond)
+		pB, _ = profSvc.Get("p-b")
+		if pB != nil && pB.State.LastIntegrityAudit != nil {
+			break
+		}
+	}
+	if pB == nil || pB.State.LastIntegrityAudit == nil {
+		t.Fatal("expected LastIntegrityAudit to be persisted after scheduled check")
+	}
+
+	// Unblock p-a; second tick dispatches at most 1 profile (p-a). p-b is no longer due.
+	svc.SetSyncBusyChecker(nil)
+	if got := svc.RunDueScheduledChecks(context.Background(), now.Add(time.Minute)); got != "p-a" {
+		t.Fatalf("expected p-a dispatched on next tick, got %q", got)
+	}
+	if got := svc.RunDueScheduledChecks(context.Background(), now.Add(2*time.Minute)); got != "" {
+		t.Fatalf("expected no profile due, got %q", got)
+	}
+	if atomic.LoadInt32(&checkCalls) != 2 {
+		t.Fatalf("expected 2 total check calls, got %d", atomic.LoadInt32(&checkCalls))
+	}
+}
+
+func TestIntegrityService_ManualCheckUpdatesLastIntegrityAudit(t *testing.T) {
+	output := map[string]interface{}{"checks": 5, "differences": 0, "errors": 0}
+	svc, _, srv := setupIntegrityTest(t, output, "drive")
+	defer srv.Close()
+
+	p, _ := svc.Profiles.Get("prof-integrity")
+	p.Enabled = true
+	p.Safety.IntegrityAuditSchedule = "daily"
+	_, _ = svc.Profiles.Update(context.Background(), p, "enable daily audit")
+
+	_, err := svc.StartIntegrityCheck(context.Background(), models.IntegrityCheckRequest{
+		ProfileID: "prof-integrity",
+	}, "operator")
+	if err != nil {
+		t.Fatalf("manual check start failed: %v", err)
+	}
+
+	for i := 0; i < 50; i++ {
+		time.Sleep(15 * time.Millisecond)
+		updated, _ := svc.Profiles.Get("prof-integrity")
+		if updated != nil && updated.State.LastIntegrityAudit != nil {
+			break
+		}
+	}
+	updated, _ := svc.Profiles.Get("prof-integrity")
+	if updated == nil || updated.State.LastIntegrityAudit == nil {
+		t.Fatal("expected manual check completion to persist State.LastIntegrityAudit")
+	}
+
+	if got := svc.RunDueScheduledChecks(context.Background(), time.Now().UTC().Add(time.Minute)); got != "" {
+		t.Fatalf("expected scheduler to skip recently manually-verified profile, got %q", got)
+	}
+}
+
+func TestIntegrityService_WebhookAlerts(t *testing.T) {
+	var mu sync.Mutex
+	var events []map[string]string
+	webhookSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var body map[string]string
+		_ = json.NewDecoder(r.Body).Decode(&body)
+		mu.Lock()
+		events = append(events, body)
+		mu.Unlock()
+		w.WriteHeader(http.StatusOK)
+	}))
+	defer webhookSrv.Close()
+
+	disp := notifier.NewDispatcher("BisyncHub", webhookSrv.URL, 5, false, 1.0, "")
+	disp.SetWebhookConfig(notifier.WebhookConfig{
+		Mode: notifier.WebhookModeCustom,
+		URL:  webhookSrv.URL,
+	})
+	disp.EnabledWebhookAlerts = true
+
+	// Drift case -> integrity_drift_detected / warning
+	driftOut := map[string]interface{}{"checks": 10, "differences": 2, "errors": 0}
+	svc, _, srv := setupIntegrityTest(t, driftOut, "s3")
+	defer srv.Close()
+	svc.SetNotifier(disp)
+
+	_, err := svc.StartIntegrityCheck(context.Background(), models.IntegrityCheckRequest{ProfileID: "prof-integrity"}, "SCHEDULER")
+	if err != nil {
+		t.Fatalf("start check failed: %v", err)
+	}
+
+	waitEvents := func(want int) []map[string]string {
+		for i := 0; i < 60; i++ {
+			time.Sleep(20 * time.Millisecond)
+			mu.Lock()
+			n := len(events)
+			cp := append([]map[string]string(nil), events...)
+			mu.Unlock()
+			if n >= want {
+				return cp
+			}
+		}
+		mu.Lock()
+		defer mu.Unlock()
+		return append([]map[string]string(nil), events...)
+	}
+
+	got := waitEvents(1)
+	if len(got) != 1 || got[0]["event"] != "integrity_drift_detected" || got[0]["severity"] != "warning" {
+		t.Fatalf("expected integrity_drift_detected warning webhook, got %+v", got)
+	}
+
+	// Failure notification suppression when profile notification_pref == disabled
+	p, _ := svc.Profiles.Get("prof-integrity")
+	p.NotificationPref = profiles.NotifyDisabled
+	_, _ = svc.Profiles.Update(context.Background(), p, "mute notifications")
+
+	_, err = svc.StartIntegrityCheck(context.Background(), models.IntegrityCheckRequest{ProfileID: "prof-integrity", Force: true}, "operator")
+	if err != nil {
+		t.Fatalf("second start check failed: %v", err)
+	}
+	time.Sleep(80 * time.Millisecond)
+	mu.Lock()
+	countAfterMuted := len(events)
+	mu.Unlock()
+	if countAfterMuted != 1 {
+		t.Fatalf("expected webhook suppressed when notification_pref=disabled, got %d events", countAfterMuted)
+	}
+}
+
+func TestIntegrityService_SchedulerStartStop(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusOK)
+	}))
+	defer srv.Close()
+
+	svc := services.NewIntegrityService(&config.Config{}, client.NewRcloneClient(srv.URL, "", ""), nil, nil, nil)
+	svc.SetSchedulerInterval(15 * time.Millisecond)
+	svc.StartScheduler(context.Background())
+	svc.StartScheduler(context.Background()) // idempotent
+	time.Sleep(35 * time.Millisecond)
+	svc.StopScheduler()
+	svc.StopScheduler() // idempotent
 }

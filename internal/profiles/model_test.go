@@ -468,3 +468,74 @@ func TestProfile_Validate_MaxDeleteAndCustomFlags(t *testing.T) {
 		t.Fatal("expected error for unclosed quote custom flags in Validate()")
 	}
 }
+
+func TestProfile_IntegrityAuditSchedule(t *testing.T) {
+	t.Run("defaults empty to disabled", func(t *testing.T) {
+		p := Profile{
+			ID:        "prof_int_default",
+			Name:      "Default Integrity",
+			Remote:    "myremote",
+			LocalPath: "/tmp",
+		}
+		if err := p.Validate(); err != nil {
+			t.Fatalf("unexpected error: %v", err)
+		}
+		if p.Safety.IntegrityAuditSchedule != "disabled" {
+			t.Fatalf("expected default 'disabled', got %q", p.Safety.IntegrityAuditSchedule)
+		}
+	})
+
+	t.Run("valid cadences normalized and accepted", func(t *testing.T) {
+		cases := map[string]struct {
+			expected string
+			dur      string
+		}{
+			"disabled": {expected: "disabled", dur: "0s"},
+			"DAILY":    {expected: "daily", dur: "24h0m0s"},
+			" weekly ": {expected: "weekly", dur: "168h0m0s"},
+			"Monthly":  {expected: "monthly", dur: "720h0m0s"},
+		}
+		for input, want := range cases {
+			p := Profile{
+				ID:        "prof_int_valid",
+				Name:      "Valid Integrity",
+				Remote:    "myremote",
+				LocalPath: "/tmp",
+				Safety:    SafetySettings{IntegrityAuditSchedule: input},
+			}
+			if err := p.Validate(); err != nil {
+				t.Fatalf("expected %q to be valid, got %v", input, err)
+			}
+			if p.Safety.IntegrityAuditSchedule != want.expected {
+				t.Fatalf("expected normalized %q, got %q", want.expected, p.Safety.IntegrityAuditSchedule)
+			}
+			if gotDur := ParseIntegritySchedule(input).String(); gotDur != want.dur {
+				t.Fatalf("expected duration %s for %q, got %s", want.dur, input, gotDur)
+			}
+		}
+	})
+
+	t.Run("invalid cadence rejected", func(t *testing.T) {
+		p := Profile{
+			ID:        "prof_int_bad",
+			Name:      "Bad Integrity",
+			Remote:    "myremote",
+			LocalPath: "/tmp",
+			Safety:    SafetySettings{IntegrityAuditSchedule: "hourly"},
+		}
+		if err := p.Validate(); !errors.Is(err, ErrInvalidIntegritySchedule) {
+			t.Fatalf("expected ErrInvalidIntegritySchedule, got %v", err)
+		}
+	})
+
+	t.Run("clone isolates LastIntegrityAudit pointer", func(t *testing.T) {
+		var p Profile
+		if err := json.Unmarshal([]byte(`{"state":{"last_integrity_audit":"2026-12-30T10:00:00Z"}}`), &p); err != nil {
+			t.Fatalf("unmarshal failed: %v", err)
+		}
+		cp := p.Clone()
+		if cp.State.LastIntegrityAudit == nil || cp.State.LastIntegrityAudit == p.State.LastIntegrityAudit {
+			t.Fatal("expected cloned LastIntegrityAudit to be a distinct non-nil pointer")
+		}
+	})
+}

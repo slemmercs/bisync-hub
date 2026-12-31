@@ -1215,6 +1215,7 @@ export interface OperationalState {
   status: string
   last_sync?: string
   next_sync?: string
+  last_integrity_audit?: string
   consecutive_failures: number
   last_error?: string
   last_duration_sec?: number
@@ -1777,6 +1778,8 @@ export interface SafetySettings {
   canary_validation: boolean
   /** Run parity / cryptcheck verification after each successful sync. */
   deep_verify_after_sync?: boolean
+  /** Optional periodic integrity audit cadence: disabled, daily, weekly, monthly. */
+  integrity_audit_schedule?: string
 }
 
 /**

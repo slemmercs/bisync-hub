@@ -12,16 +12,26 @@ const download = ref(false)
 const oneWay = ref(false)
 const loading = ref(false)
 const polling = ref(false)
+const savingSchedule = ref(false)
+const auditSchedule = ref('disabled')
 const checkResult = ref<IntegrityCheckResult | null>(null)
 let pollTimer: ReturnType<typeof setInterval> | null = null
 let pollInFlight = false
 
 const profileId = computed(() => profilesStore.integrityTargetProfileId || '')
+const activeProfile = computed(() => profilesStore.profiles.find((p) => p.id === profileId.value) || null)
+const lastAuditDisplay = computed(() => {
+  const ts = checkResult.value?.completed_at || activeProfile.value?.state?.last_integrity_audit
+  if (!ts) return ''
+  const d = new Date(ts)
+  return Number.isNaN(d.getTime()) ? ts : d.toLocaleString()
+})
 
 watch(
   () => profilesStore.integrityModalOpen,
   async (open) => {
     if (open && profileId.value) {
+      auditSchedule.value = activeProfile.value?.safety?.integrity_audit_schedule || 'disabled'
       checkResult.value = null
       try {
         const res = await profilesStore.fetchIntegrityStatus(profileId.value)
@@ -33,6 +43,26 @@ watch(
     }
   }
 )
+
+async function saveAuditSchedule() {
+  if (!profileId.value || !activeProfile.value) return
+  savingSchedule.value = true
+  try {
+    await profilesStore.updateProfile(profileId.value, {
+      ...activeProfile.value,
+      safety: {
+        ...activeProfile.value.safety,
+        integrity_audit_schedule: auditSchedule.value,
+      },
+    })
+    toast.success(`Scheduled integrity audit set to "${auditSchedule.value}" for ${profileId.value}`)
+  } catch (err: any) {
+    auditSchedule.value = activeProfile.value.safety?.integrity_audit_schedule || 'disabled'
+    toast.error(err?.message || 'Failed to update integrity audit schedule')
+  } finally {
+    savingSchedule.value = false
+  }
+}
 
 onUnmounted(() => stopPolling())
 
@@ -140,6 +170,28 @@ function close() {
             </div>
           </label>
         </div>
+        <div
+          v-if="activeProfile"
+          class="flex flex-wrap items-center justify-between gap-2 pt-2 mt-1 border-t border-carbon-800"
+        >
+          <div>
+            <span class="text-carbon-300 font-semibold text-[11px]">Scheduled Periodic Audit</span>
+            <span v-if="lastAuditDisplay" class="block text-carbon-500 text-[10px]">
+              Last check: {{ lastAuditDisplay }}
+            </span>
+          </div>
+          <select
+            v-model="auditSchedule"
+            :disabled="savingSchedule"
+            @change="saveAuditSchedule"
+            class="bg-carbon-900 border border-carbon-700 rounded px-2 py-1 text-[11px] text-carbon-100 focus:outline-none focus:border-electric-500"
+          >
+            <option value="disabled">Disabled</option>
+            <option value="daily">Daily</option>
+            <option value="weekly">Weekly</option>
+            <option value="monthly">Monthly</option>
+          </select>
+        </div>
       </div>
 
       <div class="flex justify-end">
@@ -195,6 +247,10 @@ function close() {
             <span class="text-carbon-500 block text-[10px]">DST MISSING</span>
             <span class="text-carbon-300">{{ checkResult.missing_on_dst }}</span>
           </div>
+        </div>
+
+        <div v-if="checkResult.error" class="p-2 rounded bg-rose-950/60 border border-rose-900/70 text-rose-300 text-[11px]">
+          {{ checkResult.error }}
         </div>
 
         <div v-if="checkResult.diff_files && checkResult.diff_files.length > 0" class="space-y-1">
