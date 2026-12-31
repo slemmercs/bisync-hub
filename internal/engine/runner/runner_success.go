@@ -2,11 +2,13 @@ package runner
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"io"
 	"os"
 	"path/filepath"
 	"reflect"
+	"strings"
 	"time"
 	"unicode/utf8"
 
@@ -50,7 +52,7 @@ func (r *SyncRunner) handleSyncSuccess(
 	if len(fileOps) == 0 && r.Config != nil && r.Config.BaseDir != "" && (monitorRes.FilesSynced > 0 || (dryRun && resync)) {
 		daemonLog := filepath.Join(r.Config.BaseDir, "rclone-daemon.log")
 		if tailStr := readBoundedTailString(daemonLog, 65536); tailStr != "" {
-			fileOps = client.ExtractTransferredFiles(tailStr, 50)
+			fileOps = client.ExtractTransferredFiles(filterDaemonLogSince(tailStr, startTime), 50)
 		}
 	}
 
@@ -144,6 +146,39 @@ func (r *SyncRunner) handleSyncSuccess(
 	}
 
 	return true
+}
+
+// filterDaemonLogSince drops JSON log entries from rclone-daemon.log whose RFC3339/RFC3339Nano
+// "time" field is strictly before since. Lines without a parseable JSON timestamp are kept so
+// plain-text fallback logs continue to work.
+func filterDaemonLogSince(rawLog string, since time.Time) string {
+	if rawLog == "" || since.IsZero() {
+		return rawLog
+	}
+	lines := strings.Split(rawLog, "\n")
+	kept := make([]string, 0, len(lines))
+	for _, rawLine := range lines {
+		line := strings.TrimSpace(rawLine)
+		if line == "" {
+			continue
+		}
+		if strings.HasPrefix(line, "{") && strings.HasSuffix(line, "}") {
+			var entry struct {
+				Time string `json:"time"`
+			}
+			if err := json.Unmarshal([]byte(line), &entry); err == nil && entry.Time != "" {
+				ts, err := time.Parse(time.RFC3339Nano, entry.Time)
+				if err != nil {
+					ts, err = time.Parse(time.RFC3339, entry.Time)
+				}
+				if err == nil && ts.Before(since) {
+					continue
+				}
+			}
+		}
+		kept = append(kept, rawLine)
+	}
+	return strings.Join(kept, "\n")
 }
 
 // readBoundedTailString reads up to maxBytes from the tail of filePath, ensuring valid UTF-8 boundaries.
