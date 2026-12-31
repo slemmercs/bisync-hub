@@ -86,9 +86,10 @@ jobs:
       - name: Install Analysis Tools
         run: |
           sudo apt-get update && sudo apt-get install -y tidy
-          go install honnef.co/go/tools/cmd/staticcheck@latest
-          go install golang.org/x/vuln/cmd/govulncheck@latest
-          go install github.com/betterleaks/betterleaks@latest
+          go install honnef.co/go/tools/cmd/staticcheck@2026.2.2
+          go install golang.org/x/vuln/cmd/govulncheck@v1.9.0
+          go install github.com/securego/gosec/v2/cmd/gosec@v2.30.0
+          go install github.com/betterleaks/betterleaks@v1.9.0
 
       - name: Run Static Analysis & Secret Scan
         run: |

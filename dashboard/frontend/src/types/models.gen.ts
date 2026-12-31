@@ -649,6 +649,10 @@ export interface DedupeBatchApplyResponse {
   errors?: string[]
   resync_queued?: boolean
   resync_message?: string
+  ticket_id?: string
+  token?: string
+  expires_at?: string
+  ttl_seconds?: number
   error?: string
 }
 
@@ -1425,16 +1429,21 @@ export interface PurgeRequest {
   profile_id?: string
   remote: string
   path: string
+  confirmation_token?: string
 }
 
 /**
  * PurgeResponse describes the outcome of a directory purge.
  */
 export interface PurgeResponse {
-  /** "success" or "error" */
+  /** "success", "error", or "confirmation_required" */
   status: string
   msg?: string
   path?: string
+  ticket_id?: string
+  token?: string
+  expires_at?: string
+  ttl_seconds?: number
   error?: string
 }
 
