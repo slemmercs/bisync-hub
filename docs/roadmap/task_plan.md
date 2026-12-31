@@ -25,7 +25,7 @@ Implement the narrow Phase 1 scope of Issue #135: add `engine_mode` (`bisync` de
   - **Scope**: `internal/portability/` tests
   - **Verification**: `go test -count=1 ./internal/portability/...`
 
-- [ ] Task 6: Update TS contracts, `ProfileManagerModal.vue`, and `FleetProfileCard.vue`; rebuild `dashboard/frontend/dist/`
+- [x] Task 6: Update TS contracts, `ProfileManagerModal.vue`, and `FleetProfileCard.vue`; rebuild `dashboard/frontend/dist/`
   - **Scope**: `dashboard/frontend/src/types/models.gen.ts`, `dashboard/frontend/src/types/models.ts`, `dashboard/frontend/src/components/ProfileManagerModal.vue`, `dashboard/frontend/src/components/fleet/FleetProfileCard.vue`, `dashboard/frontend/dist/`
   - **Verification**: `cd dashboard/frontend && npm test && npm run build`
 

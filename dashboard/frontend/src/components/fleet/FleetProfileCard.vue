@@ -109,10 +109,25 @@ const lastRunHoverTitle = computed(() => {
       </div>
 
       <div class="flex flex-wrap items-center gap-2 text-[11px] font-mono text-carbon-400">
+        <span
+          class="px-2 py-0.5 rounded border flex items-center gap-1 font-semibold"
+          :class="
+            profile.engine_mode === 'one_way_copy'
+              ? 'bg-emerald-950/60 border-emerald-700/70 text-emerald-300'
+              : 'bg-electric-950/60 border-electric-700/70 text-electric-300'
+          "
+          :title="profile.engine_mode === 'one_way_copy' ? 'One-Way Copy (additive, never deletes destination)' : 'Two-Way Bisync'"
+        >
+          <i :class="profile.engine_mode === 'one_way_copy' ? 'pi pi-arrow-right' : 'pi pi-arrows-h'" class="text-[10px]"></i>
+          {{ profile.engine_mode === 'one_way_copy' ? 'Copy' : 'Bisync' }}
+        </span>
         <span class="px-2 py-0.5 rounded bg-carbon-800 border border-carbon-700 flex items-center gap-1">
           <i class="pi pi-clock text-[10px]"></i> {{ profile.schedule || 'manual' }}
         </span>
-        <span class="px-2 py-0.5 rounded bg-carbon-800 border border-carbon-700 flex items-center gap-1">
+        <span
+          v-if="profile.engine_mode !== 'one_way_copy'"
+          class="px-2 py-0.5 rounded bg-carbon-800 border border-carbon-700 flex items-center gap-1"
+        >
           <i class="pi pi-sliders-v text-[10px]"></i> Review: {{ profile.review_mode || 'disabled' }}
         </span>
       </div>

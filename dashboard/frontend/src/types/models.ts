@@ -77,6 +77,10 @@ export type RemoteAuthStatus =
   | 'configuration_required'
   | 'error'
 
+export type EngineMode =
+  | 'bisync'
+  | 'one_way_copy'
+
 export type ConflictResolutionMode =
   | 'newer'
   | 'older'

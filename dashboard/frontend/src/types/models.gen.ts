@@ -1266,6 +1266,8 @@ export interface Profile {
   remote_path?: string
   /** Local filesystem root directory for this replica. */
   local_path: string
+  /** Sync engine mode: bisync (default) or one_way_copy. */
+  engine_mode?: string
   /** Sync interval preset (e.g. 15m, 1h, daily, manual). */
   schedule: string
   /** Interactive review gate: disabled, deletions, conflicts, or all. */

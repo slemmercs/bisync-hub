@@ -26,7 +26,7 @@ const props = defineProps<{
 }>()
 
 const emit = defineEmits<{
-  (e: 'save', profile: Partial<Profile>, excludeInput: string): void
+  (e: 'save', profile: Partial<Profile>, excludeInput: string, confirmModeTransition?: boolean): void
   (e: 'cancel'): void
   (e: 'open-remote-wizard'): void
 }>()
@@ -34,9 +34,19 @@ const emit = defineEmits<{
 const remotesStore = useRemotesStore()
 
 const editingProfile = ref<Partial<Profile>>(JSON.parse(JSON.stringify(props.profile)))
+if (!editingProfile.value.engine_mode) {
+  editingProfile.value.engine_mode = 'bisync'
+}
 const excludeInput = ref((props.profile.exclude_patterns || []).join(', '))
 const activeSection = ref<'general' | 'safety' | 'advanced'>('general')
 const hasAttemptedSave = ref(false)
+const confirmModeTransition = ref(false)
+
+const isOneWayCopy = computed(() => editingProfile.value.engine_mode === 'one_way_copy')
+const originalEngineMode = computed(() => props.profile.engine_mode || 'bisync')
+const isChangingEngineMode = computed(
+  () => !props.isCreate && (editingProfile.value.engine_mode || 'bisync') !== originalEngineMode.value
+)
 
 defineExpose({ activeSection })
 
@@ -127,7 +137,11 @@ watch(
   () => props.profile,
   (newVal) => {
     editingProfile.value = JSON.parse(JSON.stringify(newVal))
+    if (!editingProfile.value.engine_mode) {
+      editingProfile.value.engine_mode = 'bisync'
+    }
     excludeInput.value = (newVal.exclude_patterns || []).join(', ')
+    confirmModeTransition.value = false
     ensureProviderOptionsDefaults()
   },
   { deep: true }
@@ -172,7 +186,10 @@ const { cliCopied, cliExpanded, synthesizedCliPreview, copyCli } = useProfileCli
 
 function handleSave() {
   hasAttemptedSave.value = true
-  emit('save', editingProfile.value, excludeInput.value)
+  if (isChangingEngineMode.value && !confirmModeTransition.value) {
+    return
+  }
+  emit('save', editingProfile.value, excludeInput.value, confirmModeTransition.value)
 }
 </script>
 
@@ -364,8 +381,60 @@ function handleSave() {
       />
     </div>
 
+    <!-- Engine Mode Selector & Warnings -->
+    <div class="p-3 bg-carbon-surface/60 border border-carbon-border rounded-xl space-y-2.5">
+      <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+        <div>
+          <label class="block text-xs font-semibold text-slate-200">Engine Mode</label>
+          <p class="text-[11px] text-slate-400">
+            Choose two-way bidirectional sync or additive one-way copy from local to remote.
+          </p>
+        </div>
+        <select
+          v-model="editingProfile.engine_mode"
+          data-testid="engine-mode-select"
+          class="bg-carbon-bg border border-carbon-border rounded-lg px-3 py-1.5 text-xs text-white font-mono focus:outline-none focus:border-electric-blue"
+        >
+          <option value="bisync">Two-Way Bisync (bisync)</option>
+          <option value="one_way_copy">One-Way Copy (one_way_copy)</option>
+        </select>
+      </div>
+
+      <div
+        v-if="isOneWayCopy"
+        data-testid="one-way-copy-warning"
+        class="p-2.5 rounded-lg bg-amber-950/50 border border-amber-700/70 text-amber-200 text-[11px] leading-relaxed flex items-start gap-2"
+      >
+        <i class="pi pi-exclamation-triangle text-amber-400 mt-0.5 shrink-0"></i>
+        <span>
+          <strong>One-Way Copy (Additive):</strong> Never deletes destination files, but
+          <strong>overwrites differing destination files</strong> when the source changes.
+          Manual edits on the destination may be replaced.
+        </span>
+      </div>
+
+      <label
+        v-if="isChangingEngineMode"
+        data-testid="mode-transition-confirm"
+        class="flex items-start gap-2 p-2.5 rounded-lg bg-rose-950/40 border border-rose-700/60 text-rose-200 text-[11px] cursor-pointer select-none"
+      >
+        <input
+          v-model="confirmModeTransition"
+          type="checkbox"
+          class="mt-0.5 rounded bg-carbon-bg border-rose-500 text-rose-500 focus:ring-0 w-3.5 h-3.5 cursor-pointer"
+        />
+        <span>
+          Confirm changing engine mode from <code>{{ originalEngineMode }}</code> to
+          <code>{{ editingProfile.engine_mode }}</code>. This transition will be recorded in the audit log.
+        </span>
+      </label>
+    </div>
+
     <!-- Core Sync & Comparison Settings Grid -->
-    <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 p-3 bg-carbon-surface/60 border border-carbon-border rounded-xl">
+    <div
+      class="grid gap-3 p-3 bg-carbon-surface/60 border border-carbon-border rounded-xl"
+      :class="isOneWayCopy ? 'grid-cols-1 sm:grid-cols-2' : 'grid-cols-2 sm:grid-cols-4'"
+    >
       <div>
         <label class="block text-[11px] text-slate-400 font-semibold mb-1">Schedule</label>
         <select
@@ -380,7 +449,7 @@ function handleSave() {
           <option value="daily">Daily</option>
         </select>
       </div>
-      <div>
+      <div v-if="!isOneWayCopy">
         <label class="block text-[11px] text-slate-400 font-semibold mb-1">Review</label>
         <select
           v-model="editingProfile.review_mode"
@@ -392,7 +461,7 @@ function handleSave() {
           <option value="all">All</option>
         </select>
       </div>
-      <div>
+      <div v-if="!isOneWayCopy">
         <label class="block text-[11px] text-slate-400 font-semibold mb-1">Compare</label>
         <select
           v-if="editingProfile.flags"
@@ -405,7 +474,7 @@ function handleSave() {
           <option value="modtime">ModTime Only</option>
         </select>
       </div>
-      <div>
+      <div v-if="!isOneWayCopy">
         <label class="block text-[11px] text-slate-400 font-semibold mb-1">Conflict</label>
         <select
           v-if="editingProfile.flags"
@@ -468,8 +537,10 @@ function handleSave() {
         </button>
         <button
           type="button"
+          :disabled="isChangingEngineMode && !confirmModeTransition"
+          :title="isChangingEngineMode && !confirmModeTransition ? 'Confirm the engine mode transition above before saving' : undefined"
           @click="handleSave()"
-          class="px-4 py-1.5 bg-electric-blue hover:bg-electric-blue/90 text-white rounded-lg text-xs font-semibold cursor-pointer transition shadow-sm"
+          class="px-4 py-1.5 bg-electric-blue hover:bg-electric-blue/90 disabled:opacity-50 disabled:cursor-not-allowed text-white rounded-lg text-xs font-semibold cursor-pointer transition shadow-sm"
         >
           Save Configuration
         </button>
