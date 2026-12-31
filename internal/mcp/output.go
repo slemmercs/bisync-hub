@@ -74,10 +74,13 @@ func jsonResourceContents(uri string, data any) ([]mcp.ResourceContents, error) 
 
 // hasPathTraversal checks if a path contains any ".." segment across both '/' and '\\' separators,
 // correctly inspecting the path component after any leading "remote:" specifier if present.
+// Colons that appear after a path separator (e.g. "../../foo:bar") are NOT treated as remote prefixes.
 func hasPathTraversal(p string) bool {
 	normalized := strings.ReplaceAll(p, "\\", "/")
 	if idx := strings.Index(normalized, ":"); idx != -1 {
-		normalized = normalized[idx+1:]
+		if slashIdx := strings.Index(normalized, "/"); slashIdx == -1 || idx < slashIdx {
+			normalized = normalized[idx+1:]
+		}
 	}
 	for _, part := range strings.Split(normalized, "/") {
 		if part == ".." {
