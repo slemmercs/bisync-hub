@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/slemmercs/bisync-hub/internal/core/pathguard"
 	"github.com/slemmercs/bisync-hub/internal/remoteauth"
 )
 
@@ -24,18 +25,10 @@ func NormalizeDestinationKey(p *Profile) string {
 	path := strings.TrimSpace(p.RemotePath)
 	if remote == "local" {
 		if path != "" {
-			if strings.HasPrefix(path, "~/") || path == "~" {
-				if home, err := os.UserHomeDir(); err == nil {
-					if path == "~" {
-						path = home
-					} else {
-						path = filepath.Join(home, path[2:])
-					}
-				}
-			}
-			path = filepath.Clean(path)
-			if resolved, err := filepath.EvalSymlinks(path); err == nil {
-				path = resolved
+			if normalized, err := pathguard.NormalizePath(path); err == nil {
+				path = normalized
+			} else {
+				path = filepath.Clean(path)
 			}
 		}
 		return "local:" + path

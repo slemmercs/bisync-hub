@@ -3,6 +3,7 @@ package profiles
 import (
 	"context"
 	"errors"
+	"os"
 	"path/filepath"
 	"sync"
 	"testing"
@@ -146,5 +147,39 @@ func TestStore_CloneRollbackAndConcurrentDestinationCollision(t *testing.T) {
 	}
 	if _, err := store.Rollback(winnerID, 1); !errors.Is(err, ErrDestinationCollision) {
 		t.Fatalf("expected ErrDestinationCollision on Rollback, got %v", err)
+	}
+}
+
+func TestNormalizeDestinationKey_NonExistentLeafUnderSymlink(t *testing.T) {
+	tmp := t.TempDir()
+	realDir := filepath.Join(tmp, "real-mnt", "backup")
+	if err := os.MkdirAll(realDir, 0750); err != nil {
+		t.Fatal(err)
+	}
+	linkDir := filepath.Join(tmp, "symlink-mnt")
+	if err := os.Symlink(realDir, linkDir); err != nil {
+		t.Fatal(err)
+	}
+
+	realTarget := &Profile{
+		ID:         "p_real",
+		Name:       "Real Archive",
+		Remote:     "local",
+		RemotePath: filepath.Join(realDir, "2027-archive"),
+		EngineMode: EngineModeOneWayCopy,
+	}
+	symlinkTarget := &Profile{
+		ID:         "p_symlink",
+		Name:       "Symlink Archive",
+		Remote:     "local",
+		RemotePath: filepath.Join(linkDir, "2027-archive"),
+		EngineMode: EngineModeOneWayCopy,
+	}
+
+	if realKey, symKey := NormalizeDestinationKey(realTarget), NormalizeDestinationKey(symlinkTarget); realKey != symKey {
+		t.Fatalf("expected identical canonical keys for non-existent leaf under symlink, got real=%q symlink=%q", realKey, symKey)
+	}
+	if err := CheckDestinationCollision(symlinkTarget, []*Profile{realTarget}); !errors.Is(err, ErrDestinationCollision) {
+		t.Fatalf("expected ErrDestinationCollision for non-existent leaf under symlink, got %v", err)
 	}
 }
