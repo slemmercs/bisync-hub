@@ -28,6 +28,42 @@ has_toc: true
 
 ---
 
+## How Configuration Works & Common Gotchas
+
+Settings resolve in four layers — later layers override earlier ones:
+
+```mermaid
+flowchart LR
+  G["bisync.env<br/>GlobalDefaults"] --> P["Profile.flags<br/>(nil = inherit)"] --> E["ExecutionOverrides<br/>(--dry-run / --resync / --force)"] --> R["ResolvedFlags<br/>(Executed Command)"]
+```
+
+### Minimal `bisync.env` Starter
+
+```ini
+# Required on Docker (entrypoint defaults to /data); leave commented on bare metal
+# ALLOWED_LOCAL_ROOTS=/data
+
+# Abort sync if pending deletions exceed this percentage (0–100)
+GLOBAL_MAX_DELETE=10
+
+# Require RCLONE_TEST canary files on both sides before mutating data
+CANARY_VALIDATION=true
+
+# Restrict MCP AI server to read-only inspection tools
+MCP_READ_ONLY=false
+```
+
+### Common Gotchas
+
+{: .warning }
+> - **`ALLOWED_LOCAL_ROOTS` on bare metal vs Docker:** Leave it commented out on bare-metal workstations unless you want to restrict local paths to specific parent directories. In Docker, the container defaults to `/data` so local binds stay jailed inside the mounted volume.
+> - **`max_delete` is a percentage, not a file count:** Setting `GLOBAL_MAX_DELETE=10` aborts a sync if more than **10%** of files would be deleted — not 10 files. On small folders (e.g., 5 files), deleting 1 file is 20% and triggers the safeguard.
+> - **`ProfileFlags` uses `nil` for inheritance:** In JSON profiles, omitting a pointer field (or setting it to `null`) inherits `GlobalDefaults`. Setting an explicit value (`false`, `0`) overrides the global default.
+> - **`review_mode` vs `max_delete`:** `max_delete` is a hard safety abort threshold; `review_mode` (`deletions`, `conflicts`, `all`) pauses the sync for interactive diff approval before mutations execute.
+> - **`ResolvedFlags` is read-only:** It represents the effective runtime payload compiled right before executing `rclone bisync` — you configure `GlobalDefaults` and `ProfileFlags`, not `ResolvedFlags`.
+
+---
+
 ## Global System Configuration
 
 Global settings define defaults and engine behavior across all synchronization workloads.
@@ -57,14 +93,16 @@ Global settings define defaults and engine behavior across all synchronization w
 
 | Setting Key | Type | Description |
 | :--- | :--- | :--- |
-| `job_poll_initial_sleep_sec` | `float64` | - |
-| `job_poll_max_sleep_sec` | `float64` | - |
-| `job_poll_backoff_multiplier` | `float64` | - |
-| `job_timeout_seconds` | `int` | - |
-| `lock_stale_timeout_seconds` | `int` | - |
-| `rate_limit_backoff_hours` | `float64` | - |
-| `rate_limit_retry_after_backoff` | `bool` | - |
-| `check_stale_locks` | `bool` | - |
+| `job_poll_initial_sleep_sec` | `float64` | Initial interval (seconds) between async rclone RC job status polls. |
+| `job_poll_max_sleep_sec` | `float64` | Maximum poll interval (seconds) after exponential backoff. |
+| `job_poll_backoff_multiplier` | `float64` | Multiplier applied to poll sleep interval on each retry. |
+| `job_timeout_seconds` | `int` | Hard timeout (seconds) before an in-flight sync job is aborted. |
+| `lock_stale_timeout_seconds` | `int` | Age (seconds) after which an orphaned sync lock may be reclaimed. |
+| `rate_limit_backoff_hours` | `float64` | Cooldown window (hours) after hitting provider HTTP 429 rate limits. |
+| `rate_limit_retry_after_backoff` | `bool` | Honor Retry-After headers from cloud providers when backing off. |
+| `check_stale_locks` | `bool` | Inspect and clear orphaned lock files prior to launching a sync. |
+| `min_free_space_gb` | `float64` | Minimum free local disk space (GB) required before starting a sync. |
+| `preflight_remote_probe` | `bool` | Probe remote reachability before executing dry-run or sync jobs. |
 
 ---
 
@@ -74,8 +112,8 @@ Global settings define defaults and engine behavior across all synchronization w
 
 | Setting Key | Type | Description |
 | :--- | :--- | :--- |
-| `max_log_size_mb` | `int` | - |
-| `log_backup_count` | `int` | - |
+| `max_log_size_mb` | `int` | Maximum log file size (MB) before rotation occurs. |
+| `log_backup_count` | `int` | Number of rotated log archive files to retain on disk. |
 
 ---
 
@@ -85,7 +123,7 @@ Global settings define defaults and engine behavior across all synchronization w
 
 | Setting Key | Type | Description |
 | :--- | :--- | :--- |
-| `files_to_cleanup` | `string` | - |
+| `files_to_cleanup` | `string` | Comma-separated glob patterns removed after a successful sync. |
 
 ---
 
@@ -95,9 +133,9 @@ Global settings define defaults and engine behavior across all synchronization w
 
 | Setting Key | Type | Description |
 | :--- | :--- | :--- |
-| `enable_metrics` | `bool` | - |
-| `metrics_max_entries` | `int` | - |
-| `metrics_max_backups` | `int` | - |
+| `enable_metrics` | `bool` | Enable recording sync duration, transfer, and status metrics locally. |
+| `metrics_max_entries` | `int` | Maximum metric records kept in the active telemetry file before rotation. |
+| `metrics_max_backups` | `int` | Number of rotated metrics backup files retained on disk. |
 
 ---
 
@@ -107,14 +145,14 @@ Global settings define defaults and engine behavior across all synchronization w
 
 | Setting Key | Type | Description |
 | :--- | :--- | :--- |
-| `debug_mode` | `bool` | - |
-| `mcp_read_only` | `bool` | - |
-| `stale_lock_detection` | `bool` | - |
-| `rate_limit_backoff` | `bool` | - |
-| `daemon_health_check` | `bool` | - |
-| `metrics_collection` | `bool` | - |
-| `smart_notifications` | `bool` | - |
-| `webhook_alerts` | `bool` | - |
+| `debug_mode` | `bool` | Enable verbose diagnostic logging (secrets remain redacted). |
+| `mcp_read_only` | `bool` | Restrict the MCP server to read-only inspection tools only. |
+| `stale_lock_detection` | `bool` | Enable automatic detection of stale lock files left by crashed runs. |
+| `rate_limit_backoff` | `bool` | Pause scheduled runs automatically after HTTP 429 rate-limit errors. |
+| `daemon_health_check` | `bool` | Run periodic health probes against the managed rclone RC daemon. |
+| `metrics_collection` | `bool` | Collect runtime telemetry series for dashboard charts. |
+| `smart_notifications` | `bool` | Throttle duplicate alerts using success/error repeat intervals. |
+| `webhook_alerts` | `bool` | Dispatch alert payloads to configured webhook endpoints. |
 
 ---
 
@@ -124,13 +162,19 @@ Global settings define defaults and engine behavior across all synchronization w
 
 | Setting Key | Type | Description |
 | :--- | :--- | :--- |
-| `app_name` | `string` | - |
-| `success_interval_min` | `float64` | - |
-| `error_repeat_hours` | `float64` | - |
-| `webhook_url` | `string` | - |
-| `webhook_timeout_sec` | `int` | - |
-| `watchdog_ping_url` | `string` | - |
-| `watchdog_timeout_sec` | `int` | - |
+| `app_name` | `string` | Display label included in outbound webhook notifications. |
+| `success_interval_min` | `float64` | Minimum minutes between repeated success notifications. |
+| `error_repeat_hours` | `float64` | Minimum hours before repeating the same failure alert. |
+| `webhook_url` | `string` | Primary HTTP/HTTPS webhook endpoint for alert delivery. |
+| `webhook_timeout_sec` | `int` | HTTP request timeout (seconds) for webhook delivery. |
+| `webhook_mode` | `string` | Delivery mode (e.g. single endpoint or multi-URL fan-out). |
+| `webhook_urls` | `string` | Comma- or newline-separated webhook URLs for multi-target delivery. |
+| `webhook_tag` | `string` | Optional tag or channel label attached to webhook payloads. |
+| `webhook_format` | `string` | Payload format preset (e.g. generic JSON, Discord, Slack, ntfy). |
+| `webhook_headers` | `string` | Optional custom HTTP headers (key:value pairs, secrets redacted). |
+| `webhook_template` | `string` | Optional Go text/template body override for custom webhooks. |
+| `watchdog_ping_url` | `string` | Dead-man's-switch heartbeat URL pinged after healthy sync runs. |
+| `watchdog_timeout_sec` | `int` | HTTP request timeout (seconds) for watchdog heartbeat pings. |
 
 ---
 
@@ -145,10 +189,10 @@ Profile models govern path mappings, schedules, flag overrides, and failure thre
 
 | Property Key | Type | Description |
 | :--- | :--- | :--- |
-| `delete_threshold_pct` | `float64` | e.g. 10.0 for 10% |
-| `failure_threshold` | `int` | e.g. 3 consecutive failures |
-| `canary_validation` | `bool` | - |
-| `deep_verify_after_sync` | `bool` | - |
+| `delete_threshold_pct` | `float64` | Deletion percentage limit (e.g. 10.0 = 10%) that triggers review or abort. |
+| `failure_threshold` | `int` | Consecutive failures (e.g. 3) before alerting or pausing scheduled runs. |
+| `canary_validation` | `bool` | Require RCLONE_TEST canary files on both sides before mutating data. |
+| `deep_verify_after_sync` | `bool` | Run parity / cryptcheck verification after each successful sync. |
 
 ---
 
@@ -159,15 +203,15 @@ Pointer fields represent explicit overrides; nil indicates inheritance from Glob
 
 | Property Key | Type | Description |
 | :--- | :--- | :--- |
-| `conflict_resolve` | `*string` | - |
-| `max_delete` | `*MaxDeleteValue` | - |
-| `canary_validation` | `*bool` | - |
-| `compare_mode` | `*string` | - |
-| `remove_empty_dirs` | `*bool` | - |
-| `create_empty_dirs` | `*bool` | - |
-| `filters_file_path` | `string` | - |
-| `custom_flags` | `string` | - |
-| `provider_options` | `ProviderOptionsMap` | - |
+| `conflict_resolve` | `*string` | Override conflict resolution: path1, path2, newer, older, larger, smaller. |
+| `max_delete` | `*MaxDeleteValue` | Override global max deletion percentage (0–100%). |
+| `canary_validation` | `*bool` | Override global RCLONE_TEST canary check setting. |
+| `compare_mode` | `*string` | Override comparison mode: size,modtime, checksum, modtime, or combined. |
+| `remove_empty_dirs` | `*bool` | Override whether empty directories are pruned after deletions. |
+| `create_empty_dirs` | `*bool` | Override whether empty directory trees are replicated. |
+| `filters_file_path` | `string` | Path to an rclone --filters-file applied to this profile. |
+| `custom_flags` | `string` | Extra validated rclone bisync flags appended for this profile. |
+| `provider_options` | `ProviderOptionsMap` | Backend-specific rclone flags scoped to this profile. |
 
 ---
 
@@ -177,19 +221,19 @@ Pointer fields represent explicit overrides; nil indicates inheritance from Glob
 
 | Property Key | Type | Description |
 | :--- | :--- | :--- |
-| `dry_run` | `bool` | - |
-| `resync` | `bool` | - |
-| `force` | `bool` | - |
-| `conflict_resolve` | `string` | - |
-| `max_delete` | `MaxDeleteValue` | - |
-| `canary_validation` | `bool` | - |
-| `compare_mode` | `string` | - |
-| `remove_empty_dirs` | `bool` | - |
-| `create_empty_dirs` | `bool` | - |
-| `exclude_patterns` | `[]string` | - |
-| `filters_file_path` | `string` | - |
-| `custom_flags` | `string` | - |
-| `provider_options` | `map[string]string` | - |
+| `dry_run` | `bool` | Effective dry-run state (no mutations when true). |
+| `resync` | `bool` | Effective --resync flag for baseline rebuilds. |
+| `force` | `bool` | Effective --force flag (bypasses safety stops for one run). |
+| `conflict_resolve` | `string` | Effective conflict resolution strategy. |
+| `max_delete` | `MaxDeleteValue` | Effective deletion percentage cap. |
+| `canary_validation` | `bool` | Effective canary validation requirement. |
+| `compare_mode` | `string` | Effective divergence comparison mode. |
+| `remove_empty_dirs` | `bool` | Effective empty directory pruning flag. |
+| `create_empty_dirs` | `bool` | Effective empty directory creation flag. |
+| `exclude_patterns` | `[]string` | Combined exclude glob patterns passed to rclone. |
+| `filters_file_path` | `string` | Active rclone filters file path, if configured. |
+| `custom_flags` | `string` | Effective extra CLI flags appended to bisync. |
+| `provider_options` | `map[string]string` | Effective backend-specific rclone options. |
 
 ---
 
@@ -199,61 +243,63 @@ Pointer fields represent explicit overrides; nil indicates inheritance from Glob
 
 | Property Key | Type | Description |
 | :--- | :--- | :--- |
-| `id` | `string` | - |
-| `name` | `string` | - |
-| `description` | `string` | - |
-| `enabled` | `bool` | - |
-| `archived` | `bool` | - |
-| `remote` | `string` | - |
-| `remote_path` | `string` | - |
-| `local_path` | `string` | - |
-| `schedule` | `string` | e.g. "15m", "1h", "daily", "manual" |
-| `review_mode` | `ReviewMode` | - |
-| `notification_pref` | `NotificationPreference` | - |
-| `safety` | `SafetySettings` | - |
-| `flags` | `ProfileFlags` | - |
-| `exclude_patterns` | `[]string` | - |
-| `tags` | `[]string` | - |
-| `version` | `int` | - |
-| `created_at` | `time.Time` | - |
-| `updated_at` | `time.Time` | - |
-| `state` | `OperationalState` | - |
+| `id` | `string` | Stable unique profile identifier. |
+| `name` | `string` | Human-readable display name shown in the dashboard. |
+| `description` | `string` | Optional operator notes describing this sync pair. |
+| `enabled` | `bool` | Whether scheduled execution is active for this profile. |
+| `archived` | `bool` | Soft-archived profiles are hidden from active fleet views. |
+| `remote` | `string` | Configured rclone remote name (e.g. gdrive) or local. |
+| `remote_path` | `string` | Optional subdirectory or bucket path inside the remote. |
+| `local_path` | `string` | Local filesystem root directory for this replica. |
+| `schedule` | `string` | Sync interval preset (e.g. 15m, 1h, daily, manual). |
+| `review_mode` | `ReviewMode` | Interactive review gate: disabled, deletions, conflicts, or all. |
+| `notification_pref` | `NotificationPreference` | Alert preference: all, failures-only, review-required, disabled. |
+| `safety` | `SafetySettings` | Per-profile canary, deletion, and failure thresholds. |
+| `flags` | `ProfileFlags` | Optional overrides inheriting from GlobalDefaults when nil. |
+| `exclude_patterns` | `[]string` | Glob patterns excluded from synchronization. |
+| `tags` | `[]string` | Optional labels for filtering and grouping profiles. |
+| `version` | `int` | Monotonic version counter incremented on each save for rollback. |
+| `created_at` | `time.Time` | Timestamp when the profile was first created. |
+| `updated_at` | `time.Time` | Timestamp of the most recent configuration update. |
+| `state` | `OperationalState` | Read-only runtime status, next sync time, and failure count. |
 
 ---
 
 
 ## Model Context Protocol (MCP) AI Tools
 
-Bisync Hub exposes native operational tools for AI agents (Claude, Cursor, Cline):
+Bisync Hub exposes **30 native operational tools** for AI agents (Claude, Cursor, Cline):
 
-| Tool Identifier | Blast-Radius Guard | Description |
+| Tool Identifier | Guard | Description |
 | :--- | :---: | :--- |
 | `bisync_copy_item` | Jail-Confined | Copy a file or directory between remote and local storage targets |
-| `bisync_create_crypt_remote` | Read-Only | Wrap an existing remote with client-side Crypt encryption overlay |
-| `bisync_create_profile` | Read-Only | Create a new bidirectional synchronization profile with path validation |
-| `bisync_create_remote` | Read-Only | Provision a new Rclone remote target with optional automated sync profile provisioning bridge |
-| `bisync_dedupe_by_hash` | **SHA-256 Ticket** | Execute Rclone deduplication on a remote or profile path |
-| `bisync_delete_item` | **SHA-256 Ticket** | Safely delete a file or directory with canary protection and confirmation safeguards |
-| `bisync_delete_profile` | **SHA-256 Ticket** | Permanently delete a sync profile with confirmation token protection |
-| `bisync_delete_remote` | **SHA-256 Ticket** | Delete an existing Rclone remote with blast-radius protection and profile-link safeguards |
+| `bisync_create_crypt_remote` | Mutating | Wrap an existing remote with client-side Crypt encryption overlay |
+| `bisync_create_profile` | Mutating | Create a new bidirectional synchronization profile with path validation |
+| `bisync_create_remote` | Mutating | Provision a new Rclone remote target with optional automated sync profile provisioning bridge |
+| `bisync_dedupe_by_hash` | **Confirmation Ticket** | Execute Rclone deduplication on a remote or profile path |
+| `bisync_delete_item` | **Confirmation Ticket** | Safely delete a file or directory with canary protection and confirmation safeguards |
+| `bisync_delete_profile` | **Confirmation Ticket** | Permanently delete a sync profile with confirmation token protection |
+| `bisync_delete_remote` | **Confirmation Ticket** | Delete an existing Rclone remote with blast-radius protection and profile-link safeguards |
 | `bisync_explore_path` | Jail-Confined | Safely explore files and directories under a configured profile or local path with jail containment |
 | `bisync_get_logs` | Read-Only | Retrieve recent bisync execution logs with tail limit, severity level, profile, and run ID filtering |
 | `bisync_get_status` | Read-Only | Get compact system health summary (status, active syncs, daemon health, canary status) |
 | `bisync_get_sync_history` | Read-Only | Query historical sync execution records and audit ledger |
-| `bisync_hasher_command` | Read-Only | Execute Hasher cache maintenance command (dump, fulldump, drop, import, stickyimport) |
+| `bisync_hasher_command` | Mutating | Execute Hasher cache maintenance command (dump, fulldump, drop, import, stickyimport) |
 | `bisync_inspect_conflict_session` | Read-Only | Retrieve pending conflict review session details, file differences, and candidate resolutions |
 | `bisync_list_profiles` | Read-Only | List all configured bisync profiles with current status, schedules, and path mappings |
 | `bisync_list_providers` | Read-Only | List supported Rclone cloud and object storage providers categorized by type |
 | `bisync_list_remotes` | Read-Only | List configured Rclone remotes, their storage types, and connectivity status |
-| `bisync_mkdir` | Read-Only | Create a directory under local or remote workspace path |
+| `bisync_list_review_backups` | Read-Only | List local and remote .review_backups snapshot entries along with retention and conflict policy metadata |
+| `bisync_mkdir` | Mutating | Create a directory under local or remote workspace path |
 | `bisync_move_item` | Jail-Confined | Move or rename a file or directory between remote and local storage targets |
 | `bisync_preview_file` | Read-Only | Inspect safe text or image preview metadata for a file under remote or local path |
-| `bisync_purge_dir` | **SHA-256 Ticket** | Recursively delete a directory and all contents with high blast-radius safeguards |
-| `bisync_resolve_review` | **SHA-256 Ticket** | Stage or apply conflict resolution decisions on a review session |
-| `bisync_rollback_profile` | **SHA-256 Ticket** | Roll back a sync profile to a previous version snapshot from configuration history |
+| `bisync_purge_dir` | **Confirmation Ticket** | Recursively delete a directory and all contents with high blast-radius safeguards |
+| `bisync_resolve_review` | **Confirmation Ticket** | Stage or apply conflict resolution decisions on a review session |
+| `bisync_restore_review_backup` | **Confirmation Ticket** | Safely restore a single backed-up file from local or remote .review_backups (two-phase confirmation required) |
+| `bisync_rollback_profile` | **Confirmation Ticket** | Roll back a sync profile to a previous version snapshot from configuration history |
 | `bisync_simulate_filters` | Read-Only | Simulate Rclone filter and exclude rules against local directory or remote tree to preview matched items |
-| `bisync_trigger_sync` | **SHA-256 Ticket** | Trigger synchronization on a profile with blast-radius protection and dry-run safety |
-| `bisync_update_profile` | Read-Only | Update configuration settings on an existing sync profile |
+| `bisync_trigger_sync` | **Confirmation Ticket** | Trigger synchronization on a profile with blast-radius protection and dry-run safety |
+| `bisync_update_profile` | Mutating | Update configuration settings on an existing sync profile |
 | `bisync_validate_flags` | Read-Only | Validate CLI flags and preview compiled Rclone bisync parameters and engine config |
 | `bisync_verify_integrity` | Read-Only | Initiate or inspect deep parity and cryptcheck verification between local and remote storage for a profile |
 
@@ -415,6 +461,12 @@ Bisync Hub exposes native operational tools for AI agents (Claude, Cursor, Cline
 | :--- | :--- | :---: | :--- |
 | `refresh` | `boolean` | No | Force fresh probe of remote status |
 
+#### `bisync_list_review_backups`
+
+| Parameter | Type | Required | Description |
+| :--- | :--- | :---: | :--- |
+| `profile_id` | `string` | No | Optional profile ID to resolve local/remote paths and conflict policy |
+
 #### `bisync_mkdir`
 
 | Parameter | Type | Required | Description |
@@ -460,6 +512,19 @@ Bisync Hub exposes native operational tools for AI agents (Claude, Cursor, Cline
 | `decision` | `string` | **Yes** | Resolution decision: 'keep-local', 'keep-remote', 'keep-both', 'accept-delete', 'restore-item', 'skip', or 'dismiss' |
 | `execute` | `boolean` | No | Apply and execute staged decisions to disk (requires confirmation) |
 | `confirmation_token` | `string` | No | Confirmation token required when execute=true |
+
+#### `bisync_restore_review_backup`
+
+| Parameter | Type | Required | Description |
+| :--- | :--- | :---: | :--- |
+| `session_id` | `string` | **Yes** | Backup session ID containing the file |
+| `side` | `string` | **Yes** | Backup side: 'local' or 'remote' |
+| `rel_path` | `string` | **Yes** | Relative path of the file inside the backup session |
+| `target_path` | `string` | No | Optional relative destination path (defaults to rel_path) |
+| `touch_mod_time` | `boolean` | No | Touch local modification time to now after restore (recommended for conflict_resolve=newer) |
+| `mirror_to_both_sides` | `boolean` | No | Mirror the restored file to both local and remote sides |
+| `profile_id` | `string` | No | Optional profile ID to scope paths and audit record |
+| `confirmation_token` | `string` | No | Confirmation token returned by previous invocation |
 
 #### `bisync_rollback_profile`
 

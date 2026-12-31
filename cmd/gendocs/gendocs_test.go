@@ -121,7 +121,7 @@ func TestRenderFunctions(t *testing.T) {
 	if !strings.Contains(buf.String(), "bisync_test_tool") {
 		t.Errorf("renderMCPTools missing tool")
 	}
-	if !strings.Contains(buf.String(), "SHA-256 Ticket") {
+	if !strings.Contains(buf.String(), "Confirmation Ticket") {
 		t.Errorf("renderMCPTools missing confirmation badge")
 	}
 }

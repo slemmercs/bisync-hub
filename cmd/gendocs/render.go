@@ -24,7 +24,7 @@ has_toc: true
 
 <div class="hero-badges">
   <span class="badge-online">● Source AST Synchronized</span>
-  <span class="badge-indigo">Go 1.24+</span>
+  <span class="badge-indigo">Go 1.26</span>
   <span class="badge-indigo">Zero Drift CI Guaranteed</span>
 </div>
 
@@ -35,6 +35,42 @@ has_toc: true
 
 1. TOC
 {:toc}
+
+---
+
+## How Configuration Works & Common Gotchas
+
+Settings resolve in four layers — later layers override earlier ones:
+
+` + "```mermaid" + `
+flowchart LR
+  G["bisync.env<br/>GlobalDefaults"] --> P["Profile.flags<br/>(nil = inherit)"] --> E["ExecutionOverrides<br/>(--dry-run / --resync / --force)"] --> R["ResolvedFlags<br/>(Executed Command)"]
+` + "```" + `
+
+### Minimal ` + "`bisync.env`" + ` Starter
+
+` + "```ini" + `
+# Required on Docker (entrypoint defaults to /data); leave commented on bare metal
+# ALLOWED_LOCAL_ROOTS=/data
+
+# Abort sync if pending deletions exceed this percentage (0–100)
+GLOBAL_MAX_DELETE=10
+
+# Require RCLONE_TEST canary files on both sides before mutating data
+CANARY_VALIDATION=true
+
+# Restrict MCP AI server to read-only inspection tools
+MCP_READ_ONLY=false
+` + "```" + `
+
+### Common Gotchas
+
+{: .warning }
+> - **` + "`ALLOWED_LOCAL_ROOTS`" + ` on bare metal vs Docker:** Leave it commented out on bare-metal workstations unless you want to restrict local paths to specific parent directories. In Docker, the container defaults to ` + "`/data`" + ` so local binds stay jailed inside the mounted volume.
+> - **` + "`max_delete`" + ` is a percentage, not a file count:** Setting ` + "`GLOBAL_MAX_DELETE=10`" + ` aborts a sync if more than **10%** of files would be deleted — not 10 files. On small folders (e.g., 5 files), deleting 1 file is 20% and triggers the safeguard.
+> - **` + "`ProfileFlags`" + ` uses ` + "`nil`" + ` for inheritance:** In JSON profiles, omitting a pointer field (or setting it to ` + "`null`" + `) inherits ` + "`GlobalDefaults`" + `. Setting an explicit value (` + "`false`" + `, ` + "`0`" + `) overrides the global default.
+> - **` + "`review_mode`" + ` vs ` + "`max_delete`" + `:** ` + "`max_delete`" + ` is a hard safety abort threshold; ` + "`review_mode`" + ` (` + "`deletions`" + `, ` + "`conflicts`" + `, ` + "`all`" + `) pauses the sync for interactive diff approval before mutations execute.
+> - **` + "`ResolvedFlags`" + ` is read-only:** It represents the effective runtime payload compiled right before executing ` + "`rclone bisync`" + ` — you configure ` + "`GlobalDefaults`" + ` and ` + "`ProfileFlags`" + `, not ` + "`ResolvedFlags`" + `.
 
 ---
 `)
@@ -88,21 +124,16 @@ func renderProfilePolicies(buf *bytes.Buffer, docs []StructDoc) {
 
 func renderMCPTools(buf *bytes.Buffer, tools []MCPToolDoc) {
 	buf.WriteString("\n## Model Context Protocol (MCP) AI Tools\n\n")
-	buf.WriteString("Bisync Hub exposes native operational tools for AI agents (Claude, Cursor, Cline):\n\n")
+	buf.WriteString(fmt.Sprintf("Bisync Hub exposes **%d native operational tools** for AI agents (Claude, Cursor, Cline):\n\n", len(tools)))
 
 	sort.Slice(tools, func(i, j int) bool {
 		return tools[i].Name < tools[j].Name
 	})
 
-	buf.WriteString("| Tool Identifier | Blast-Radius Guard | Description |\n")
+	buf.WriteString("| Tool Identifier | Guard | Description |\n")
 	buf.WriteString("| :--- | :---: | :--- |\n")
 	for _, tool := range tools {
-		guard := "Read-Only"
-		if tool.Confirmation {
-			guard = "**SHA-256 Ticket**"
-		} else if strings.Contains(tool.Name, "explore") || strings.Contains(tool.Name, "copy") || strings.Contains(tool.Name, "move") {
-			guard = "Jail-Confined"
-		}
+		guard := classifyMCPToolGuard(tool)
 		buf.WriteString(fmt.Sprintf("| `%s` | %s | %s |\n", tool.Name, guard, tool.Description))
 	}
 
@@ -126,5 +157,20 @@ func renderMCPTools(buf *bytes.Buffer, tools []MCPToolDoc) {
 			buf.WriteString(fmt.Sprintf("| `%s` | `%s` | %s | %s |\n", p.Name, p.Type, req, pDesc))
 		}
 		buf.WriteString("\n")
+	}
+}
+
+func classifyMCPToolGuard(tool MCPToolDoc) string {
+	if tool.Confirmation {
+		return "**Confirmation Ticket**"
+	}
+	name := tool.Name
+	switch {
+	case strings.Contains(name, "explore") || strings.Contains(name, "copy") || strings.Contains(name, "move"):
+		return "Jail-Confined"
+	case strings.Contains(name, "create_") || strings.Contains(name, "update_") || strings.Contains(name, "mkdir") || strings.Contains(name, "hasher_command"):
+		return "Mutating"
+	default:
+		return "Read-Only"
 	}
 }
