@@ -409,6 +409,7 @@ func TestIntegrityService_ManualCheckUpdatesLastIntegrityAudit(t *testing.T) {
 }
 
 func TestIntegrityService_WebhookAlerts(t *testing.T) {
+	t.Setenv("ALLOW_PRIVATE_WEBHOOK_URLS", "true")
 	var mu sync.Mutex
 	var events []map[string]string
 	webhookSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -632,6 +633,7 @@ func TestIntegrityService_WebhookErrorSanitizedAndTruncated(t *testing.T) {
 	}))
 	defer srv.Close()
 
+	t.Setenv("ALLOW_PRIVATE_WEBHOOK_URLS", "true")
 	msgCh := make(chan string, 1)
 	hookSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		var payload map[string]any
@@ -690,6 +692,7 @@ func TestIntegrityService_WebhookErrorValidUTF8OnTruncation(t *testing.T) {
 	}))
 	defer srv.Close()
 
+	t.Setenv("ALLOW_PRIVATE_WEBHOOK_URLS", "true")
 	msgCh := make(chan string, 1)
 	hookSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		var payload map[string]any

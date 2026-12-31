@@ -156,6 +156,7 @@ DASHBOARD_API_KEY=replace-with-same-value-as-in-dynamic-yml
 - **Avoid double-auth prompts in browsers:** Because browsers cannot automatically attach `X-API-Key` to UI requests, `traefik/dynamic.yml` terminates user authentication at Traefik (`basicAuth` middleware — or swap in Authelia/Authentik `forwardAuth`) and then injects `X-API-Key` upstream via `customRequestHeaders`.
 - **No Docker socket / no secret labels:** Traefik runs with zero `/var/run/docker.sock` access and `DASHBOARD_API_KEY` never appears in `docker inspect` container labels.
 - **Host / Origin allowlist:** `bisync-hub` allows `localhost`, `*.local`, `*.lan`, private RFC1918 IPs, and Tailscale `100.64.0.0/10` automatically. For any other reverse-proxy domain (e.g., `bisync.home.arpa` or `bisync.example.com`), set `PUBLIC_HOST` or comma-separated `ALLOWED_HOSTS` (supports `*.domain` wildcards).
+- **Outbound webhook SSRF guard:** `ALLOW_PRIVATE_WEBHOOK_URLS` defaults to `false`, blocking loopback, RFC1918, and CGNAT webhook/watchdog targets (and always blocking link-local/metadata `169.254.0.0/16`, `fe80::/10`, multicast, and unspecified addresses). Set `ALLOW_PRIVATE_WEBHOOK_URLS=true` only if pointing webhooks at a trusted LAN or Docker-internal service (e.g., `http://apprise:8000/notify/apprise`).
 - **Do not** expose `bisync-hub` port `8080` directly on the host when Traefik is injecting `X-API-Key` behind Basic Auth; keep `bisync-hub` solely on the `bisync-proxy` Docker network.
 
 ### 5. Start the Stack

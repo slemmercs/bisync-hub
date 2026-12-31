@@ -1650,18 +1650,25 @@ export interface RestoreBackupRequest {
   target_path?: string
   mirror_to_both_sides?: boolean
   touch_mod_time?: boolean
+  confirmation_token?: string
 }
 
 /**
- * RestoreBackupResponse summarizes a completed backup restore operation.
+ * RestoreBackupResponse summarizes a completed backup restore operation or a confirmation challenge.
  */
 export interface RestoreBackupResponse {
-  restored_path: string
-  mirrored: boolean
-  side: string
-  session_id: string
-  conflict_resolve: string
-  touch_mod_time: boolean
+  status?: string
+  message?: string
+  ticket_id?: string
+  token?: string
+  expires_at?: string
+  ttl_seconds?: number
+  restored_path?: string
+  mirrored?: boolean
+  side?: string
+  session_id?: string
+  conflict_resolve?: string
+  touch_mod_time?: boolean
 }
 
 /**

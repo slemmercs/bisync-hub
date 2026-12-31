@@ -55,20 +55,68 @@ func TestReviewBackupsHandlers_ListAndRestore(t *testing.T) {
 		t.Fatalf("unexpected list response: %+v", list)
 	}
 
-	// POST restore
-	body, _ := json.Marshal(models.RestoreBackupRequest{
+	// POST restore without confirmation_token -> confirmation_required, file NOT created yet
+	restoreReq := models.RestoreBackupRequest{
 		SessionID:  "sess-http-1",
 		Side:       "local",
 		RelPath:    "doc.txt",
 		TargetPath: "doc.restored.txt",
-	})
+	}
+	body, _ := json.Marshal(restoreReq)
 	req = httptest.NewRequest(http.MethodPost, "/api/review/backups/restore", bytes.NewReader(body))
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("X-Dashboard-Request", "1")
 	rec = httptest.NewRecorder()
 	srv.Mux.ServeHTTP(rec, req)
 	if rec.Code != http.StatusOK {
-		t.Fatalf("POST /api/review/backups/restore status=%d body=%s", rec.Code, rec.Body.String())
+		t.Fatalf("POST /api/review/backups/restore (phase 1) status=%d body=%s", rec.Code, rec.Body.String())
+	}
+	var challenge models.RestoreBackupResponse
+	if err := json.Unmarshal(rec.Body.Bytes(), &challenge); err != nil {
+		t.Fatalf("decode challenge: %v", err)
+	}
+	if challenge.Status != "confirmation_required" || challenge.TicketID == "" {
+		t.Fatalf("expected confirmation_required with ticket_id, got: %+v", challenge)
+	}
+	if _, err := os.Stat(filepath.Join(localDir, "doc.restored.txt")); !os.IsNotExist(err) {
+		t.Fatalf("expected file not to be restored before confirmation")
+	}
+
+	// Parameter mismatch (different target_path) must be rejected with 400
+	tampered := restoreReq
+	tampered.TargetPath = "doc.tampered.txt"
+	tampered.ConfirmationToken = challenge.TicketID
+	tamperedBody, _ := json.Marshal(tampered)
+	req = httptest.NewRequest(http.MethodPost, "/api/review/backups/restore", bytes.NewReader(tamperedBody))
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("X-Dashboard-Request", "1")
+	rec = httptest.NewRecorder()
+	srv.Mux.ServeHTTP(rec, req)
+	if rec.Code != http.StatusBadRequest {
+		t.Fatalf("expected 400 for tampered target_path, got %d body=%s", rec.Code, rec.Body.String())
+	}
+
+	// Cross-profile replay must be rejected with 400
+	confirmReq := restoreReq
+	confirmReq.ConfirmationToken = challenge.TicketID
+	confirmBody, _ := json.Marshal(confirmReq)
+	req = httptest.NewRequest(http.MethodPost, "/api/review/backups/restore?profile_id=other-profile", bytes.NewReader(confirmBody))
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("X-Dashboard-Request", "1")
+	rec = httptest.NewRecorder()
+	srv.Mux.ServeHTTP(rec, req)
+	if rec.Code != http.StatusBadRequest {
+		t.Fatalf("expected 400 for cross-profile replay, got %d body=%s", rec.Code, rec.Body.String())
+	}
+
+	// Valid phase 2 restore with issued confirmation_token -> 200
+	req = httptest.NewRequest(http.MethodPost, "/api/review/backups/restore", bytes.NewReader(confirmBody))
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("X-Dashboard-Request", "1")
+	rec = httptest.NewRecorder()
+	srv.Mux.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("POST /api/review/backups/restore (phase 2) status=%d body=%s", rec.Code, rec.Body.String())
 	}
 	var restored models.RestoreBackupResponse
 	if err := json.Unmarshal(rec.Body.Bytes(), &restored); err != nil {
@@ -82,6 +130,16 @@ func TestReviewBackupsHandlers_ListAndRestore(t *testing.T) {
 		t.Fatalf("unexpected restored file content: %q err=%v", string(got), err)
 	}
 
+	// Reusing consumed token -> 400
+	req = httptest.NewRequest(http.MethodPost, "/api/review/backups/restore", bytes.NewReader(confirmBody))
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("X-Dashboard-Request", "1")
+	rec = httptest.NewRecorder()
+	srv.Mux.ServeHTTP(rec, req)
+	if rec.Code != http.StatusBadRequest {
+		t.Fatalf("expected 400 for reused confirmation_token, got %d body=%s", rec.Code, rec.Body.String())
+	}
+
 	// POST invalid session_id -> 400
 	badBody := []byte(`{"session_id":"../bad","side":"local","rel_path":"doc.txt"}`)
 	req = httptest.NewRequest(http.MethodPost, "/api/review/backups/restore", bytes.NewReader(badBody))
@@ -89,5 +147,14 @@ func TestReviewBackupsHandlers_ListAndRestore(t *testing.T) {
 	srv.Mux.ServeHTTP(rec, req)
 	if rec.Code != http.StatusBadRequest {
 		t.Errorf("expected 400 for invalid session_id, got %d", rec.Code)
+	}
+
+	// POST unsafe rel_path -> 400 (must not mint ticket)
+	badRelBody := []byte(`{"session_id":"sess-http-1","side":"local","rel_path":"../secret.txt"}`)
+	req = httptest.NewRequest(http.MethodPost, "/api/review/backups/restore", bytes.NewReader(badRelBody))
+	rec = httptest.NewRecorder()
+	srv.Mux.ServeHTTP(rec, req)
+	if rec.Code != http.StatusBadRequest {
+		t.Errorf("expected 400 for unsafe rel_path, got %d", rec.Code)
 	}
 }

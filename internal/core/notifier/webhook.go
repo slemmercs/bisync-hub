@@ -7,7 +7,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"net"
 	"net/http"
 	"net/url"
 	"strings"
@@ -103,8 +102,8 @@ func validateWebhookURL(raw string) (*url.URL, error) {
 	if host == "" {
 		return nil, fmt.Errorf("webhook delivery failed: invalid URL host")
 	}
-	if ip := net.ParseIP(host); ip != nil && (ip.IsLinkLocalUnicast() || ip.IsLinkLocalMulticast() || ip.IsUnspecified()) {
-		return nil, fmt.Errorf("webhook delivery failed: blocked link-local or unspecified address")
+	if addr, ok := parseHostIP(host); ok && isBlockedOutboundAddr(addr, allowPrivateWebhookURLs()) {
+		return nil, fmt.Errorf("webhook delivery failed: blocked destination address")
 	}
 	return &url.URL{
 		Scheme:   u.Scheme,
@@ -243,12 +242,7 @@ func (d *Dispatcher) SendWebhookEventWithConfig(ctx context.Context, cfg Webhook
 		req.Header.Set(k, v)
 	}
 
-	client := &http.Client{
-		Timeout: time.Duration(timeoutSec) * time.Second,
-		CheckRedirect: func(_ *http.Request, _ []*http.Request) error {
-			return http.ErrUseLastResponse
-		},
-	}
+	client := newSafeOutboundHTTPClient(time.Duration(timeoutSec)*time.Second, allowPrivateWebhookURLs(), nil)
 	resp, err := client.Do(req)
 	if err != nil {
 		if errors.Is(err, context.DeadlineExceeded) || errors.Is(reqCtx.Err(), context.DeadlineExceeded) {

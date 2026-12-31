@@ -36,11 +36,10 @@ func (s *Server) wrapSSESecurity(next http.Handler) http.Handler {
 		}
 
 		if origin := strings.TrimSpace(r.Header.Get("Origin")); origin != "" {
-			if u, err := url.Parse(origin); err == nil {
-				if !isAllowedMCPHostname(u.Hostname()) {
-					http.Error(w, "Forbidden: Invalid Origin header", http.StatusForbidden)
-					return
-				}
+			u, err := url.Parse(origin)
+			if err != nil || !isAllowedMCPHostname(u.Hostname()) {
+				http.Error(w, "Forbidden: Invalid Origin header", http.StatusForbidden)
+				return
 			}
 		}
 
@@ -93,16 +92,40 @@ func isAllowedMCPHostname(hostname string) bool {
 		strings.HasSuffix(hostname, ".local") || strings.HasSuffix(hostname, ".lan") {
 		return true
 	}
+	lowerHost := strings.ToLower(hostname)
 	if pubHost := strings.TrimSpace(os.Getenv("PUBLIC_HOST")); pubHost != "" {
-		if strings.EqualFold(hostname, pubHost) || strings.HasSuffix(strings.ToLower(hostname), "."+strings.ToLower(pubHost)) {
+		pubHost = strings.Trim(pubHost, "[]")
+		pubName, _, err := net.SplitHostPort(pubHost)
+		if err != nil {
+			pubName = pubHost
+		}
+		if strings.EqualFold(lowerHost, strings.ToLower(pubName)) {
 			return true
 		}
 	}
 	if allowed := strings.TrimSpace(os.Getenv("ALLOWED_HOSTS")); allowed != "" {
 		for _, part := range strings.Split(allowed, ",") {
-			if p := strings.TrimSpace(part); p != "" {
-				if strings.EqualFold(hostname, p) || strings.HasSuffix(strings.ToLower(hostname), "."+strings.ToLower(p)) {
-					return true
+			p := strings.TrimSpace(part)
+			if p == "" {
+				continue
+			}
+			p = strings.Trim(p, "[]")
+			pName, _, err := net.SplitHostPort(p)
+			if err != nil {
+				pName = p
+			}
+			lowerPattern := strings.ToLower(pName)
+			if strings.EqualFold(lowerHost, lowerPattern) {
+				return true
+			}
+			// Hardened wildcard match: "*.example.com" requires a valid non-empty subdomain.
+			if strings.HasPrefix(lowerPattern, "*.") && len(lowerPattern) > 2 {
+				suffix := lowerPattern[1:] // e.g. ".example.com"
+				if strings.HasSuffix(lowerHost, suffix) && len(lowerHost) > len(suffix) {
+					subdomain := lowerHost[:len(lowerHost)-len(suffix)]
+					if !strings.HasSuffix(subdomain, ".") && len(subdomain) > 0 {
+						return true
+					}
 				}
 			}
 		}

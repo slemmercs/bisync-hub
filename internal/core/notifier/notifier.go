@@ -8,7 +8,6 @@ import (
 	"fmt"
 	"io"
 	"net/http"
-	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -54,9 +53,6 @@ func NewDispatcher(appName, webhookURL string, webhookTimeoutSec int, smartNotif
 		EnabledWebhookAlerts:      true,
 		ErrorRepeatHours:          errorRepeatHours,
 		IconPath:                  iconPath,
-		httpClient: &http.Client{
-			Timeout: time.Duration(webhookTimeoutSec) * time.Second,
-		},
 	}
 
 	if d.IconPath == "" {
@@ -163,7 +159,12 @@ func (d *Dispatcher) SendWebhook(eventType string, data map[string]interface{}) 
 		return err
 	}
 
-	req, err := http.NewRequest(http.MethodPost, d.WebhookURL, bytes.NewReader(body))
+	targetURL, err := validateWebhookURL(d.WebhookURL)
+	if err != nil {
+		return err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, targetURL.String(), bytes.NewReader(body))
 	if err != nil {
 		return err
 	}
@@ -171,7 +172,11 @@ func (d *Dispatcher) SendWebhook(eventType string, data map[string]interface{}) 
 
 	client := d.httpClient
 	if client == nil {
-		client = &http.Client{Timeout: 5 * time.Second}
+		timeout := time.Duration(d.WebhookTimeoutSec) * time.Second
+		if timeout <= 0 {
+			timeout = 5 * time.Second
+		}
+		client = newSafeOutboundHTTPClient(timeout, allowPrivateWebhookURLs(), nil)
 	}
 
 	resp, err := client.Do(req)
@@ -214,9 +219,9 @@ func (d *Dispatcher) SendWatchdogPing(ctx context.Context) error {
 		return nil
 	}
 
-	u, err := url.Parse(target)
-	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
-		return fmt.Errorf("watchdog ping failed: invalid URL scheme or host")
+	u, err := validateWebhookURL(target)
+	if err != nil {
+		return fmt.Errorf("watchdog ping failed: invalid or blocked URL")
 	}
 
 	timeoutSec := d.WatchdogTimeoutSec
@@ -229,7 +234,7 @@ func (d *Dispatcher) SendWatchdogPing(ctx context.Context) error {
 	pingCtx, cancel := context.WithTimeout(ctx, time.Duration(timeoutSec)*time.Second)
 	defer cancel()
 
-	req, err := http.NewRequestWithContext(pingCtx, http.MethodGet, target, nil)
+	req, err := http.NewRequestWithContext(pingCtx, http.MethodGet, u.String(), nil)
 	if err != nil {
 		return fmt.Errorf("watchdog ping failed: unable to build request")
 	}
@@ -237,7 +242,7 @@ func (d *Dispatcher) SendWatchdogPing(ctx context.Context) error {
 		req.Header.Set("User-Agent", d.AppName)
 	}
 
-	client := &http.Client{Timeout: time.Duration(timeoutSec) * time.Second}
+	client := newSafeOutboundHTTPClient(time.Duration(timeoutSec)*time.Second, allowPrivateWebhookURLs(), nil)
 	resp, err := client.Do(req)
 	if err != nil {
 		if errors.Is(err, context.DeadlineExceeded) || errors.Is(pingCtx.Err(), context.DeadlineExceeded) {
