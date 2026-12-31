@@ -21,8 +21,8 @@ Remediate all actionable hardening items tracked in `GHSA-9x3w-vw22-69q4` on bra
   - **Scope**: `internal/core/compiler/payload.go`, `internal/core/compiler/filters_security_test.go`, `internal/profiles/builder.go`, `internal/server/handlers_profiles_sync.go`
   - **Verification**: `go test -count=1 ./internal/core/compiler ./internal/profiles ./internal/server -run "Filter|Compile"`
 
-- [ ] Task 5: Harden bare-metal secrets (`rclone-daemon.service`, `bisync.env`) and `Dispatcher.SendWebhook` (`SEC-05`, `SEC-06`)
-  - **Scope**: `deploy/systemd/rclone-daemon.service`, `deploy/install.sh`, `internal/config/env_writer.go`, `internal/core/notifier/webhook.go`, `internal/core/notifier/notifier.go`, adjacent `*_test.go`
+- [x] Task 5: Harden bare-metal secrets (`rclone-daemon.service`, `bisync.env`) and `Dispatcher.SendWebhook` (`SEC-05`, `SEC-06`)
+  - **Scope**: `deploy/systemd/rclone-daemon.service`, `deploy/install.sh`, `internal/config/env_writer.go`, `internal/config/env_writer_test.go`, `internal/core/notifier/webhook.go`, `internal/core/notifier/notifier.go`, `internal/core/notifier/ssrf_test.go`
   - **Verification**: `go test -count=1 ./internal/config ./internal/core/notifier && bash tests/unit/install_script_test.sh`
 
 - [ ] Task 6: Harden CI tooling, SPA security headers, and `UploadDock` bounds (`SEC-07`, `SEC-08`, `SEC-09`)
@@ -36,3 +36,4 @@ Remediate all actionable hardening items tracked in `GHSA-9x3w-vw22-69q4` on bra
 - 2026-12-31: Completed Task 2 (`SEC-02`) — hardened `RcloneClient.Dedupe` with `--`, flag/control/traversal checks, enforced local jail & remote-name validation across HTTP and MCP dedupe handlers, and added confirmation-ticket gating to `POST /api/remotes/dedupe/batch`.
 - 2026-12-31: Completed Task 3 (`SEC-03`) — unified `IsLocalRemote` + `ResolveLocalJailPath` + `remoteauth.ValidateRemoteName` in `PurgeDir`/`GetPublicLink`/`CanaryService`, moved `ValidateLocalPolicy` into `ExplorerService`, and gated `POST /api/operations/purge` behind confirmation tickets.
 - 2026-12-31: Completed Task 4 (`SEC-04`) — added `compiler.ValidateFiltersFilePath` enforcing control-char/hyphen/traversal/symlink/protected-dir (`/etc`, `~/.ssh`, `~/.config/rclone`) checks across `CompileBisyncPayload`, `CompileCopyPayload`, `profiles/builder.go`, and `validateProfilePathsAndFlags`.
+- 2026-12-31: Completed Task 5 (`SEC-05`, `SEC-06`) — switched `rclone-daemon.service` `ExecStartPost`/`ExecStop` curl auth to stdin `-K -`, tightened `bisync.env` to `0600` in `deploy/install.sh` and `env_writer.go`, made `SetWebhookConfig` use `newSafeOutboundHTTPClient`, and sanitized `SendWebhook` network errors.

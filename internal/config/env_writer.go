@@ -92,7 +92,10 @@ func UpdateEnvKeys(path string, updates map[string]string) error {
 	f, err := os.Open(cleanPath)
 	if err == nil {
 		if fi, serr := f.Stat(); serr == nil {
-			mode = fi.Mode().Perm()
+			mode = fi.Mode().Perm() & 0600
+			if mode == 0 {
+				mode = 0600
+			}
 		}
 		scanner := bufio.NewScanner(f)
 		scanner.Buffer(make([]byte, 64*1024), 1024*1024)

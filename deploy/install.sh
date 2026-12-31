@@ -427,7 +427,7 @@ fi
 
 chown -R "$REAL_USER:$REAL_USER" "$RCLONE_DIR"
 chmod 600 "$RCLONE_DIR/rc-secrets.env"
-chmod 644 "$RCLONE_DIR/bisync.env"
+chmod 600 "$RCLONE_DIR/bisync.env"
 
 # --- 4. Setup Systemd User Services ---
 log_step "4/6: Configuring systemd user services..."

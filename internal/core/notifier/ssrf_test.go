@@ -198,3 +198,23 @@ func TestSendWebhookEventWithConfig_BlocksRedirectAndLoopbackByDefault(t *testin
 		t.Fatal("expected redirect response to be rejected")
 	}
 }
+
+func TestSetWebhookConfig_UsesSafeOutboundClientAndSanitizesErrors(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		http.Redirect(w, r, "http://169.254.169.254/latest/meta-data/", http.StatusFound)
+	}))
+	defer srv.Close()
+
+	const secret = "webhook-secret-token-xyz"
+	t.Setenv("ALLOW_PRIVATE_WEBHOOK_URLS", "true")
+	d := NewDispatcher("BisyncHub", "", 5, false, 1.0, "")
+	d.SetWebhookConfig(WebhookConfig{URL: srv.URL + "/" + secret, TimeoutSec: 5})
+
+	err := d.SendWebhook("sync_failed", map[string]interface{}{"msg": "boom"})
+	if err == nil {
+		t.Fatal("expected redirect response to be rejected after SetWebhookConfig")
+	}
+	if strings.Contains(err.Error(), secret) {
+		t.Fatalf("expected error to redact secret token, got: %v", err)
+	}
+}

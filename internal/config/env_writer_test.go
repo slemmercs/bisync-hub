@@ -106,6 +106,29 @@ func TestUpdateEnvKeys_CreateNew(t *testing.T) {
 	}
 }
 
+func TestUpdateEnvKeys_TightensLoosePermissions(t *testing.T) {
+	tmpDir := t.TempDir()
+	envPath := filepath.Join(tmpDir, "bisync.env")
+	if err := os.WriteFile(envPath, []byte("WEBHOOK_URL=https://example.invalid\n"), 0644); err != nil {
+		t.Fatalf("failed to seed env file: %v", err)
+	}
+	if err := os.Chmod(envPath, 0644); err != nil {
+		t.Fatalf("failed to chmod env file: %v", err)
+	}
+
+	if err := UpdateEnvKeys(envPath, map[string]string{"DEBUG_MODE": "false"}); err != nil {
+		t.Fatalf("UpdateEnvKeys failed: %v", err)
+	}
+
+	fi, err := os.Stat(envPath)
+	if err != nil {
+		t.Fatalf("Stat failed: %v", err)
+	}
+	if got := fi.Mode().Perm(); got != 0600 {
+		t.Fatalf("expected tightened mode 0600, got %#o", got)
+	}
+}
+
 func TestEnvRoundTripProperty(t *testing.T) {
 	testValues := []string{
 		"simple",

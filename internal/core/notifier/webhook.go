@@ -67,7 +67,7 @@ func (d *Dispatcher) SetWebhookConfig(cfg WebhookConfig) {
 	d.webhookCfg = cfg
 	d.WebhookURL = cfg.URL
 	d.WebhookTimeoutSec = cfg.TimeoutSec
-	d.httpClient = &http.Client{Timeout: time.Duration(cfg.TimeoutSec) * time.Second}
+	d.httpClient = newSafeOutboundHTTPClient(time.Duration(cfg.TimeoutSec)*time.Second, allowPrivateWebhookURLs(), nil)
 }
 
 func normalizeWebhookTimeout(sec int) int {
