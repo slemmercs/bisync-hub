@@ -8,6 +8,7 @@ import type {
   TelemetryPayload as GenTelemetryPayload,
   GlobalConfigResponse,
   MCPStatus,
+  SafetySettings as GenSafetySettings,
   TransferStats,
 } from './models.gen'
 
@@ -121,13 +122,9 @@ export type ActionDecision =
   | 'restore-item'
   | 'skip'
 
-export interface ProfileSafety {
-  delete_threshold_pct?: number
-  failure_threshold?: number
-  canary_validation?: boolean
+export type ProfileSafety = Partial<GenSafetySettings> & {
   max_delete_percent?: number
   canary_protection?: boolean
-  deep_verify_after_sync?: boolean
 }
 
 export interface RemoteEntry {

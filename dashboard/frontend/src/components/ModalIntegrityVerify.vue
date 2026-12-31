@@ -3,7 +3,8 @@ import { ref, computed, watch, onUnmounted } from 'vue'
 import Dialog from 'primevue/dialog'
 import { useProfilesStore } from '../stores/profiles'
 import { useToastNotification } from '../composables/useToastNotification'
-import type { IntegrityCheckResult } from '../types/models'
+import { api } from '../api/client'
+import type { IntegrityCheckResult, Profile } from '../types/models'
 
 const profilesStore = useProfilesStore()
 const toast = useToastNotification()
@@ -12,50 +13,103 @@ const download = ref(false)
 const oneWay = ref(false)
 const loading = ref(false)
 const polling = ref(false)
+const savingSchedule = ref(false)
+const auditSchedule = ref('disabled')
 const checkResult = ref<IntegrityCheckResult | null>(null)
 let pollTimer: ReturnType<typeof setInterval> | null = null
 let pollInFlight = false
+let pollFailureCount = 0
+let activeRequestSeq = 0
+const MAX_POLL_FAILURES = 3
 
 const profileId = computed(() => profilesStore.integrityTargetProfileId || '')
+const activeProfile = computed(() => profilesStore.profiles.find((p) => p.id === profileId.value) || null)
+const lastAuditDisplay = computed(() => {
+  const ts = checkResult.value?.completed_at || activeProfile.value?.state?.last_integrity_audit
+  if (!ts) return ''
+  const d = new Date(ts)
+  return Number.isNaN(d.getTime()) ? ts : d.toLocaleString()
+})
 
 watch(
-  () => profilesStore.integrityModalOpen,
-  async (open) => {
-    if (open && profileId.value) {
+  () => [profilesStore.integrityModalOpen, profilesStore.integrityTargetProfileId] as const,
+  async ([open, targetId]) => {
+    const seq = ++activeRequestSeq
+    stopPolling()
+    if (open && targetId) {
+      auditSchedule.value = activeProfile.value?.safety?.integrity_audit_schedule || 'disabled'
       checkResult.value = null
       try {
-        const res = await profilesStore.fetchIntegrityStatus(profileId.value)
+        const res = await profilesStore.fetchIntegrityStatus(targetId)
+        if (seq !== activeRequestSeq || !profilesStore.integrityModalOpen || profileId.value !== targetId) {
+          return
+        }
         checkResult.value = res
         if (res.status === 'running') startPolling()
       } catch (_) {}
-    } else {
-      stopPolling()
     }
   }
 )
 
-onUnmounted(() => stopPolling())
+async function saveAuditSchedule() {
+  const targetId = profileId.value
+  if (!targetId || !activeProfile.value) return
+  const nextSchedule = auditSchedule.value
+  savingSchedule.value = true
+  try {
+    const fresh = await api.get<{ profile?: Profile }>(`/api/profiles/${encodeURIComponent(targetId)}`)
+    const baseProfile = fresh?.profile || activeProfile.value
+    await profilesStore.updateProfile(targetId, {
+      ...baseProfile,
+      safety: {
+        ...baseProfile.safety,
+        integrity_audit_schedule: nextSchedule,
+      },
+    })
+    toast.success(`Scheduled integrity audit set to "${nextSchedule}" for ${targetId}`)
+  } catch (err: any) {
+    auditSchedule.value = activeProfile.value?.safety?.integrity_audit_schedule || 'disabled'
+    toast.error(err?.message || 'Failed to update integrity audit schedule')
+  } finally {
+    savingSchedule.value = false
+  }
+}
+
+onUnmounted(() => {
+  activeRequestSeq++
+  stopPolling()
+})
 
 function startPolling() {
   stopPolling()
   polling.value = true
+  pollFailureCount = 0
+  const targetId = profileId.value
+  const seq = activeRequestSeq
   pollTimer = setInterval(async () => {
-    if (!profileId.value || pollInFlight) return
+    if (!targetId || pollInFlight) return
     pollInFlight = true
     try {
-      const res = await profilesStore.fetchIntegrityStatus(profileId.value)
-      if (!pollTimer || !profilesStore.integrityModalOpen) return
+      const res = await profilesStore.fetchIntegrityStatus(targetId)
+      if (!pollTimer || seq !== activeRequestSeq || !profilesStore.integrityModalOpen || profileId.value !== targetId) {
+        return
+      }
+      pollFailureCount = 0
       checkResult.value = res
       if (res.status !== 'running') {
         stopPolling()
         if (res.status === 'completed' && res.differences === 0) {
-          toast.success(`Integrity verified: 0 differences for ${profileId.value}`)
+          toast.success(`Integrity verified: 0 differences for ${targetId}`)
         } else if (res.status === 'completed' && res.differences > 0) {
-          toast.error(`Drift detected: ${res.differences} difference(s) for ${profileId.value}`)
+          toast.error(`Drift detected: ${res.differences} difference(s) for ${targetId}`)
         }
       }
     } catch (_) {
-      stopPolling()
+      pollFailureCount++
+      if (pollFailureCount >= MAX_POLL_FAILURES) {
+        stopPolling()
+        toast.warn(`Lost connection while polling integrity status for ${targetId}.`)
+      }
     } finally {
       pollInFlight = false
     }
@@ -140,6 +194,28 @@ function close() {
             </div>
           </label>
         </div>
+        <div
+          v-if="activeProfile"
+          class="flex flex-wrap items-center justify-between gap-2 pt-2 mt-1 border-t border-carbon-800"
+        >
+          <div>
+            <span class="text-carbon-300 font-semibold text-[11px]">Scheduled Periodic Audit</span>
+            <span v-if="lastAuditDisplay" class="block text-carbon-500 text-[10px]">
+              Last check: {{ lastAuditDisplay }}
+            </span>
+          </div>
+          <select
+            v-model="auditSchedule"
+            :disabled="savingSchedule"
+            @change="saveAuditSchedule"
+            class="bg-carbon-900 border border-carbon-700 rounded px-2 py-1 text-[11px] text-carbon-100 focus:outline-none focus:border-electric-500"
+          >
+            <option value="disabled">Disabled</option>
+            <option value="daily">Daily</option>
+            <option value="weekly">Weekly</option>
+            <option value="monthly">Monthly</option>
+          </select>
+        </div>
       </div>
 
       <div class="flex justify-end">
@@ -195,6 +271,10 @@ function close() {
             <span class="text-carbon-500 block text-[10px]">DST MISSING</span>
             <span class="text-carbon-300">{{ checkResult.missing_on_dst }}</span>
           </div>
+        </div>
+
+        <div v-if="checkResult.error" class="p-2 rounded bg-rose-950/60 border border-rose-900/70 text-rose-300 text-[11px]">
+          {{ checkResult.error }}
         </div>
 
         <div v-if="checkResult.diff_files && checkResult.diff_files.length > 0" class="space-y-1">

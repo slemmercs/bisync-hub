@@ -48,16 +48,29 @@ func (s *Server) handleProfileVerify(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusBadRequest, models.ErrorResponse{Status: "error", Error: "Invalid request payload: " + err.Error()})
 		return
 	}
-	if req.ProfileID == "" {
-		req.ProfileID = id
+	if req.ProfileID != "" && req.ProfileID != id {
+		writeJSON(w, http.StatusBadRequest, models.ErrorResponse{
+			Status: "error",
+			Error:  "profile_id in request body does not match URL path parameter",
+		})
+		return
 	}
+	req.ProfileID = id
 
 	actor := s.resolveActor(r)
 	result, err := s.IntegrityService.StartIntegrityCheck(r.Context(), req, actor)
 	if err != nil {
+		slog.Warn("integrity check start failed", "profile_id", id, "actor", actor, "error", err)
+		msg := "Failed to start integrity check; inspect daemon logs for details"
+		errStr := err.Error()
+		if strings.Contains(errStr, "not found") ||
+			strings.Contains(errStr, "already running") ||
+			strings.Contains(errStr, "already starting") {
+			msg = errStr
+		}
 		writeJSON(w, http.StatusBadRequest, models.ErrorResponse{
 			Status: "error",
-			Error:  err.Error(),
+			Error:  msg,
 		})
 		return
 	}

@@ -12,24 +12,28 @@ import (
 )
 
 var (
-	ErrProfileNotFound         = errors.New("profile not found")
-	ErrProfileAlreadyExists    = errors.New("profile already exists")
-	ErrInvalidProfileID        = errors.New("invalid profile id: must contain only alphanumeric characters, underscores, and hyphens")
-	ErrInvalidLocalPath        = errors.New("invalid local path: path cannot be empty")
-	ErrInvalidRemote           = errors.New("invalid remote: remote cannot be empty")
-	ErrInvalidName             = errors.New("invalid name: profile name cannot be empty")
-	ErrVersionNotFound         = errors.New("profile version not found")
-	ErrInvalidSchedule         = errors.New("invalid schedule: must be one of 'manual', '15m', '30m', '1h', '4h', 'daily'")
-	ErrInvalidReviewMode       = errors.New("invalid review mode: must be one of 'disabled', 'deletions', 'conflicts', 'all'")
-	ErrInvalidConflictMode     = errors.New("invalid conflict mode: must be one of 'path1', 'path2', 'newer', 'older', 'larger', 'smaller'")
-	ErrInvalidCompareMode      = errors.New("invalid compare mode: must be one of 'size,modtime', 'size,modtime,checksum', 'checksum', 'modtime'")
-	ErrInvalidNotificationPref = errors.New("invalid notification preference: must be one of 'all', 'failures-only', 'review-required', 'disabled'")
-	ErrInvalidMaxDelete        = errors.New("invalid max_delete: must be a non-negative integer or percentage between 0% and 100%")
-	validIDRegex               = regexp.MustCompile(`^[a-zA-Z0-9_-]+$`)
+	ErrProfileNotFound          = errors.New("profile not found")
+	ErrProfileAlreadyExists     = errors.New("profile already exists")
+	ErrInvalidProfileID         = errors.New("invalid profile id: must contain only alphanumeric characters, underscores, and hyphens")
+	ErrInvalidLocalPath         = errors.New("invalid local path: path cannot be empty")
+	ErrInvalidRemote            = errors.New("invalid remote: remote cannot be empty")
+	ErrInvalidName              = errors.New("invalid name: profile name cannot be empty")
+	ErrVersionNotFound          = errors.New("profile version not found")
+	ErrInvalidSchedule          = errors.New("invalid schedule: must be one of 'manual', '15m', '30m', '1h', '4h', 'daily'")
+	ErrInvalidReviewMode        = errors.New("invalid review mode: must be one of 'disabled', 'deletions', 'conflicts', 'all'")
+	ErrInvalidConflictMode      = errors.New("invalid conflict mode: must be one of 'path1', 'path2', 'newer', 'older', 'larger', 'smaller'")
+	ErrInvalidCompareMode       = errors.New("invalid compare mode: must be one of 'size,modtime', 'size,modtime,checksum', 'checksum', 'modtime'")
+	ErrInvalidNotificationPref  = errors.New("invalid notification preference: must be one of 'all', 'failures-only', 'review-required', 'disabled'")
+	ErrInvalidIntegritySchedule = errors.New("invalid integrity audit schedule: must be one of 'disabled', 'daily', 'weekly', 'monthly'")
+	ErrInvalidMaxDelete         = errors.New("invalid max_delete: must be a non-negative integer or percentage between 0% and 100%")
+	validIDRegex                = regexp.MustCompile(`^[a-zA-Z0-9_-]+$`)
 )
 
 // ValidSchedules enumerates all valid synchronization schedule intervals supported by Bisync Hub UI and Scheduler.
 var ValidSchedules = []string{"manual", "15m", "30m", "1h", "4h", "daily"}
+
+// ValidIntegritySchedules enumerates all valid periodic integrity audit cadences.
+var ValidIntegritySchedules = []string{"disabled", "daily", "weekly", "monthly"}
 
 // ValidConflictModes enumerates all valid conflict resolution strategies.
 var ValidConflictModes = []string{"path1", "path2", "newer", "older", "larger", "smaller"}
@@ -96,6 +100,32 @@ func IsValidNotificationPref(n NotificationPreference) bool {
 	return false
 }
 
+// IsValidIntegritySchedule checks if the integrity audit cadence is supported.
+func IsValidIntegritySchedule(s string) bool {
+	s = strings.ToLower(strings.TrimSpace(s))
+	for _, v := range ValidIntegritySchedules {
+		if s == v {
+			return true
+		}
+	}
+	return false
+}
+
+// ParseIntegritySchedule converts an integrity audit cadence preset into a time.Duration.
+// Returns 0 for "disabled" or empty values.
+func ParseIntegritySchedule(s string) time.Duration {
+	switch strings.ToLower(strings.TrimSpace(s)) {
+	case "daily":
+		return 24 * time.Hour
+	case "weekly":
+		return 7 * 24 * time.Hour
+	case "monthly":
+		return 30 * 24 * time.Hour
+	default:
+		return 0
+	}
+}
+
 // ProfileStatus represents operational status of a profile.
 type ProfileStatus string
 
@@ -131,10 +161,11 @@ const (
 
 // SafetySettings defines thresholds that trigger safeguards.
 type SafetySettings struct {
-	DeleteThresholdPct  float64 `json:"delete_threshold_pct"`             // Deletion percentage limit (e.g. 10.0 = 10%) that triggers review or abort.
-	FailureThreshold    int     `json:"failure_threshold"`                // Consecutive failures (e.g. 3) before alerting or pausing scheduled runs.
-	CanaryValidation    bool    `json:"canary_validation"`                // Require RCLONE_TEST canary files on both sides before mutating data.
-	DeepVerifyAfterSync bool    `json:"deep_verify_after_sync,omitempty"` // Run parity / cryptcheck verification after each successful sync.
+	DeleteThresholdPct     float64 `json:"delete_threshold_pct"`               // Deletion percentage limit (e.g. 10.0 = 10%) that triggers review or abort.
+	FailureThreshold       int     `json:"failure_threshold"`                  // Consecutive failures (e.g. 3) before alerting or pausing scheduled runs.
+	CanaryValidation       bool    `json:"canary_validation"`                  // Require RCLONE_TEST canary files on both sides before mutating data.
+	DeepVerifyAfterSync    bool    `json:"deep_verify_after_sync,omitempty"`   // Run parity / cryptcheck verification after each successful sync.
+	IntegrityAuditSchedule string  `json:"integrity_audit_schedule,omitempty"` // Optional periodic integrity audit cadence: disabled, daily, weekly, monthly.
 }
 
 // ProfileFlags defines profile-level operational flag overrides.
@@ -180,6 +211,7 @@ type OperationalState struct {
 	Status              ProfileStatus `json:"status"`
 	LastSync            *time.Time    `json:"last_sync,omitempty"`
 	NextSync            *time.Time    `json:"next_sync,omitempty"`
+	LastIntegrityAudit  *time.Time    `json:"last_integrity_audit,omitempty"`
 	ConsecutiveFailures int           `json:"consecutive_failures"`
 	LastError           string        `json:"last_error,omitempty"`
 	LastDurationSec     float64       `json:"last_duration_sec,omitempty"`
@@ -336,6 +368,13 @@ func (p *Profile) Validate() error {
 	}
 	if p.Safety.DeleteThresholdPct <= 0 {
 		p.Safety.DeleteThresholdPct = 10.0
+	}
+	p.Safety.IntegrityAuditSchedule = strings.ToLower(strings.TrimSpace(p.Safety.IntegrityAuditSchedule))
+	if p.Safety.IntegrityAuditSchedule == "" {
+		p.Safety.IntegrityAuditSchedule = "disabled"
+	}
+	if !IsValidIntegritySchedule(p.Safety.IntegrityAuditSchedule) {
+		return fmt.Errorf("%w: %q", ErrInvalidIntegritySchedule, p.Safety.IntegrityAuditSchedule)
 	}
 	return nil
 }

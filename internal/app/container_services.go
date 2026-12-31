@@ -137,6 +137,29 @@ func (c *Container) initOverlayAndIntegrityServices(cfg *config.Config) {
 	if c.IntegrityService == nil {
 		c.IntegrityService = services.NewIntegrityService(cfg, c.Client, c.Logger, c.ProfileService, c.AuditService)
 	}
+	if c.IntegrityService != nil {
+		c.IntegrityService.SetSyncBusyChecker(func(profileID string) bool {
+			c.mu.Lock()
+			sched := c.ProfileScheduler
+			locks := c.PathLocks
+			profs := c.ProfileService
+			c.mu.Unlock()
+
+			if sched != nil && sched.IsProfileRunning(profileID) {
+				return true
+			}
+			if locks != nil && profs != nil {
+				if p, err := profs.Get(profileID); err == nil && p != nil && p.LocalPath != "" {
+					release, ok := locks.TryAcquire(p.LocalPath)
+					if !ok {
+						return true
+					}
+					release()
+				}
+			}
+			return false
+		})
+	}
 	if c.FilterSimulatorService == nil {
 		c.FilterSimulatorService = services.NewFilterSimulatorService(cfg, c.Client, c.ExplorerService, c.ProfileService, c.Logger)
 	}

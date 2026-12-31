@@ -1,34 +1,30 @@
-# Task Plan: CLI Doctor Self-Check & Redacted Diagnostic Bundle (#220)
+# Task Plan: Scheduled Periodic Integrity Audit & Webhook Drift Alerts (#223)
 
 ## Goal
-Implement `bisync-hub selfcheck`, Docker/NAS-aware read-only health checks (`audit.db` + `transfers.db`), redacted diagnostic zip export with dynamic webhook/watchdog URL scrubbing, HTTP endpoints, and a Settings Diagnostics tab.
+Add optional per-profile periodic read-only integrity audits (`disabled`, `daily`, `weekly`, `monthly`) with lock-skip protection, 1-per-tick anti-thundering-herd throttling, `LastIntegrityAudit` updates on all completed checks, webhook drift/failure alerts, and dashboard UI controls.
 
 ## Tasks
 
-- [x] Task 1: Add self-check models and read-only check runner with Docker/NAS checks
-  - **Scope**: `internal/models/selfcheck.go`, `internal/selfcheck/checks.go`, `internal/selfcheck/docker.go`, `internal/selfcheck/selfcheck_test.go`
-  - **Verification**: `go test -count=1 ./internal/selfcheck && go vet ./internal/selfcheck`
+- [x] Task 1: Profile model cadence & state fields
+  - **Scope**: `internal/profiles/model.go`, `internal/profiles/model_test.go`
+  - **Verification**: `go test -race -count=1 ./internal/profiles/...`
 
-- [x] Task 2: Add redacted diagnostic bundle zip builder with dynamic webhook URL scrubbing
-  - **Scope**: `internal/selfcheck/bundle.go`, `internal/selfcheck/bundle_test.go`
-  - **Verification**: `go test -count=1 ./internal/selfcheck && go vet ./internal/selfcheck`
+- [x] Task 2: IntegrityService scheduler, `LastIntegrityAudit` persistence & webhook drift/failure alerts
+  - **Scope**: `internal/services/integrity_service.go`, `internal/services/integrity_scheduler.go`, `internal/services/integrity_service_test.go`
+  - **Verification**: `go test -race -count=1 ./internal/services/... -run TestIntegrityService`
 
-- [x] Task 3: Wire `bisync-hub selfcheck` CLI subcommand
-  - **Scope**: `cli_selfcheck.go`, `cli_selfcheck_test.go`, `main.go`
-  - **Verification**: `go test -count=1 . -run TestSelfCheck && go vet .`
+- [x] Task 3: Wire IntegrityService scheduler & sync-busy checker in Container
+  - **Scope**: `internal/app/container.go`, `internal/app/container_services.go`, `internal/app/container_test.go`
+  - **Verification**: `go test -race -count=1 ./internal/app/...`
 
-- [x] Task 4: Add `GET /api/selfcheck` and `POST /api/selfcheck/export` endpoints + regenerate TS contracts
-  - **Scope**: `internal/server/handlers_selfcheck.go`, `internal/server/handlers_selfcheck_test.go`, `internal/server/routes.go`, `dashboard/frontend/src/types/models.gen.ts`
-  - **Verification**: `go test -count=1 ./internal/server -run TestHandleSelfCheck && make generate-ts`
-
-- [x] Task 5: Integrate Self-Check results & Redacted Bundle download into HelpDrawer Diagnostics tab
-  - **Scope**: `dashboard/frontend/src/components/HelpDrawer.vue` (or its Diagnostics child component) + Vitest test
+- [x] Task 4: Frontend types, ProfileSafetySection & ModalIntegrityVerify UI + dist build
+  - **Scope**: `dashboard/frontend/src/types/models.gen.ts`, `dashboard/frontend/src/types/models.ts`, `dashboard/frontend/src/components/profiles/ProfileSafetySection.vue`, `dashboard/frontend/src/components/ModalIntegrityVerify.vue`, `dashboard/frontend/dist/`
   - **Verification**: `cd dashboard/frontend && npm run build`
 
-- [x] Task 6: Final pre-flight verification
-  - **Scope**: Full repository check
-  - **Verification**: `./scripts/check.sh`
+- [x] Task 5: Full verification suite (`go test -race -count=1 ./...` & `./scripts/check.sh`)
+  - **Scope**: Entire repository
+  - **Verification**: `go test -race -count=1 ./... && ./scripts/check.sh`
 
 ## Status Updates
 
-- 2026-12-30: Initialized plan from `implementation_plan.md` on branch `feat/cli-selfcheck-diagnostic-bundle`.
+- 2026-12-31: Initialized plan from approved `implementation_plan.md` on branch `feat/scheduled-integrity-audit`.

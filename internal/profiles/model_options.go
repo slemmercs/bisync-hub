@@ -175,6 +175,10 @@ func (p *Profile) Clone() *Profile {
 		ns := *p.State.NextSync
 		c.State.NextSync = &ns
 	}
+	if p.State.LastIntegrityAudit != nil {
+		la := *p.State.LastIntegrityAudit
+		c.State.LastIntegrityAudit = &la
+	}
 
 	return &c
 }
