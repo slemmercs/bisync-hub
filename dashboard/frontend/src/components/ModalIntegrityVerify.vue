@@ -3,7 +3,8 @@ import { ref, computed, watch, onUnmounted } from 'vue'
 import Dialog from 'primevue/dialog'
 import { useProfilesStore } from '../stores/profiles'
 import { useToastNotification } from '../composables/useToastNotification'
-import type { IntegrityCheckResult } from '../types/models'
+import { api } from '../api/client'
+import type { IntegrityCheckResult, Profile } from '../types/models'
 
 const profilesStore = useProfilesStore()
 const toast = useToastNotification()
@@ -17,6 +18,9 @@ const auditSchedule = ref('disabled')
 const checkResult = ref<IntegrityCheckResult | null>(null)
 let pollTimer: ReturnType<typeof setInterval> | null = null
 let pollInFlight = false
+let pollFailureCount = 0
+let activeRequestSeq = 0
+const MAX_POLL_FAILURES = 3
 
 const profileId = computed(() => profilesStore.integrityTargetProfileId || '')
 const activeProfile = computed(() => profilesStore.profiles.find((p) => p.id === profileId.value) || null)
@@ -28,64 +32,84 @@ const lastAuditDisplay = computed(() => {
 })
 
 watch(
-  () => profilesStore.integrityModalOpen,
-  async (open) => {
-    if (open && profileId.value) {
+  () => [profilesStore.integrityModalOpen, profilesStore.integrityTargetProfileId] as const,
+  async ([open, targetId]) => {
+    const seq = ++activeRequestSeq
+    stopPolling()
+    if (open && targetId) {
       auditSchedule.value = activeProfile.value?.safety?.integrity_audit_schedule || 'disabled'
       checkResult.value = null
       try {
-        const res = await profilesStore.fetchIntegrityStatus(profileId.value)
+        const res = await profilesStore.fetchIntegrityStatus(targetId)
+        if (seq !== activeRequestSeq || !profilesStore.integrityModalOpen || profileId.value !== targetId) {
+          return
+        }
         checkResult.value = res
         if (res.status === 'running') startPolling()
       } catch (_) {}
-    } else {
-      stopPolling()
     }
   }
 )
 
 async function saveAuditSchedule() {
-  if (!profileId.value || !activeProfile.value) return
+  const targetId = profileId.value
+  if (!targetId || !activeProfile.value) return
+  const nextSchedule = auditSchedule.value
   savingSchedule.value = true
   try {
-    await profilesStore.updateProfile(profileId.value, {
-      ...activeProfile.value,
+    const fresh = await api.get<{ profile?: Profile }>(`/api/profiles/${encodeURIComponent(targetId)}`)
+    const baseProfile = fresh?.profile || activeProfile.value
+    await profilesStore.updateProfile(targetId, {
+      ...baseProfile,
       safety: {
-        ...activeProfile.value.safety,
-        integrity_audit_schedule: auditSchedule.value,
+        ...baseProfile.safety,
+        integrity_audit_schedule: nextSchedule,
       },
     })
-    toast.success(`Scheduled integrity audit set to "${auditSchedule.value}" for ${profileId.value}`)
+    toast.success(`Scheduled integrity audit set to "${nextSchedule}" for ${targetId}`)
   } catch (err: any) {
-    auditSchedule.value = activeProfile.value.safety?.integrity_audit_schedule || 'disabled'
+    auditSchedule.value = activeProfile.value?.safety?.integrity_audit_schedule || 'disabled'
     toast.error(err?.message || 'Failed to update integrity audit schedule')
   } finally {
     savingSchedule.value = false
   }
 }
 
-onUnmounted(() => stopPolling())
+onUnmounted(() => {
+  activeRequestSeq++
+  stopPolling()
+})
 
 function startPolling() {
   stopPolling()
   polling.value = true
+  pollFailureCount = 0
+  const targetId = profileId.value
+  const seq = activeRequestSeq
   pollTimer = setInterval(async () => {
-    if (!profileId.value || pollInFlight) return
+    if (!targetId || pollInFlight) return
     pollInFlight = true
     try {
-      const res = await profilesStore.fetchIntegrityStatus(profileId.value)
-      if (!pollTimer || !profilesStore.integrityModalOpen) return
+      const res = await profilesStore.fetchIntegrityStatus(targetId)
+      if (!pollTimer || seq !== activeRequestSeq || !profilesStore.integrityModalOpen || profileId.value !== targetId) {
+        return
+      }
+      pollFailureCount = 0
       checkResult.value = res
       if (res.status !== 'running') {
         stopPolling()
         if (res.status === 'completed' && res.differences === 0) {
-          toast.success(`Integrity verified: 0 differences for ${profileId.value}`)
+          toast.success(`Integrity verified: 0 differences for ${targetId}`)
         } else if (res.status === 'completed' && res.differences > 0) {
-          toast.error(`Drift detected: ${res.differences} difference(s) for ${profileId.value}`)
+          toast.error(`Drift detected: ${res.differences} difference(s) for ${targetId}`)
         }
       }
     } catch (_) {
-      stopPolling()
+      pollFailureCount++
+      if (pollFailureCount >= MAX_POLL_FAILURES) {
+        stopPolling()
+        toast.warn(`Lost connection while polling integrity status for ${targetId}.`)
+      }
     } finally {
       pollInFlight = false
     }

@@ -2,10 +2,12 @@ package services
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"sort"
 	"time"
 
+	"github.com/slemmercs/bisync-hub/internal/core/logger"
 	"github.com/slemmercs/bisync-hub/internal/core/notifier"
 	"github.com/slemmercs/bisync-hub/internal/models"
 	"github.com/slemmercs/bisync-hub/internal/profiles"
@@ -35,6 +37,9 @@ func (s *IntegrityService) StartScheduler(ctx context.Context) {
 	s.schedCancel = cancel
 	s.schedDone = done
 	s.schedRunning = true
+	if s.pollCtx == nil || s.pollCtx.Err() != nil {
+		s.pollCtx, s.pollCancel = context.WithCancel(ctx)
+	}
 	s.mu.Unlock()
 
 	go func() {
@@ -53,7 +58,8 @@ func (s *IntegrityService) StartScheduler(ctx context.Context) {
 	}()
 }
 
-// StopScheduler stops the periodic background integrity audit loop and waits for it to exit.
+// StopScheduler stops the periodic background integrity audit loop and cancels any active
+// background job pollers, waiting for all of them to exit.
 func (s *IntegrityService) StopScheduler() {
 	if s == nil {
 		return
@@ -61,17 +67,36 @@ func (s *IntegrityService) StopScheduler() {
 	s.mu.Lock()
 	cancel := s.schedCancel
 	done := s.schedDone
+	pollCancel := s.pollCancel
 	s.schedCancel = nil
 	s.schedDone = nil
 	s.schedRunning = false
+	s.pollCtx = nil
+	s.pollCancel = nil
 	s.mu.Unlock()
 
 	if cancel != nil {
 		cancel()
 	}
+	if pollCancel != nil {
+		pollCancel()
+	}
 	if done != nil {
 		<-done
 	}
+	s.pollWG.Wait()
+}
+
+// ForgetProfile removes cached scheduler tracking state for a deleted profile ID.
+func (s *IntegrityService) ForgetProfile(profileID string) {
+	if s == nil {
+		return
+	}
+	s.mu.Lock()
+	delete(s.schedLastAttempt, profileID)
+	delete(s.results, profileID)
+	delete(s.starting, profileID)
+	s.mu.Unlock()
 }
 
 type dueIntegrityCandidate struct {
@@ -199,15 +224,18 @@ func (s *IntegrityService) recordLastIntegrityAudit(profileID string, completedA
 	if s.Profiles == nil {
 		return
 	}
-	p, err := s.Profiles.Get(profileID)
-	if err != nil || p == nil {
-		return
-	}
-	state := p.State
 	ts := completedAt
-	state.LastIntegrityAudit = &ts
-	if err := s.Profiles.UpdateState(profileID, state); err != nil && s.Logger != nil {
-		s.Logger.Warn(fmt.Sprintf("[%s] Failed to persist last_integrity_audit state: %v", profileID, err))
+	err := s.Profiles.UpdateStateFunc(profileID, func(state *profiles.OperationalState) {
+		state.LastIntegrityAudit = &ts
+	})
+	if err != nil {
+		if errors.Is(err, profiles.ErrProfileNotFound) {
+			s.ForgetProfile(profileID)
+			return
+		}
+		if s.Logger != nil {
+			s.Logger.Warn(fmt.Sprintf("[%s] Failed to persist last_integrity_audit state: %v", profileID, err))
+		}
 	}
 }
 
@@ -215,34 +243,54 @@ func (s *IntegrityService) resolveNotifier() *notifier.Dispatcher {
 	s.mu.RLock()
 	injected := s.notifier
 	cfg := s.Config
-	s.mu.RUnlock()
-
-	if injected != nil {
+	if injected != nil || cfg == nil {
+		s.mu.RUnlock()
 		return injected
 	}
-	if cfg == nil {
-		return nil
-	}
+	appName := cfg.NotificationAppName
+	webhookURL := cfg.WebhookURL
+	timeoutSec := cfg.WebhookTimeoutSec
+	smartNotif := cfg.Features["smart_notifications"]
+	webhookAlerts := cfg.Features["webhook_alerts"]
+	repeatHours := cfg.ErrorNotificationRepeatHours
+	mode := cfg.WebhookMode
+	tag := cfg.WebhookTag
+	format := cfg.WebhookFormat
+	tmpl := cfg.WebhookTemplate
+	webhookURLs := cfg.WebhookURLs
+	webhookHeaders := cfg.WebhookHeaders
+	s.mu.RUnlock()
+
 	d := notifier.NewDispatcher(
-		cfg.NotificationAppName,
-		cfg.WebhookURL,
-		cfg.WebhookTimeoutSec,
-		cfg.Features["smart_notifications"],
-		cfg.ErrorNotificationRepeatHours,
+		appName,
+		webhookURL,
+		timeoutSec,
+		smartNotif,
+		repeatHours,
 		"",
 	)
 	d.SetWebhookConfig(notifier.WebhookConfig{
-		Mode:          cfg.WebhookMode,
-		URL:           cfg.WebhookURL,
-		TimeoutSec:    cfg.WebhookTimeoutSec,
-		AppriseURLs:   cfg.WebhookURLs,
-		AppriseTag:    cfg.WebhookTag,
-		AppriseFormat: cfg.WebhookFormat,
-		Headers:       cfg.WebhookHeaders,
-		Template:      cfg.WebhookTemplate,
+		Mode:          mode,
+		URL:           webhookURL,
+		TimeoutSec:    timeoutSec,
+		AppriseURLs:   webhookURLs,
+		AppriseTag:    tag,
+		AppriseFormat: format,
+		Headers:       webhookHeaders,
+		Template:      tmpl,
 	})
-	d.EnabledWebhookAlerts = cfg.Features["webhook_alerts"]
+	d.EnabledWebhookAlerts = webhookAlerts
 	return d
+}
+
+const maxIntegrityWebhookErrLen = 512
+
+func sanitizeIntegrityWebhookError(raw string) string {
+	sanitized := logger.RedactString(raw)
+	if len(sanitized) > maxIntegrityWebhookErrLen {
+		sanitized = sanitized[:maxIntegrityWebhookErrLen] + "...(truncated)"
+	}
+	return sanitized
 }
 
 func (s *IntegrityService) notifyIntegrityAlert(
@@ -280,7 +328,7 @@ func (s *IntegrityService) notifyIntegrityAlert(
 		severity = "failure"
 		title = fmt.Sprintf("Integrity Check Failed - %s", profName)
 		if jobErr != "" {
-			msg = fmt.Sprintf("Integrity check #%d failed: %s", jobID, jobErr)
+			msg = fmt.Sprintf("Integrity check #%d failed: %s", jobID, sanitizeIntegrityWebhookError(jobErr))
 		}
 	}
 

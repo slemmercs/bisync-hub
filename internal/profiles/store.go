@@ -232,9 +232,21 @@ func (s *Store) saveWithMode(p *Profile, reason string, mode int) error {
 }
 
 // UpdateState updates dynamic operational state without bumping configuration version.
+// UpdateState updates dynamic operational state for a profile.
 // It acquires a POSIX file lock, reloads on-disk configuration if changed, updates
 // strictly the operational state fields, and writes atomically to protect user settings.
 func (s *Store) UpdateState(id string, state OperationalState) error {
+	return s.UpdateStateFunc(id, func(cur *OperationalState) {
+		*cur = state
+	})
+}
+
+// UpdateStateFunc atomically patches a profile's operational state under the POSIX file
+// lock and in-memory write lock so concurrent updates to independent fields are preserved.
+func (s *Store) UpdateStateFunc(id string, fn func(*OperationalState)) error {
+	if fn == nil {
+		return nil
+	}
 	return s.withFileLock(func() error {
 		s.mu.Lock()
 		defer s.mu.Unlock()
@@ -247,7 +259,7 @@ func (s *Store) UpdateState(id string, state OperationalState) error {
 		if !exists {
 			return ErrProfileNotFound
 		}
-		p.State = state
+		fn(&p.State)
 		p.UpdatedAt = time.Now().UTC()
 
 		return s.persistLocked()

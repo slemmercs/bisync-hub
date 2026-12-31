@@ -252,6 +252,11 @@ func (s *Service) UpdateState(id string, state OperationalState) error {
 	return s.store.UpdateState(id, state)
 }
 
+// UpdateStateFunc atomically patches a profile's operational state under the store lock.
+func (s *Service) UpdateStateFunc(id string, fn func(*OperationalState)) error {
+	return s.store.UpdateStateFunc(id, fn)
+}
+
 // TriggerSync prompts immediate execution of a profile sync.
 func (s *Service) TriggerSync(ctx context.Context, id string, force bool) error {
 	return s.TriggerSyncWithOptions(ctx, id, SyncOptions{Force: force})

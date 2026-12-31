@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -489,4 +490,181 @@ func TestIntegrityService_SchedulerStartStop(t *testing.T) {
 	time.Sleep(35 * time.Millisecond)
 	svc.StopScheduler()
 	svc.StopScheduler() // idempotent
+}
+
+func newLocalIntegritySvcForURL(t *testing.T, serverURL string) *services.IntegrityService {
+	t.Helper()
+	tmpDir := t.TempDir()
+	pStore, err := profiles.NewStore(filepath.Join(tmpDir, "profiles.json"), "")
+	if err != nil {
+		t.Fatalf("failed to create profile store: %v", err)
+	}
+	profSvc := profiles.NewService(pStore, nil, nil)
+	_, err = profSvc.Create(context.Background(), &profiles.Profile{
+		ID:        "prof-integrity",
+		Name:      "Parity Test",
+		Remote:    "myremote",
+		LocalPath: tmpDir,
+		Enabled:   true,
+	})
+	if err != nil {
+		t.Fatalf("failed to create profile: %v", err)
+	}
+	return services.NewIntegrityService(&config.Config{}, client.NewRcloneClient(serverURL, "", ""), nil, profSvc, nil)
+}
+
+func TestIntegrityService_ConcurrentStart_SingleTrigger(t *testing.T) {
+	var triggerCount int
+	var mu sync.Mutex
+
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/config/get":
+			_ = json.NewEncoder(w).Encode(map[string]any{"type": "local"})
+		case "/operations/check":
+			time.Sleep(40 * time.Millisecond)
+			mu.Lock()
+			triggerCount++
+			id := triggerCount
+			mu.Unlock()
+			_ = json.NewEncoder(w).Encode(map[string]any{"jobid": id})
+		case "/job/status":
+			_ = json.NewEncoder(w).Encode(map[string]any{"finished": false})
+		default:
+			w.WriteHeader(http.StatusNotFound)
+		}
+	}))
+	defer srv.Close()
+
+	svc := newLocalIntegritySvcForURL(t, srv.URL)
+	svc.SetPollSleep(20 * time.Millisecond)
+
+	var wg sync.WaitGroup
+	errs := make(chan error, 2)
+	for i := 0; i < 2; i++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			_, err := svc.StartIntegrityCheck(context.Background(), models.IntegrityCheckRequest{
+				ProfileID: "prof-integrity",
+			}, "operator")
+			errs <- err
+		}()
+	}
+	wg.Wait()
+	close(errs)
+	svc.StopScheduler()
+
+	var okCount, errCount int
+	for err := range errs {
+		if err == nil {
+			okCount++
+		} else {
+			errCount++
+		}
+	}
+	if okCount != 1 || errCount != 1 {
+		t.Fatalf("expected exactly 1 success and 1 rejection, got ok=%d err=%d", okCount, errCount)
+	}
+	mu.Lock()
+	gotTriggers := triggerCount
+	mu.Unlock()
+	if gotTriggers != 1 {
+		t.Fatalf("expected exactly 1 TriggerCheck call, got %d", gotTriggers)
+	}
+}
+
+func TestIntegrityService_StopScheduler_CancelsPoller(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/config/get":
+			_ = json.NewEncoder(w).Encode(map[string]any{"type": "local"})
+		case "/operations/check":
+			_ = json.NewEncoder(w).Encode(map[string]any{"jobid": 77})
+		case "/job/status":
+			_ = json.NewEncoder(w).Encode(map[string]any{"finished": false})
+		default:
+			w.WriteHeader(http.StatusNotFound)
+		}
+	}))
+	defer srv.Close()
+
+	svc := newLocalIntegritySvcForURL(t, srv.URL)
+	svc.SetPollSleep(10 * time.Millisecond)
+	svc.StartScheduler(context.Background())
+
+	if _, err := svc.StartIntegrityCheck(context.Background(), models.IntegrityCheckRequest{
+		ProfileID: "prof-integrity",
+	}, "SCHEDULER"); err != nil {
+		t.Fatalf("start check failed: %v", err)
+	}
+
+	done := make(chan struct{})
+	go func() {
+		svc.StopScheduler()
+		close(done)
+	}()
+
+	select {
+	case <-done:
+	case <-time.After(2 * time.Second):
+		t.Fatal("StopScheduler did not cancel in-flight poller promptly")
+	}
+}
+
+func TestIntegrityService_WebhookErrorSanitizedAndTruncated(t *testing.T) {
+	longErr := "token=supersecretvalue123 " + strings.Repeat("x", 1024)
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/config/get":
+			_ = json.NewEncoder(w).Encode(map[string]any{"type": "local"})
+		case "/operations/check":
+			_ = json.NewEncoder(w).Encode(map[string]any{"jobid": 88})
+		case "/job/status":
+			_ = json.NewEncoder(w).Encode(map[string]any{
+				"finished": true,
+				"error":    longErr,
+			})
+		default:
+			w.WriteHeader(http.StatusNotFound)
+		}
+	}))
+	defer srv.Close()
+
+	msgCh := make(chan string, 1)
+	hookSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var payload map[string]any
+		_ = json.NewDecoder(r.Body).Decode(&payload)
+		if m, ok := payload["message"].(string); ok {
+			msgCh <- m
+		}
+		w.WriteHeader(http.StatusOK)
+	}))
+	defer hookSrv.Close()
+
+	svc := newLocalIntegritySvcForURL(t, srv.URL)
+	svc.SetPollSleep(5 * time.Millisecond)
+	disp := notifier.NewDispatcher("TestApp", hookSrv.URL, 5, false, 0, "")
+	disp.SetWebhookConfig(notifier.WebhookConfig{Mode: "custom", URL: hookSrv.URL, TimeoutSec: 5})
+	disp.EnabledWebhookAlerts = true
+	svc.SetNotifier(disp)
+
+	if _, err := svc.StartIntegrityCheck(context.Background(), models.IntegrityCheckRequest{
+		ProfileID: "prof-integrity",
+	}, "SCHEDULER"); err != nil {
+		t.Fatalf("start check failed: %v", err)
+	}
+
+	select {
+	case msg := <-msgCh:
+		if strings.Contains(msg, "supersecretvalue123") {
+			t.Fatalf("webhook error leaked secret token: %s", msg)
+		}
+		if !strings.Contains(msg, "truncated") {
+			t.Fatalf("expected long webhook error to be truncated, got len=%d", len(msg))
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("timed out waiting for webhook payload")
+	}
+	svc.StopScheduler()
 }

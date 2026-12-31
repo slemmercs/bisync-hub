@@ -258,6 +258,22 @@ func TestSanitizeResyncPreviewError_NoLeak(t *testing.T) {
 	}
 }
 
+func TestHandleProfileVerify_RejectsProfileIDMismatch(t *testing.T) {
+	s, svc := setupTestServerWithProfiles(t)
+	s.IntegrityService = services.NewIntegrityService(s.Config, nil, s.Container.Logger, svc, nil)
+	s.Container.IntegrityService = s.IntegrityService
+
+	w := doJSONReq(s, http.MethodPost, "/api/profiles/prof-integrity/verify", map[string]any{
+		"profile_id": "other-profile",
+	}, true)
+	if w.Code != http.StatusBadRequest {
+		t.Fatalf("expected 400 Bad Request on profile_id mismatch, got %d: %s", w.Code, w.Body.String())
+	}
+	if !strings.Contains(w.Body.String(), "does not match URL path parameter") {
+		t.Fatalf("expected mismatch message, got %s", w.Body.String())
+	}
+}
+
 func TestSanitizeSubPath(t *testing.T) {
 	tests := []struct {
 		name    string

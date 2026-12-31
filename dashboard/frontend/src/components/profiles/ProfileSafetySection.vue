@@ -26,6 +26,15 @@ const autoExcludes = computed(() =>
   )
 )
 
+const integrityAuditSchedule = computed({
+  get: () => props.editingProfile.safety?.integrity_audit_schedule || 'disabled',
+  set: (val: string) => {
+    if (props.editingProfile.safety) {
+      props.editingProfile.safety.integrity_audit_schedule = val
+    }
+  },
+})
+
 const emit = defineEmits<{
   (e: 'update:excludeInput', value: string): void
 }>()
@@ -166,7 +175,7 @@ async function openResyncPreview() {
           </label>
           <select
             id="integrity-audit-schedule"
-            v-model="editingProfile.safety.integrity_audit_schedule"
+            v-model="integrityAuditSchedule"
             class="bg-carbon-bg border border-carbon-border rounded-md px-2 py-0.5 text-[11px] text-white focus:outline-none focus:border-electric-blue"
           >
             <option value="disabled">Disabled</option>

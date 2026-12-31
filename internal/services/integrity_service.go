@@ -25,6 +25,7 @@ type IntegrityService struct {
 	Audit             *AuditService
 	mu                sync.RWMutex
 	results           map[string]*models.IntegrityCheckResult
+	starting          map[string]bool
 	pollSleep         time.Duration
 	notifier          *notifier.Dispatcher
 	syncBusyFn        func(profileID string) bool
@@ -33,6 +34,9 @@ type IntegrityService struct {
 	schedCancel       context.CancelFunc
 	schedDone         chan struct{}
 	schedRunning      bool
+	pollCtx           context.Context
+	pollCancel        context.CancelFunc
+	pollWG            sync.WaitGroup
 }
 
 // NewIntegrityService constructs an IntegrityService instance.
@@ -50,6 +54,7 @@ func NewIntegrityService(
 		Profiles:          profs,
 		Audit:             auditSvc,
 		results:           make(map[string]*models.IntegrityCheckResult),
+		starting:          make(map[string]bool),
 		pollSleep:         500 * time.Millisecond,
 		schedulerInterval: 1 * time.Minute,
 		schedLastAttempt:  make(map[string]time.Time),
@@ -123,11 +128,26 @@ func (s *IntegrityService) StartIntegrityCheck(ctx context.Context, req models.I
 	}
 
 	s.mu.Lock()
-	if existing, ok := s.results[p.ID]; ok && existing != nil && existing.Status == "running" && !req.Force {
-		s.mu.Unlock()
-		return nil, fmt.Errorf("integrity check already running for profile %q (job #%d)", p.ID, existing.JobID)
+	if s.starting == nil {
+		s.starting = make(map[string]bool)
 	}
+	if !req.Force {
+		if s.starting[p.ID] {
+			s.mu.Unlock()
+			return nil, fmt.Errorf("integrity check already starting for profile %q", p.ID)
+		}
+		if existing, ok := s.results[p.ID]; ok && existing != nil && existing.Status == "running" {
+			s.mu.Unlock()
+			return nil, fmt.Errorf("integrity check already running for profile %q (job #%d)", p.ID, existing.JobID)
+		}
+	}
+	s.starting[p.ID] = true
 	s.mu.Unlock()
+	defer func() {
+		s.mu.Lock()
+		delete(s.starting, p.ID)
+		s.mu.Unlock()
+	}()
 
 	jobID, err := s.Client.TriggerCheck(ctx, p.LocalPath, p.FullRemoteTarget(), req.Download, req.OneWay)
 	if err != nil {
@@ -144,15 +164,27 @@ func (s *IntegrityService) StartIntegrityCheck(ctx context.Context, req models.I
 	}
 
 	s.mu.Lock()
+	if s.results == nil {
+		s.results = make(map[string]*models.IntegrityCheckResult)
+	}
 	s.results[p.ID] = result
+	pollCtx := s.pollCtx
+	if pollCtx == nil {
+		pollCtx, s.pollCancel = context.WithCancel(context.Background())
+		s.pollCtx = pollCtx
+	}
+	s.pollWG.Add(1)
 	s.mu.Unlock()
 
 	if s.Logger != nil {
 		s.Logger.Info(fmt.Sprintf("[%s] Triggered integrity check job #%d (crypt=%t)", p.ID, jobID, isCrypt))
 	}
 
-	// #nosec G118 - detached background polling job independent of request lifecycle
-	go s.pollJob(p.ID, jobID, actor, isCrypt, startTime)
+	// #nosec G118 - detached background polling job cancelled cleanly by StopScheduler
+	go func() {
+		defer s.pollWG.Done()
+		s.pollJob(pollCtx, p.ID, jobID, actor, isCrypt, startTime)
+	}()
 
 	return result.Clone(), nil
 }
@@ -169,19 +201,34 @@ func (s *IntegrityService) GetIntegrityStatus(profileID string) (*models.Integri
 	return res.Clone(), nil
 }
 
-func (s *IntegrityService) pollJob(profileID string, jobID int, actor string, isCrypt bool, startTime time.Time) {
+func (s *IntegrityService) pollJob(ctx context.Context, profileID string, jobID int, actor string, isCrypt bool, startTime time.Time) {
+	if ctx == nil {
+		ctx = context.Background()
+	}
 	timeout := 10 * time.Minute
 	deadline := time.Now().Add(timeout)
 
 	s.mu.RLock()
 	sleepDur := s.pollSleep
 	s.mu.RUnlock()
+	if sleepDur <= 0 {
+		sleepDur = 500 * time.Millisecond
+	}
 
 	for time.Now().Before(deadline) {
-		time.Sleep(sleepDur)
+		timer := time.NewTimer(sleepDur)
+		select {
+		case <-ctx.Done():
+			timer.Stop()
+			return
+		case <-timer.C:
+		}
 
-		status, err := s.Client.GetJobStatus(context.Background(), jobID)
+		status, err := s.Client.GetJobStatus(ctx, jobID)
 		if err != nil {
+			if ctx.Err() != nil {
+				return
+			}
 			continue
 		}
 
