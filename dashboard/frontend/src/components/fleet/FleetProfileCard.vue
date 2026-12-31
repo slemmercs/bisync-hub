@@ -154,7 +154,7 @@ const lastRunHoverTitle = computed(() => {
           type="button"
           @click.stop="$emit('sync', { profile, dryRun: true })"
           class="py-1.5 px-2.5 rounded text-xs font-mono border border-carbon-700 text-carbon-400 hover:text-carbon-200 hover:bg-carbon-800 transition-colors cursor-pointer"
-          title="Execute preview dry-run"
+          :title="`Dry Run (${profile.name || profile.id})`"
         >
           Dry Run
         </button>
@@ -162,7 +162,7 @@ const lastRunHoverTitle = computed(() => {
           type="button"
           @click.stop="$emit('sync', { profile, dryRun: false })"
           class="py-1.5 px-3 rounded text-xs font-semibold bg-electric-600 hover:bg-electric-500 text-white shadow-sm transition-colors cursor-pointer flex items-center gap-1"
-          title="Trigger sync now"
+          :title="`Sync \x22${profile.name || profile.id}\x22`"
         >
           <i class="pi pi-play text-[10px]"></i>
           <span>Sync</span>
