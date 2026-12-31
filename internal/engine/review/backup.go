@@ -99,14 +99,21 @@ func ResolveSafePath(root, relPath string) (string, error) {
 	// Symlink evaluation check: ensure symlinks along the path do not escape root
 	realRoot, rErr := filepath.EvalSymlinks(cleanRoot)
 	if rErr == nil {
+		safeRoot, openErr := os.OpenRoot(cleanRoot)
+		if openErr != nil {
+			return "", fmt.Errorf("failed to open safe root %q: %w", cleanRoot, openErr)
+		}
+		defer safeRoot.Close()
+
 		realRootPrefix := realRoot + string(filepath.Separator)
-		curr := cleanRoot
+		currRel := ""
 		for _, part := range strings.Split(rel, string(filepath.Separator)) {
 			if part == "" || part == "." {
 				continue
 			}
-			curr = filepath.Join(curr, part)
-			fi, lstatErr := os.Lstat(curr)
+			currRel = filepath.Join(currRel, part)
+			curr := filepath.Join(cleanRoot, currRel)
+			fi, lstatErr := safeRoot.Lstat(currRel)
 			if lstatErr == nil {
 				if fi.Mode()&os.ModeSymlink != 0 {
 					realDest, evalErr := filepath.EvalSymlinks(curr)
@@ -116,7 +123,7 @@ func ResolveSafePath(root, relPath string) (string, error) {
 						}
 					} else {
 						// Link target doesn't exist yet; resolve target and check nearest existing ancestor.
-						target, linkErr := os.Readlink(curr)
+						target, linkErr := safeRoot.Readlink(currRel)
 						if linkErr != nil {
 							return "", fmt.Errorf("failed to read symlink %q: %w", relPath, linkErr)
 						}
