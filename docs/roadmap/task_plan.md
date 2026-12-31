@@ -21,7 +21,7 @@ Implement the narrow Phase 1 scope of Issue #135: add `engine_mode` (`bisync` de
   - **Scope**: `internal/profiles/service.go`, `internal/profiles/validation.go`, `internal/server/handlers_profiles.go`, `internal/server/handlers_profiles_sync.go` + adjacent `*_test.go`
   - **Verification**: `go test -count=1 ./internal/profiles/... ./internal/server/...`
 
-- [ ] Task 5: Verify `.bhub` portability round-trip and legacy-bundle default-to-`bisync`
+- [x] Task 5: Verify `.bhub` portability round-trip and legacy-bundle default-to-`bisync`
   - **Scope**: `internal/portability/` tests
   - **Verification**: `go test -count=1 ./internal/portability/...`
 

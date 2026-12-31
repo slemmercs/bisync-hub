@@ -8,6 +8,8 @@ import (
 	"path/filepath"
 	"testing"
 	"time"
+
+	"github.com/slemmercs/bisync-hub/internal/profiles"
 )
 
 func TestBackup_ExportRestoreRoundTrip(t *testing.T) {
@@ -171,5 +173,50 @@ func TestDecryptAndExtract_RejectsExcessiveMemoryKiB(t *testing.T) {
 
 	if _, _, err := DecryptAndExtract(archive.Bytes(), "correct-horse-battery-staple"); err == nil {
 		t.Fatal("expected error for memory_kib exceeding 128 MiB cap")
+	}
+}
+
+func TestBackup_EngineModeRoundTripAndLegacyDefault(t *testing.T) {
+	srcDir := t.TempDir()
+	dstDir := t.TempDir()
+	const pass = "correct-horse-battery-staple"
+
+	input := `[
+		{"id":"p_copy","name":"Copy Job","remote":"b2","remote_path":"backup","local_path":"/tmp/src","engine_mode":"one_way_copy","enabled":true},
+		{"id":"p_legacy","name":"Legacy Job","remote":"gdrive","remote_path":"docs","local_path":"/tmp/docs","enabled":true}
+	]`
+	if err := os.WriteFile(filepath.Join(srcDir, "profiles.json"), []byte(input), 0600); err != nil {
+		t.Fatal(err)
+	}
+
+	archive, _, err := Export(BackupOptions{
+		BaseDir:   srcDir,
+		KDFTime:   1,
+		KDFMemory: 8 * 1024,
+	}, pass)
+	if err != nil {
+		t.Fatalf("Export failed: %v", err)
+	}
+
+	if _, err := Restore(archive, pass, BackupOptions{BaseDir: dstDir}); err != nil {
+		t.Fatalf("Restore failed: %v", err)
+	}
+
+	raw, err := os.ReadFile(filepath.Join(dstDir, "profiles.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var restored []profiles.Profile
+	if err := json.Unmarshal(raw, &restored); err != nil {
+		t.Fatalf("failed to unmarshal restored profiles.json: %v", err)
+	}
+	if len(restored) != 2 {
+		t.Fatalf("expected 2 profiles, got %d", len(restored))
+	}
+	if restored[0].EffectiveEngineMode() != profiles.EngineModeOneWayCopy {
+		t.Fatalf("expected p_copy engine_mode=one_way_copy, got %q", restored[0].EffectiveEngineMode())
+	}
+	if restored[1].EffectiveEngineMode() != profiles.EngineModeBisync {
+		t.Fatalf("expected legacy profile to default to bisync, got %q", restored[1].EffectiveEngineMode())
 	}
 }
