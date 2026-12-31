@@ -3,7 +3,7 @@ module github.com/slemmercs/bisync-hub
 go 1.26.12
 
 require (
-	github.com/chromedp/chromedp v0.24.8
+	github.com/chromedp/chromedp v0.25.0
 	github.com/mark3labs/mcp-go v1.10.0
 	github.com/pressly/goose/v3 v3.30.2
 	golang.org/x/crypto v0.62.0
@@ -12,7 +12,7 @@ require (
 )
 
 require (
-	github.com/chromedp/cdproto v0.161.4 // indirect
+	github.com/chromedp/cdproto v0.162.7 // indirect
 	github.com/dustin/go-humanize v1.1.0 // indirect
 	github.com/go-json-experiment/json v0.0.0-20260213210345-44df1a37e875 // indirect
 	github.com/google/jsonschema-go v0.4.2 // indirect
