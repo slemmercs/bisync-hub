@@ -52,6 +52,10 @@ func (s *Server) handleVerifyIntegrity(ctx context.Context, req mcp.CallToolRequ
 		return jsonResult(res)
 	}
 
+	if s.cfg.ReadOnly {
+		return mcp.NewToolResultError("operation rejected: MCP server is running in read-only mode (only action='status' is allowed)"), nil
+	}
+
 	download := req.GetBool("download", false)
 	oneWay := req.GetBool("one_way", false)
 	force := req.GetBool("force", false)
