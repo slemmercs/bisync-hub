@@ -44,21 +44,21 @@ func TestSyncRunner_OneWayCopyDispatchAndAudit(t *testing.T) {
 	defer srv.Close()
 
 	cfg := &config.Config{
-		BaseDir:          tmp,
-		ProfileID:        "prof_copy",
-		ProfileName:      "Photos Copy",
-		EngineMode:       "one_way_copy",
-		LocalPath:        tmp,
-		RemotePath:       "b2:photos",
-		LogFile:          filepath.Join(tmp, "bisync.log"),
-		LockFile:         filepath.Join(tmp, "copy.lock"),
-		AuditDBPath:      filepath.Join(tmp, "audit.db"),
-		RCAPIURL:         srv.URL,
-		RcloneCommonArgs: []string{"--exclude", "*.tmp"},
-		JobPollInitialSleepSec: 0.01,
-		JobPollMaxSleepSec:     0.05,
+		BaseDir:                  tmp,
+		ProfileID:                "prof_copy",
+		ProfileName:              "Photos Copy",
+		EngineMode:               "one_way_copy",
+		LocalPath:                tmp,
+		RemotePath:               "b2:photos",
+		LogFile:                  filepath.Join(tmp, "bisync.log"),
+		LockFile:                 filepath.Join(tmp, "copy.lock"),
+		AuditDBPath:              filepath.Join(tmp, "audit.db"),
+		RCAPIURL:                 srv.URL,
+		RcloneCommonArgs:         []string{"--exclude", "*.tmp"},
+		JobPollInitialSleepSec:   0.01,
+		JobPollMaxSleepSec:       0.05,
 		JobPollBackoffMultiplier: 1.0,
-		JobTimeoutSeconds:      5,
+		JobTimeoutSeconds:        5,
 	}
 
 	r := NewSyncRunner(cfg)

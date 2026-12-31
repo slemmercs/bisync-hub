@@ -29,10 +29,11 @@ Implement the narrow Phase 1 scope of Issue #135: add `engine_mode` (`bisync` de
   - **Scope**: `dashboard/frontend/src/types/models.gen.ts`, `dashboard/frontend/src/types/models.ts`, `dashboard/frontend/src/components/ProfileManagerModal.vue`, `dashboard/frontend/src/components/fleet/FleetProfileCard.vue`, `dashboard/frontend/dist/`
   - **Verification**: `cd dashboard/frontend && npm test && npm run build`
 
-- [ ] Task 7: Run full `./scripts/check.sh` verification and finalize docs
+- [x] Task 7: Run full `./scripts/check.sh` verification and finalize docs
   - **Scope**: Full repo verification, `docs/roadmap/task_plan.md`, `docs/architecture/adr/ADR-025-Multi-Mode-Profile-Sync-Engines.md`
   - **Verification**: `./scripts/check.sh`
 
 ## Status Updates
 
 - 2026-12-31: Initialized plan from Issue #135 (narrow Phase 1 scope: `engine_mode` + `one_way_copy`).
+- 2026-12-31: Completed Tasks 1–7, remediated audit findings (`8aec79b3`), formatted `runner_copy_test.go`, split `internal/profiles/engine_mode.go` & `service_queue.go` to satisfy LOC gate, and verified `./scripts/check.sh`.
