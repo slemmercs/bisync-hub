@@ -86,8 +86,8 @@ func TestSSESecurity_HostAndAuth(t *testing.T) {
 }
 
 func TestSSESecurity_HostnameAndEnv(t *testing.T) {
-	t.Setenv("PUBLIC_HOST", "my-hub.example.org")
-	t.Setenv("ALLOWED_HOSTS", "custom.domain, *.internal.net")
+	t.Setenv("PUBLIC_HOST", "my-hub.example.org:8443")
+	t.Setenv("ALLOWED_HOSTS", "custom.domain:9000, *.internal.net")
 
 	validHosts := []string{
 		"localhost",
@@ -95,8 +95,8 @@ func TestSSESecurity_HostnameAndEnv(t *testing.T) {
 		"device.local",
 		"server.lan",
 		"my-hub.example.org",
-		"sub.my-hub.example.org",
 		"custom.domain",
+		"api.internal.net",
 		"127.0.0.1",
 		"::1",
 		"10.0.0.5",
@@ -112,6 +112,10 @@ func TestSSESecurity_HostnameAndEnv(t *testing.T) {
 	invalidHosts := []string{
 		"",
 		".leadingdot.com",
+		"sub.my-hub.example.org",
+		"sub.custom.domain",
+		"internal.net",
+		"..internal.net",
 		"evil.com",
 		"example.com",
 		"sub.example.com",
@@ -122,6 +126,38 @@ func TestSSESecurity_HostnameAndEnv(t *testing.T) {
 		if isAllowedMCPHostname(h) {
 			t.Errorf("expected hostname %q to be rejected", h)
 		}
+	}
+}
+
+func TestSSESecurity_MalformedOriginRejected(t *testing.T) {
+	s := &Server{}
+	handler := s.wrapSSESecurity(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusOK)
+	}))
+
+	badOrigins := []string{
+		"://missing-scheme",
+		"http://[::1:8080",
+		"http://evil.com",
+		"null",
+	}
+	for _, origin := range badOrigins {
+		req := httptest.NewRequest(http.MethodGet, "http://localhost:8081/events", nil)
+		req.Header.Set("Origin", origin)
+		w := httptest.NewRecorder()
+		handler.ServeHTTP(w, req)
+		if w.Code != http.StatusForbidden {
+			t.Errorf("expected 403 for Origin %q, got %d", origin, w.Code)
+		}
+	}
+
+	// Valid localhost Origin should pass.
+	req := httptest.NewRequest(http.MethodGet, "http://localhost:8081/events", nil)
+	req.Header.Set("Origin", "http://localhost:3000")
+	w := httptest.NewRecorder()
+	handler.ServeHTTP(w, req)
+	if w.Code != http.StatusOK {
+		t.Errorf("expected 200 for valid localhost Origin, got %d", w.Code)
 	}
 }
 
