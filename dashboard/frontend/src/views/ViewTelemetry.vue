@@ -12,16 +12,26 @@
       </div>
 
       <div class="flex flex-wrap items-center gap-2">
-        <button @click="handleAction('start_sync')" :disabled="actionLoading !== null" class="px-3 py-1.5 bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 rounded-xl hover:bg-emerald-500/20 text-xs font-semibold transition-colors flex items-center gap-1.5 disabled:opacity-50 cursor-pointer">
-          <i v-if="actionLoading === 'start_sync'" class="pi pi-spin pi-spinner text-xs"></i>
-          <i v-else class="pi pi-play text-xs"></i>
-          <span>{{ actionLoading === 'start_sync' ? 'Executing...' : 'Start Sync' }}</span>
+        <button
+          @click="handleAction('start_sync')"
+          :disabled="actionLoading !== null || !activeProfile"
+          :title="activeProfileLabel ? `Sync \x22${activeProfileLabel}\x22` : 'Select a profile to start sync'"
+          class="px-3 py-1.5 bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 rounded-xl hover:bg-emerald-500/20 text-xs font-semibold transition-colors flex items-center gap-1.5 disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer max-w-[260px]"
+        >
+          <i v-if="actionLoading === 'start_sync'" class="pi pi-spin pi-spinner text-xs shrink-0"></i>
+          <i v-else class="pi pi-play text-xs shrink-0"></i>
+          <span class="truncate">{{ actionLoading === 'start_sync' ? 'Executing...' : (activeProfileLabel ? `Sync \x22${activeProfileLabel}\x22` : 'Start Sync') }}</span>
         </button>
 
-        <button @click="handleAction('dry_run')" :disabled="actionLoading !== null" class="px-3 py-1.5 bg-sky-500/10 text-electric-blue border border-sky-500/20 rounded-xl hover:bg-sky-500/20 text-xs font-semibold transition-colors flex items-center gap-1.5 disabled:opacity-50 cursor-pointer">
-          <i v-if="actionLoading === 'dry_run'" class="pi pi-spin pi-spinner text-xs"></i>
-          <i v-else class="pi pi-eye text-xs"></i>
-          <span>{{ actionLoading === 'dry_run' ? 'Simulating...' : 'Dry Run' }}</span>
+        <button
+          @click="handleAction('dry_run')"
+          :disabled="actionLoading !== null || !activeProfile"
+          :title="activeProfileLabel ? `Dry Run (${activeProfileLabel})` : 'Select a profile to run a dry-run preview'"
+          class="px-3 py-1.5 bg-sky-500/10 text-electric-blue border border-sky-500/20 rounded-xl hover:bg-sky-500/20 text-xs font-semibold transition-colors flex items-center gap-1.5 disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer max-w-[260px]"
+        >
+          <i v-if="actionLoading === 'dry_run'" class="pi pi-spin pi-spinner text-xs shrink-0"></i>
+          <i v-else class="pi pi-eye text-xs shrink-0"></i>
+          <span class="truncate">{{ actionLoading === 'dry_run' ? 'Simulating...' : (activeProfileLabel ? `Dry Run (${activeProfileLabel})` : 'Dry Run') }}</span>
         </button>
 
         <!-- More Actions ▾ Split Dropdown -->
@@ -169,6 +179,7 @@ onUnmounted(() => {
 })
 
 const activeProfile = computed(() => profilesStore.activeProfile)
+const activeProfileLabel = computed(() => activeProfile.value?.name || activeProfile.value?.id || '')
 const isSyncing = computed(() => telemetryStore.isSyncing)
 
 const actionLoading = ref<string | null>(null)

@@ -145,7 +145,7 @@ const profilePipelines = computed(() => {
           type="button"
           @click="emit('sync', p)"
           class="px-2.5 py-1 bg-electric-blue/10 hover:bg-electric-blue/20 text-electric-blue rounded-lg text-xs font-mono border border-electric-blue/30 cursor-pointer transition flex items-center gap-1"
-          title="Trigger profile synchronization"
+          :title="`Sync \x22${p.name || p.id}\x22`"
         >
           <i class="pi pi-play text-[10px]"></i><span>Sync</span>
         </button>

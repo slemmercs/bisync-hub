@@ -65,7 +65,7 @@ const activeContext = computed(() => {
 })
 
 async function handleRunSync() {
-  if (!fsmStore.canTrigger) return
+  if (!fsmStore.canTrigger || !profilesStore.activeProfile) return
   try {
     await profilesStore.triggerSync({ dryRun: false })
   } catch (err: any) {
@@ -192,15 +192,15 @@ async function handleRunSync() {
     <button
       type="button"
       @click="handleRunSync"
-      :disabled="!fsmStore.canTrigger"
+      :disabled="!fsmStore.canTrigger || !profilesStore.activeProfile"
       class="flex items-center gap-2 px-3 py-1.5 rounded-md text-xs font-bold transition-all shadow-md cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
-      :class="fsmStore.canTrigger
+      :class="fsmStore.canTrigger && profilesStore.activeProfile
         ? 'bg-electric-600 hover:bg-electric-500 text-white shadow-electric-900/30'
         : 'bg-carbon-800 text-carbon-500 border border-carbon-700'"
-      :title="'Trigger sync for ' + (profilesStore.activeProfile?.name || 'active profile')"
+      :title="profilesStore.activeProfile ? `Sync \x22${profilesStore.activeProfile.name || profilesStore.activeProfile.id}\x22` : 'Select a profile to trigger sync'"
     >
       <i class="pi pi-play text-xs"></i>
-      <span class="truncate max-w-[140px] sm:max-w-[200px] xl:max-w-[260px]">Sync: {{ profilesStore.activeProfile?.name || 'Profile' }}</span>
+      <span class="truncate max-w-[140px] sm:max-w-[200px] xl:max-w-[260px]">Sync: {{ profilesStore.activeProfile?.name || profilesStore.activeProfile?.id || 'No Profile' }}</span>
     </button>
 
     <!-- Bandwidth Throttling Popover -->

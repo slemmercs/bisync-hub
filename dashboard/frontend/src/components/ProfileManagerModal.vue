@@ -281,7 +281,7 @@ async function handleSaveProfile(p: Partial<Profile>, excludeInput: string) {
     <ProfileListTab
       v-if="activeTab === 'list'"
       :profiles="profiles"
-      @sync="profilesStore.triggerSync()"
+      @sync="(p) => profilesStore.triggerSync({ profileId: p.id })"
       @setup="openOnboarding"
       @history="openHistory"
       @clone="openClone"

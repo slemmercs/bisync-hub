@@ -158,4 +158,32 @@ describe('HeaderActionToolbar safety review CTA', () => {
     await conflictItem!.trigger('click')
     expect(openSpy).toHaveBeenCalledWith('prof_a', 'conflicts')
   })
+
+  it('disables the sync button when no active profile is loaded and names the active profile when loaded', async () => {
+    const profilesStore = useProfilesStore()
+    const fsmStore = useFSMStore()
+
+    profilesStore.profiles = []
+    profilesStore.selectedProfileId = ''
+
+    const wrapper = mount(HeaderActionToolbar, {
+      props: { activeTab: 'fleet' },
+      global: { stubs: { BandwidthPopover: true } },
+    })
+
+    const disabledSyncBtn = wrapper.findAll('button').find((b) => b.text().includes('Sync: No Profile'))
+    expect(disabledSyncBtn).toBeDefined()
+    expect(disabledSyncBtn!.attributes('disabled')).toBeDefined()
+    expect(disabledSyncBtn!.attributes('title')).toBe('Select a profile to trigger sync')
+
+    profilesStore.profiles = [{ id: 'prof_photos', name: 'Photos Archive', enabled: true } as any]
+    profilesStore.selectedProfileId = 'prof_photos'
+    fsmStore.setActiveProfile('prof_photos')
+    await wrapper.vm.$nextTick()
+
+    const activeSyncBtn = wrapper.findAll('button').find((b) => b.text().includes('Sync: Photos Archive'))
+    expect(activeSyncBtn).toBeDefined()
+    expect(activeSyncBtn!.attributes('disabled')).toBeUndefined()
+    expect(activeSyncBtn!.attributes('title')).toBe('Sync "Photos Archive"')
+  })
 })
