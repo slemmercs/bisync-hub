@@ -13,7 +13,7 @@ Implement the narrow Phase 1 scope of Issue #135: add `engine_mode` (`bisync` de
   - **Scope**: `internal/profiles/builder.go`, `internal/core/compiler/payload.go`, `internal/core/client/jobs.go` + adjacent `*_test.go`
   - **Verification**: `go test -count=1 ./internal/profiles/... ./internal/core/compiler/... ./internal/core/client/...`
 
-- [ ] Task 3: Wire `EngineMode` through `config.Config`, `container_executor.go`, and `SyncRunner` (dispatch, FSM shared path, audit fields)
+- [x] Task 3: Wire `EngineMode` through `config.Config`, `container_executor.go`, and `SyncRunner` (dispatch, FSM shared path, audit fields)
   - **Scope**: `internal/config/config.go`, `internal/app/container_executor.go`, `internal/engine/runner/runner_run.go`, `internal/engine/runner/runner_audit.go`, `internal/engine/runner/runner_success.go` + adjacent `*_test.go`
   - **Verification**: `go test -count=1 ./internal/engine/runner/... ./internal/app/...`
 
