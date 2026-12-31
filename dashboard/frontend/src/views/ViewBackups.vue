@@ -127,10 +127,18 @@ async function submitRestore() {
     const query = targetProfileId
       ? `?profile_id=${encodeURIComponent(targetProfileId)}`
       : ''
-    const res = await api.post<RestoreBackupResponse>(
+    let res = await api.post<RestoreBackupResponse>(
       `/api/review/backups/restore${query}`,
       payload
     )
+    const nextToken = res?.token || res?.ticket_id
+    if (res && res.status === 'confirmation_required' && nextToken) {
+      payload.confirmation_token = nextToken
+      res = await api.post<RestoreBackupResponse>(
+        `/api/review/backups/restore${query}`,
+        payload
+      )
+    }
     toast.success(
       `Restored ${res.restored_path}${res.mirrored ? ' (mirrored to both sides)' : ''}`,
       'Backup Restored'

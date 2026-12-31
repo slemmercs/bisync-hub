@@ -29,14 +29,21 @@ type RestoreBackupRequest struct {
 	TargetPath        string `json:"target_path,omitempty"`
 	MirrorToBothSides bool   `json:"mirror_to_both_sides,omitempty"`
 	TouchModTime      bool   `json:"touch_mod_time,omitempty"`
+	ConfirmationToken string `json:"confirmation_token,omitempty"`
 }
 
-// RestoreBackupResponse summarizes a completed backup restore operation.
+// RestoreBackupResponse summarizes a completed backup restore operation or a confirmation challenge.
 type RestoreBackupResponse struct {
-	RestoredPath    string `json:"restored_path"`
-	Mirrored        bool   `json:"mirrored"`
-	Side            string `json:"side"`
-	SessionID       string `json:"session_id"`
-	ConflictResolve string `json:"conflict_resolve"`
-	TouchModTime    bool   `json:"touch_mod_time"`
+	Status          string `json:"status,omitempty"`
+	Message         string `json:"message,omitempty"`
+	TicketID        string `json:"ticket_id,omitempty"`
+	Token           string `json:"token,omitempty"`
+	ExpiresAt       string `json:"expires_at,omitempty"`
+	TTLSeconds      int    `json:"ttl_seconds,omitempty"`
+	RestoredPath    string `json:"restored_path,omitempty"`
+	Mirrored        bool   `json:"mirrored,omitempty"`
+	Side            string `json:"side,omitempty"`
+	SessionID       string `json:"session_id,omitempty"`
+	ConflictResolve string `json:"conflict_resolve,omitempty"`
+	TouchModTime    bool   `json:"touch_mod_time,omitempty"`
 }
