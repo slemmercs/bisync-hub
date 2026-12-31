@@ -1,4 +1,4 @@
-import { computed, ref, type Ref } from 'vue'
+import { computed, getCurrentScope, onScopeDispose, ref, type Ref } from 'vue'
 import type { Profile } from '../types/models'
 import type { ProviderOptionSchema } from '../data/provider-options-schema'
 import { splitExcludePatterns } from '../utils/globUtils'
@@ -112,12 +112,31 @@ export function useProfileCliPreview(
     })
   )
 
-  function copyCli() {
-    navigator.clipboard.writeText(synthesizedCliPreview.value)
-    cliCopied.value = true
-    setTimeout(() => {
+  let copyTimer: ReturnType<typeof setTimeout> | null = null
+
+  if (getCurrentScope()) {
+    onScopeDispose(() => {
+      if (copyTimer !== null) {
+        clearTimeout(copyTimer)
+        copyTimer = null
+      }
+    })
+  }
+
+  async function copyCli() {
+    try {
+      await navigator.clipboard.writeText(synthesizedCliPreview.value)
+      cliCopied.value = true
+      if (copyTimer !== null) {
+        clearTimeout(copyTimer)
+      }
+      copyTimer = setTimeout(() => {
+        cliCopied.value = false
+        copyTimer = null
+      }, 2000)
+    } catch {
       cliCopied.value = false
-    }, 2000)
+    }
   }
 
   return {

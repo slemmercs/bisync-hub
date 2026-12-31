@@ -46,7 +46,11 @@ func splitDestinationKey(key string) (remote, path string) {
 	remote = key[:idx]
 	path = key[idx+1:]
 	if remote == "local" {
-		return remote, strings.TrimRight(filepath.ToSlash(path), "/")
+		p := filepath.ToSlash(path)
+		if p == "/" {
+			return remote, "/"
+		}
+		return remote, strings.TrimRight(p, "/")
 	}
 	return remote, strings.Trim(path, "/")
 }
@@ -60,6 +64,9 @@ func isSubpathWithin(parent, child string) (string, bool) {
 	if parent == "" {
 		return child, child != ""
 	}
+	if parent == "/" {
+		return strings.TrimPrefix(child, "/"), child != ""
+	}
 	prefix := parent + "/"
 	if strings.HasPrefix(child, prefix) {
 		return strings.TrimPrefix(child, prefix), true
@@ -68,7 +75,8 @@ func isSubpathWithin(parent, child string) (string, bool) {
 }
 
 // isSubpathExcludedByPatterns reports whether the given relative folder subtree is
-// excluded by at least one exclude pattern (e.g. "Photos", "Photos/", "Photos/**", "/Photos/**").
+// excluded by at least one exclude pattern (root-anchored unless prefixed with "**/").
+// Bare wildcards ("*", "**") are rejected so they cannot bypass collision checks.
 func isSubpathExcludedByPatterns(rel string, patterns []string) bool {
 	rel = strings.Trim(strings.ReplaceAll(rel, "\\", "/"), "/")
 	if rel == "" {
@@ -80,22 +88,25 @@ func isSubpathExcludedByPatterns(rel string, patterns []string) bool {
 		if pat == "" {
 			continue
 		}
-		pat = strings.TrimPrefix(pat, "/")
+		unanchored := strings.HasPrefix(pat, "**/")
+		pat = strings.TrimPrefix(strings.TrimPrefix(pat, "**/"), "/")
 		patNoStar := strings.TrimSuffix(strings.TrimSuffix(pat, "/**"), "/")
-		if patNoStar == "" {
+		if patNoStar == "" || strings.Trim(patNoStar, "*?/") == "" {
 			continue
 		}
-		// Match full relative path or any ancestor prefix of it.
-		for i := 1; i <= len(segments); i++ {
-			prefix := strings.Join(segments[:i], "/")
-			if prefix == patNoStar {
-				return true
-			}
-			if matched, err := filepath.Match(patNoStar, prefix); err == nil && matched {
-				return true
-			}
-			if matched, err := filepath.Match(patNoStar, segments[i-1]); err == nil && matched {
-				return true
+		maxStart := 0
+		if unanchored {
+			maxStart = len(segments) - 1
+		}
+		for start := 0; start <= maxStart; start++ {
+			for end := start + 1; end <= len(segments); end++ {
+				sub := strings.Join(segments[start:end], "/")
+				if sub == patNoStar {
+					return true
+				}
+				if matched, err := filepath.Match(patNoStar, sub); err == nil && matched {
+					return true
+				}
 			}
 		}
 	}

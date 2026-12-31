@@ -176,7 +176,7 @@ func (s *Server) handleUpdateProfile(w http.ResponseWriter, r *http.Request) {
 	newMode = req.Profile.EffectiveEngineMode()
 	if prevMode != newMode {
 		modeChanged = true
-		if prev.State.LastSync != nil && !req.ConfirmModeTransition {
+		if prev.State.LastSync != nil && !prev.State.LastSync.IsZero() && !req.ConfirmModeTransition {
 			writeJSON(w, http.StatusConflict, map[string]any{
 				"status":        "error",
 				"code":          "mode_transition_confirmation_required",

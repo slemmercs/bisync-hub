@@ -231,4 +231,62 @@ func TestCheckDestinationCollision_SubpathContainmentAndExcludes(t *testing.T) {
 	if err := CheckDestinationCollision(&rootExcluded, []*Profile{nested}); err != nil {
 		t.Fatalf("expected root profile with exclude to be allowed, got %v", err)
 	}
+
+	// SEC-P1-01: Anchored exclude /a/Photos/** must NOT exempt nested gdrive:Photos.
+	rootAnchoredOther := *rootProfile
+	rootAnchoredOther.ExcludePatterns = []string{"/a/Photos/**"}
+	if err := CheckDestinationCollision(nested, []*Profile{&rootAnchoredOther}); !errors.Is(err, ErrDestinationCollision) {
+		t.Fatalf("expected ErrDestinationCollision when anchored exclude /a/Photos/** does not match gdrive:Photos, got %v", err)
+	}
+
+	// Root-anchored tmp/** must NOT exempt nested work/tmp/important.
+	rootTmpAnchored := *rootProfile
+	rootTmpAnchored.ExcludePatterns = []string{"tmp/**"}
+	nestedWorkTmp := &Profile{
+		ID:         "p_work_tmp",
+		Name:       "Work Tmp",
+		Remote:     "gdrive",
+		RemotePath: "work/tmp/important",
+		EngineMode: EngineModeOneWayCopy,
+	}
+	if err := CheckDestinationCollision(nestedWorkTmp, []*Profile{&rootTmpAnchored}); !errors.Is(err, ErrDestinationCollision) {
+		t.Fatalf("expected ErrDestinationCollision when root-anchored tmp/** does not match work/tmp/important, got %v", err)
+	}
+
+	// Explicitly unanchored **/tmp/** matches work/tmp/important.
+	rootTmpUnanchored := *rootProfile
+	rootTmpUnanchored.ExcludePatterns = []string{"**/tmp/**"}
+	if err := CheckDestinationCollision(nestedWorkTmp, []*Profile{&rootTmpUnanchored}); err != nil {
+		t.Fatalf("expected unanchored **/tmp/** to allow work/tmp/important, got %v", err)
+	}
+
+	// SEC-P1-02: Bare wildcards (*, **) must NOT bypass subpath overlap guard.
+	for _, wild := range []string{"*", "**", "/*/**", "/**/*"} {
+		rootWild := *rootProfile
+		rootWild.ExcludePatterns = []string{wild}
+		if err := CheckDestinationCollision(nested, []*Profile{&rootWild}); !errors.Is(err, ErrDestinationCollision) {
+			t.Fatalf("expected bare wildcard %q NOT to bypass collision check, got %v", wild, err)
+		}
+	}
+}
+
+func TestCheckDestinationCollision_LocalRoot(t *testing.T) {
+	// SEC-P2-03: local:/ must not collapse to empty path and skip collision check.
+	rootLocal := &Profile{
+		ID:         "p_local_root",
+		Name:       "Local Root",
+		Remote:     "local",
+		RemotePath: "/",
+		EngineMode: EngineModeBisync,
+	}
+	subLocal := &Profile{
+		ID:         "p_local_sub",
+		Name:       "Local Sub",
+		Remote:     "local",
+		RemotePath: "/mnt/backup",
+		EngineMode: EngineModeOneWayCopy,
+	}
+	if err := CheckDestinationCollision(subLocal, []*Profile{rootLocal}); !errors.Is(err, ErrDestinationCollision) {
+		t.Fatalf("expected local:/ to collide with /mnt/backup, got %v", err)
+	}
 }

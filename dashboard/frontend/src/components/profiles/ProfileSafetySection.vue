@@ -231,7 +231,14 @@ async function openResyncPreview() {
       <div class="flex flex-col justify-end gap-2 pb-1">
         <div class="flex flex-wrap items-center gap-x-4 gap-y-2">
           <div class="flex items-center gap-1">
-            <label class="flex items-center gap-1.5 cursor-pointer text-[11px] text-slate-300">
+            <label
+              class="flex items-center gap-1.5 cursor-pointer text-[11px] text-slate-300"
+              :title="
+                editingProfile.engine_mode === 'one_way_copy'
+                  ? 'One-Way Copy checks for RCLONE_TEST in the local source directory before copying (remote destination is not required to exist yet)'
+                  : 'Verifies RCLONE_TEST canary file on both local and remote before syncing'
+              "
+            >
               <input
                 v-if="editingProfile.safety"
                 type="checkbox"

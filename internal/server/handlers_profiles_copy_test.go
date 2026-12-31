@@ -162,3 +162,44 @@ func TestHandleProfile_CopyCollisionAndModeTransition(t *testing.T) {
 	}
 	waitForProfileIdle(t, svc, "p_base")
 }
+
+func TestHandleUpdateProfile_ZeroLastSyncAllowedWithoutConfirm(t *testing.T) {
+	// SEC-P2-01: A persisted zero time.Time{} must not be treated as a sync baseline.
+	s, svc := setupTestServerWithProfiles(t)
+	tmp := t.TempDir()
+
+	base := &profiles.Profile{
+		ID:         "p_zero_ts",
+		Name:       "Zero Timestamp Profile",
+		Remote:     "gdrive",
+		RemotePath: "ZeroTS/Photos",
+		LocalPath:  filepath.Join(tmp, "zero"),
+		EngineMode: profiles.EngineModeBisync,
+		Enabled:    true,
+	}
+	if _, err := svc.Create(context.Background(), base); err != nil {
+		t.Fatalf("failed to create profile: %v", err)
+	}
+	if err := svc.Store().UpdateStateFunc("p_zero_ts", func(st *profiles.OperationalState) {
+		zero := time.Time{}
+		st.LastSync = &zero
+	}); err != nil {
+		t.Fatalf("failed to set zero LastSync: %v", err)
+	}
+
+	updBody, _ := json.Marshal(map[string]any{
+		"name":        "Zero Timestamp Profile",
+		"remote":      "gdrive",
+		"remote_path": "ZeroTS/Photos",
+		"local_path":  filepath.Join(tmp, "zero"),
+		"engine_mode": "one_way_copy",
+		"enabled":     true,
+	})
+	req := httptest.NewRequest(http.MethodPut, "/api/profiles/p_zero_ts", bytes.NewReader(updBody))
+	req.SetPathValue("id", "p_zero_ts")
+	rec := httptest.NewRecorder()
+	s.handleUpdateProfile(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("expected 200 OK switching profile with zero LastSync without confirmation, got %d: %s", rec.Code, rec.Body.String())
+	}
+}
