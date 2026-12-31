@@ -176,7 +176,7 @@ func (s *Server) handleUpdateProfile(w http.ResponseWriter, r *http.Request) {
 	newMode = req.Profile.EffectiveEngineMode()
 	if prevMode != newMode {
 		modeChanged = true
-		if !req.ConfirmModeTransition {
+		if prev.State.LastSync != nil && !req.ConfirmModeTransition {
 			writeJSON(w, http.StatusConflict, map[string]any{
 				"status":        "error",
 				"code":          "mode_transition_confirmation_required",
@@ -204,13 +204,8 @@ func (s *Server) handleUpdateProfile(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, status, models.ErrorResponse{Status: "error", Error: err.Error()})
 		return
 	}
-	if modeChanged && s.AuditService != nil {
-		_, _ = s.AuditService.RecordEvent(id, "PROFILE_MODE_CHANGED", s.resolveActor(r), map[string]any{
-			"previous_mode": prevMode,
-			"new_mode":      newMode,
-			"reason":        auditReason,
-		})
-	}
+	// Config changes are recorded in profile version history (ADR-016), NOT the
+	// immutable audit ledger (ADR-004 strictly records file/sync mutations only).
 	writeJSON(w, http.StatusOK, map[string]any{
 		"status":  "success",
 		"profile": updated,
@@ -284,10 +279,6 @@ func (s *Server) handleRollbackProfile(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusBadRequest, models.ErrorResponse{Status: "error", Error: "Invalid JSON payload: " + err.Error()})
 		return
 	}
-	var prevMode profiles.EngineMode
-	if prev, gerr := s.ProfileService.Get(id); gerr == nil && prev != nil {
-		prevMode = prev.EffectiveEngineMode()
-	}
 	restored, err := s.ProfileService.Rollback(r.Context(), id, req.TargetVersion)
 	if err != nil {
 		status := http.StatusBadRequest
@@ -298,13 +289,6 @@ func (s *Server) handleRollbackProfile(w http.ResponseWriter, r *http.Request) {
 		}
 		writeJSON(w, status, models.ErrorResponse{Status: "error", Error: err.Error()})
 		return
-	}
-	if prevMode != "" && restored != nil && prevMode != restored.EffectiveEngineMode() && s.AuditService != nil {
-		_, _ = s.AuditService.RecordEvent(id, "PROFILE_MODE_CHANGED", s.resolveActor(r), map[string]any{
-			"previous_mode": prevMode,
-			"new_mode":      restored.EffectiveEngineMode(),
-			"reason":        fmt.Sprintf("Rollback to version %d", req.TargetVersion),
-		})
 	}
 	writeJSON(w, http.StatusOK, map[string]any{
 		"status":  "success",

@@ -98,6 +98,9 @@ func NewProfileExecutorWithVerifier(
 				return fmt.Errorf("failed to build copy arguments for profile %s: %w", p.ID, err)
 			}
 			profCfg.RcloneCommonArgs = copyArgs
+			// rclone copy does not support --check-access/--check-filename; carry the resolved
+			// canary flag so SyncRunner enforces RCLONE_TEST as a Bisync Hub pre-flight check.
+			profCfg.GlobalDefaults.CanaryValidation = profiles.ResolveFlags(p, cfg.GlobalDefaults, overrides).CanaryValidation
 			opts.Resync = false
 			opts.Force = false
 		} else {

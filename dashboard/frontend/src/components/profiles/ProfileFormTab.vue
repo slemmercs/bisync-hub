@@ -45,7 +45,10 @@ const confirmModeTransition = ref(false)
 const isOneWayCopy = computed(() => editingProfile.value.engine_mode === 'one_way_copy')
 const originalEngineMode = computed(() => props.profile.engine_mode || 'bisync')
 const isChangingEngineMode = computed(
-  () => !props.isCreate && (editingProfile.value.engine_mode || 'bisync') !== originalEngineMode.value
+  () =>
+    !props.isCreate &&
+    hasSyncBaseline.value &&
+    (editingProfile.value.engine_mode || 'bisync') !== originalEngineMode.value
 )
 
 defineExpose({ activeSection })
@@ -432,7 +435,7 @@ function handleSave() {
         />
         <span>
           Confirm changing engine mode from <code>{{ originalEngineMode }}</code> to
-          <code>{{ editingProfile.engine_mode }}</code>. This transition will be recorded in the audit log.
+          <code>{{ editingProfile.engine_mode }}</code>. This transition will be recorded in profile version history.
         </span>
       </label>
     </div>

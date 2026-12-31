@@ -87,8 +87,8 @@ async function openResyncPreview() {
   <div class="space-y-4">
     <!-- Safety & Excludes -->
     <div class="grid grid-cols-1 sm:grid-cols-2 gap-x-3 gap-y-2.5 p-3 bg-carbon-surface/60 border border-carbon-border rounded-xl">
-      <!-- Row 1 Left: Max Delete Threshold -->
-      <div>
+      <!-- Row 1 Left: Max Delete Threshold (bisync only; one_way_copy never deletes) -->
+      <div v-if="editingProfile.engine_mode !== 'one_way_copy'">
         <div class="flex items-center justify-between mb-1">
           <div class="flex items-center gap-1">
             <label class="text-[11px] text-slate-400 font-semibold">Max Delete Threshold (%)</label>

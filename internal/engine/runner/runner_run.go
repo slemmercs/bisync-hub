@@ -3,6 +3,8 @@ package runner
 import (
 	"context"
 	"fmt"
+	"os"
+	"path/filepath"
 	"strings"
 	"time"
 
@@ -169,6 +171,23 @@ func (r *SyncRunner) dispatchStage(
 		err    error
 	)
 	if mode == "one_way_copy" {
+		// rclone copy does not accept --check-access/--check-filename; enforce RCLONE_TEST
+		// as a Bisync Hub pre-flight guard when canary validation is enabled.
+		if r.Config != nil && r.Config.GlobalDefaults.CanaryValidation && localPath != "" {
+			canaryPath := filepath.Join(localPath, "RCLONE_TEST")
+			fi, statErr := os.Stat(canaryPath)
+			if statErr != nil || !fi.Mode().IsRegular() {
+				canaryErr := fmt.Errorf("safety guard triggered: canary validation is enabled, but '%s' was not found as a regular file - aborting one_way_copy", canaryPath)
+				if r.FSM != nil {
+					_, _ = r.FSM.Transition(engine.StateAborted, runID, canaryErr.Error(), "CANARY_GUARD")
+				}
+				r.recordAbort(runID, origin, fmt.Sprintf("Copy aborted: %v", canaryErr), "CANARY_GUARD", "error", startTime)
+				if !noNotify && r.Notifier != nil {
+					_ = r.Notifier.SendDesktop(r.notificationTitle("Copy Aborted - Canary Safety Guard"), canaryErr.Error(), "critical")
+				}
+				return 0, canaryErr
+			}
+		}
 		params, err = compiler.CompileCopyPayload(commonArgs, localPath, remotePath, dryRun)
 		if err != nil {
 			if r.FSM != nil {

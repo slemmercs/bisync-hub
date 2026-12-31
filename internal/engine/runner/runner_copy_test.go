@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -96,5 +97,67 @@ func TestSyncRunner_OneWayCopyDispatchAndAudit(t *testing.T) {
 	}
 	if details["deletes"] != float64(0) {
 		t.Fatalf("expected deletes=0 in audit details, got %+v", details)
+	}
+}
+
+func TestSyncRunner_OneWayCopyCanaryPreflight(t *testing.T) {
+	tmp := t.TempDir()
+	calledCopy := false
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/sync/copy" {
+			calledCopy = true
+			_ = json.NewEncoder(w).Encode(map[string]any{"jobid": 92})
+			return
+		}
+		if r.URL.Path == "/job/status" {
+			_ = json.NewEncoder(w).Encode(map[string]any{
+				"finished": true,
+				"success":  true,
+				"output":   map[string]any{"transfers": 0},
+			})
+			return
+		}
+		w.WriteHeader(http.StatusNotFound)
+	}))
+	defer srv.Close()
+
+	cfg := &config.Config{
+		BaseDir:                  tmp,
+		ProfileID:                "prof_copy_canary",
+		ProfileName:              "Copy Canary",
+		EngineMode:               "one_way_copy",
+		LocalPath:                tmp,
+		RemotePath:               "b2:photos",
+		LogFile:                  filepath.Join(tmp, "bisync.log"),
+		LockFile:                 filepath.Join(tmp, "copy_canary.lock"),
+		RCAPIURL:                 srv.URL,
+		RcloneCommonArgs:         []string{},
+		JobPollInitialSleepSec:   0.01,
+		JobPollMaxSleepSec:       0.05,
+		JobPollBackoffMultiplier: 1.0,
+		JobTimeoutSeconds:        5,
+		GlobalDefaults:           config.GlobalDefaults{CanaryValidation: true},
+	}
+
+	// Missing RCLONE_TEST must abort before calling /sync/copy.
+	r := NewSyncRunner(cfg)
+	ok, err := r.RunWithError(context.Background(), false, false, false, "dashboard", "run_canary_miss", true)
+	if ok || err == nil || !strings.Contains(err.Error(), "RCLONE_TEST") {
+		t.Fatalf("expected canary abort error, got ok=%v err=%v", ok, err)
+	}
+	if calledCopy {
+		t.Fatal("expected /sync/copy NOT to be called when canary is missing")
+	}
+
+	// Creating RCLONE_TEST allows the copy run to proceed.
+	if err := os.WriteFile(filepath.Join(tmp, "RCLONE_TEST"), []byte("ok"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	ok, err = r.RunWithError(context.Background(), false, false, false, "dashboard", "run_canary_ok", true)
+	if !ok || err != nil {
+		t.Fatalf("expected copy run to succeed with canary present, got ok=%v err=%v", ok, err)
+	}
+	if !calledCopy {
+		t.Fatal("expected /sync/copy to be called when canary is present")
 	}
 }

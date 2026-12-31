@@ -183,3 +183,52 @@ func TestNormalizeDestinationKey_NonExistentLeafUnderSymlink(t *testing.T) {
 		t.Fatalf("expected ErrDestinationCollision for non-existent leaf under symlink, got %v", err)
 	}
 }
+
+func TestCheckDestinationCollision_SubpathContainmentAndExcludes(t *testing.T) {
+	rootProfile := &Profile{
+		ID:         "p_root",
+		Name:       "GDrive Root",
+		Remote:     "gdrive",
+		RemotePath: "",
+		EngineMode: EngineModeBisync,
+	}
+	nested := &Profile{
+		ID:         "p_photos",
+		Name:       "GDrive Photos",
+		Remote:     "gdrive",
+		RemotePath: "Photos",
+		EngineMode: EngineModeOneWayCopy,
+	}
+
+	// Nested subpath without parent exclude MUST fail.
+	if err := CheckDestinationCollision(nested, []*Profile{rootProfile}); !errors.Is(err, ErrDestinationCollision) {
+		t.Fatalf("expected ErrDestinationCollision for nested subpath without exclude, got %v", err)
+	}
+
+	// Adding Photos/** to parent profile excludes allows the nested profile.
+	rootExcluded := *rootProfile
+	rootExcluded.ExcludePatterns = []string{"Photos/**"}
+	if err := CheckDestinationCollision(nested, []*Profile{&rootExcluded}); err != nil {
+		t.Fatalf("expected nested subpath to be allowed when excluded in parent, got %v", err)
+	}
+
+	// Sibling prefix (Photos vs Photos2) must NOT falsely collide.
+	photos2 := &Profile{
+		ID:         "p_photos2",
+		Name:       "GDrive Photos2",
+		Remote:     "gdrive",
+		RemotePath: "Photos2",
+		EngineMode: EngineModeOneWayCopy,
+	}
+	if err := CheckDestinationCollision(photos2, []*Profile{nested}); err != nil {
+		t.Fatalf("expected sibling prefix Photos2 not to collide with Photos, got %v", err)
+	}
+
+	// Adding root profile when nested exists MUST fail unless root excludes the nested subpath.
+	if err := CheckDestinationCollision(rootProfile, []*Profile{nested}); !errors.Is(err, ErrDestinationCollision) {
+		t.Fatalf("expected ErrDestinationCollision when root encompasses nested profile, got %v", err)
+	}
+	if err := CheckDestinationCollision(&rootExcluded, []*Profile{nested}); err != nil {
+		t.Fatalf("expected root profile with exclude to be allowed, got %v", err)
+	}
+}

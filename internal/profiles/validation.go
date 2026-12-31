@@ -37,8 +37,74 @@ func NormalizeDestinationKey(p *Profile) string {
 	return remote + ":" + path
 }
 
-// CheckDestinationCollision ensures no active profile shares the same destination target
-// when either profile uses one_way_copy mode.
+// splitDestinationKey splits a canonical key ("remote:path") into remote and slash-normalized path.
+func splitDestinationKey(key string) (remote, path string) {
+	idx := strings.IndexByte(key, ':')
+	if idx == -1 {
+		return key, ""
+	}
+	remote = key[:idx]
+	path = key[idx+1:]
+	if remote == "local" {
+		return remote, strings.TrimRight(filepath.ToSlash(path), "/")
+	}
+	return remote, strings.Trim(path, "/")
+}
+
+// isSubpathWithin returns (relativeSubpath, true) if child is strictly inside parent
+// using clean '/' segment boundaries. An empty parent means the remote root.
+func isSubpathWithin(parent, child string) (string, bool) {
+	if parent == child {
+		return "", false
+	}
+	if parent == "" {
+		return child, child != ""
+	}
+	prefix := parent + "/"
+	if strings.HasPrefix(child, prefix) {
+		return strings.TrimPrefix(child, prefix), true
+	}
+	return "", false
+}
+
+// isSubpathExcludedByPatterns reports whether the given relative folder subtree is
+// excluded by at least one exclude pattern (e.g. "Photos", "Photos/", "Photos/**", "/Photos/**").
+func isSubpathExcludedByPatterns(rel string, patterns []string) bool {
+	rel = strings.Trim(strings.ReplaceAll(rel, "\\", "/"), "/")
+	if rel == "" {
+		return false
+	}
+	segments := strings.Split(rel, "/")
+	for _, raw := range patterns {
+		pat := strings.TrimSpace(strings.ReplaceAll(raw, "\\", "/"))
+		if pat == "" {
+			continue
+		}
+		pat = strings.TrimPrefix(pat, "/")
+		patNoStar := strings.TrimSuffix(strings.TrimSuffix(pat, "/**"), "/")
+		if patNoStar == "" {
+			continue
+		}
+		// Match full relative path or any ancestor prefix of it.
+		for i := 1; i <= len(segments); i++ {
+			prefix := strings.Join(segments[:i], "/")
+			if prefix == patNoStar {
+				return true
+			}
+			if matched, err := filepath.Match(patNoStar, prefix); err == nil && matched {
+				return true
+			}
+			if matched, err := filepath.Match(patNoStar, segments[i-1]); err == nil && matched {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// CheckDestinationCollision ensures no active profile overlaps another active profile's
+// destination target on the same remote unless the nested subpath is excluded by the
+// parent profile's ExcludePatterns.
 func CheckDestinationCollision(candidate *Profile, existing []*Profile) error {
 	if candidate == nil || candidate.Archived {
 		return nil
@@ -47,16 +113,38 @@ func CheckDestinationCollision(candidate *Profile, existing []*Profile) error {
 	if candKey == "" || candKey == ":" {
 		return nil
 	}
-	candMode := candidate.EffectiveEngineMode()
+	candRemote, candPath := splitDestinationKey(candKey)
 	for _, other := range existing {
 		if other == nil || other.Archived || other.ID == candidate.ID {
 			continue
 		}
-		if NormalizeDestinationKey(other) != candKey {
+		otherKey := NormalizeDestinationKey(other)
+		otherRemote, otherPath := splitDestinationKey(otherKey)
+		if candRemote != otherRemote {
 			continue
 		}
-		if candMode == EngineModeOneWayCopy || other.EffectiveEngineMode() == EngineModeOneWayCopy {
-			return fmt.Errorf("%w: target %q is already used by profile %q (%s)", ErrDestinationCollision, candKey, other.ID, other.EffectiveEngineMode())
+		// For local remotes, an empty remote_path means "unset" rather than filesystem root "/".
+		if candRemote == "local" && (candPath == "" || otherPath == "") {
+			continue
+		}
+		if candPath == otherPath {
+			if candidate.EffectiveEngineMode() == EngineModeOneWayCopy || other.EffectiveEngineMode() == EngineModeOneWayCopy {
+				return fmt.Errorf("%w: target %q is already used by profile %q (%s)", ErrDestinationCollision, candKey, other.ID, other.EffectiveEngineMode())
+			}
+			continue
+		}
+		if rel, nested := isSubpathWithin(otherPath, candPath); nested {
+			if !isSubpathExcludedByPatterns(rel, other.ExcludePatterns) {
+				return fmt.Errorf("%w: target %q is inside profile %q (%s); exclude %q in profile %q to allow it",
+					ErrDestinationCollision, candKey, other.ID, otherKey, rel+"/**", other.ID)
+			}
+			continue
+		}
+		if rel, nested := isSubpathWithin(candPath, otherPath); nested {
+			if !isSubpathExcludedByPatterns(rel, candidate.ExcludePatterns) {
+				return fmt.Errorf("%w: target %q encompasses profile %q (%s); exclude %q in this profile to allow it",
+					ErrDestinationCollision, candKey, other.ID, otherKey, rel+"/**")
+			}
 		}
 	}
 	return nil

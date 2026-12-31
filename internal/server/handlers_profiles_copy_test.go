@@ -8,6 +8,7 @@ import (
 	"net/http/httptest"
 	"path/filepath"
 	"testing"
+	"time"
 
 	"github.com/slemmercs/bisync-hub/internal/profiles"
 )
@@ -47,8 +48,8 @@ func TestHandleProfile_CopyCollisionAndModeTransition(t *testing.T) {
 		t.Fatalf("expected 409 Conflict on destination collision, got %d: %s", rec.Code, rec.Body.String())
 	}
 
-	// 2. Updating engine_mode without confirm_mode_transition returns 409 with code.
-	updBody, _ := json.Marshal(map[string]any{
+	// 2. Never-synced profile can switch engine_mode WITHOUT confirm_mode_transition.
+	updUnsyncedBody, _ := json.Marshal(map[string]any{
 		"name":        "Base Bisync",
 		"remote":      "gdrive",
 		"remote_path": "Backup/Photos",
@@ -56,12 +57,35 @@ func TestHandleProfile_CopyCollisionAndModeTransition(t *testing.T) {
 		"engine_mode": "one_way_copy",
 		"enabled":     true,
 	})
-	req = httptest.NewRequest(http.MethodPut, "/api/profiles/p_base", bytes.NewReader(updBody))
+	req = httptest.NewRequest(http.MethodPut, "/api/profiles/p_base", bytes.NewReader(updUnsyncedBody))
+	req.SetPathValue("id", "p_base")
+	rec = httptest.NewRecorder()
+	s.handleUpdateProfile(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("expected 200 OK switching never-synced profile without confirmation, got %d: %s", rec.Code, rec.Body.String())
+	}
+
+	// 3. Once synced (LastSync != nil), switching engine_mode WITHOUT confirm_mode_transition returns 409.
+	now := time.Now().UTC()
+	if err := svc.Store().UpdateStateFunc("p_base", func(st *profiles.OperationalState) {
+		st.LastSync = &now
+	}); err != nil {
+		t.Fatalf("failed to seed LastSync: %v", err)
+	}
+	updSyncedNoConfirm, _ := json.Marshal(map[string]any{
+		"name":        "Base Bisync",
+		"remote":      "gdrive",
+		"remote_path": "Backup/Photos",
+		"local_path":  filepath.Join(tmp, "base"),
+		"engine_mode": "bisync",
+		"enabled":     true,
+	})
+	req = httptest.NewRequest(http.MethodPut, "/api/profiles/p_base", bytes.NewReader(updSyncedNoConfirm))
 	req.SetPathValue("id", "p_base")
 	rec = httptest.NewRecorder()
 	s.handleUpdateProfile(rec, req)
 	if rec.Code != http.StatusConflict {
-		t.Fatalf("expected 409 Conflict without confirm_mode_transition, got %d: %s", rec.Code, rec.Body.String())
+		t.Fatalf("expected 409 Conflict switching synced profile without confirmation, got %d: %s", rec.Code, rec.Body.String())
 	}
 	var errResp map[string]any
 	_ = json.Unmarshal(rec.Body.Bytes(), &errResp)
@@ -69,16 +93,16 @@ func TestHandleProfile_CopyCollisionAndModeTransition(t *testing.T) {
 		t.Fatalf("expected mode_transition_confirmation_required code, got %+v", errResp)
 	}
 
-	// 3. Updating engine_mode WITH confirm_mode_transition: true succeeds.
+	// 4. Updating engine_mode WITH confirm_mode_transition: true succeeds and keeps it as one_way_copy.
 	updConfirmBody, _ := json.Marshal(map[string]any{
 		"name":                    "Base Bisync",
 		"remote":                  "gdrive",
 		"remote_path":             "Backup/Photos",
 		"local_path":              filepath.Join(tmp, "base"),
-		"engine_mode":             "one_way_copy",
+		"engine_mode":             "bisync",
 		"enabled":                 true,
 		"confirm_mode_transition": true,
-		"reason":                  "switch to copy",
+		"reason":                  "switch back to bisync",
 	})
 	req = httptest.NewRequest(http.MethodPut, "/api/profiles/p_base", bytes.NewReader(updConfirmBody))
 	req.SetPathValue("id", "p_base")
@@ -88,7 +112,25 @@ func TestHandleProfile_CopyCollisionAndModeTransition(t *testing.T) {
 		t.Fatalf("expected 200 OK with confirm_mode_transition, got %d: %s", rec.Code, rec.Body.String())
 	}
 
-	// 4. Never-synced one_way_copy profile bypasses requires_resync gate.
+	// Switch back to one_way_copy to test resync-gate bypass.
+	updBackCopy, _ := json.Marshal(map[string]any{
+		"name":                    "Base Bisync",
+		"remote":                  "gdrive",
+		"remote_path":             "Backup/Photos",
+		"local_path":              filepath.Join(tmp, "base"),
+		"engine_mode":             "one_way_copy",
+		"enabled":                 true,
+		"confirm_mode_transition": true,
+	})
+	req = httptest.NewRequest(http.MethodPut, "/api/profiles/p_base", bytes.NewReader(updBackCopy))
+	req.SetPathValue("id", "p_base")
+	rec = httptest.NewRecorder()
+	s.handleUpdateProfile(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("expected 200 OK switching back to copy, got %d: %s", rec.Code, rec.Body.String())
+	}
+
+	// 5. Never-synced one_way_copy profile bypasses requires_resync gate.
 	req = httptest.NewRequest(http.MethodPost, "/api/profiles/p_base/sync", bytes.NewReader([]byte(`{}`)))
 	req.SetPathValue("id", "p_base")
 	rec = httptest.NewRecorder()
