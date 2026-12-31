@@ -59,7 +59,7 @@ LABEL org.opencontainers.image.title="Bisync Hub" \
       org.opencontainers.image.description="Self-hosted control plane for rclone bisync with Web Dashboard, MCP server, and encrypted backups." \
       org.opencontainers.image.source="https://github.com/slemmercs/rclone-bisync" \
       org.opencontainers.image.version="${APP_VERSION}" \
-      org.opencontainers.image.licenses="MIT"
+      org.opencontainers.image.licenses="Apache-2.0"
 
 RUN apt-get update \
     && apt-get install -y --no-install-recommends \
