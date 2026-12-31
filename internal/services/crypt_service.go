@@ -57,6 +57,9 @@ func (s *CryptService) WrapRemoteInCrypt(ctx context.Context, req models.CryptWr
 	if baseRemote == "" {
 		return nil, fmt.Errorf("base remote to wrap cannot be empty")
 	}
+	if err := validateRemoteTargetPathPolicy(ctx, s.Config, s.Client, baseRemote); err != nil {
+		return nil, fmt.Errorf("invalid crypt base remote: %w", err)
+	}
 
 	rawPassword := strings.TrimSpace(req.Password)
 	if rawPassword == "" {

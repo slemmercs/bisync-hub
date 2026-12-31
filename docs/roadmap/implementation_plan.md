@@ -1,52 +1,47 @@
-# Implementation Plan: `engine_mode` Foundation & `one_way_copy` (Issue #135, Phase 1)
+# Implementation Plan: Security Audit Hardening (`GHSA-9x3w-vw22-69q4`)
 
 ## Proposed Changes
 
-Implement the narrow Phase 1 scope of [Issue #135](https://github.com/slemmercs/bisync-hub/issues/135) as recommended in the issue comments and [ADR-025](../architecture/adr/ADR-025-Multi-Mode-Profile-Sync-Engines.md): add an `engine_mode` field to profiles supporting `bisync` (default) and `one_way_copy` (`rclone copy`), while keeping the model and validation cleanly extensible for `one_way_sync` in a future phase.
+Remediate all actionable hardening items tracked in private draft advisory `GHSA-9x3w-vw22-69q4` on branch `fix/security-audit-hardening` without introducing repository-side vulnerability writeups.
 
 ### Affected Components & Packages
 
-- `internal/profiles/`:
-  - `model.go`: Define `EngineMode` (`bisync`, `one_way_copy`), `ValidEngineModes`, `IsValidEngineMode`, `ErrInvalidEngineMode`, `ErrUnsupportedEngineMode`, and add `EngineMode` field to `Profile` (`json:"engine_mode,omitempty"`). Default empty `EngineMode` to `bisync` in `Validate()`.
-  - `store.go`: Normalize loaded profiles with empty `EngineMode` to `EngineModeBisync` during `loadLocked()`.
-  - `builder.go`: Add `BuildCopyArgs` (excluding bisync-only flags such as `--conflict-resolve`, `--resync`, `--check-access`, `--max-delete`, `--compare`) and preserve excludes, `--filters-file`, `--dry-run`, `--create-empty-src-dirs`, provider options, and validated custom flags.
-  - `service.go` / `validation.go`: Enforce destination collision checks across non-archived profiles and require explicit confirmation + auditing when switching `engine_mode` on an existing profile.
-- `internal/core/client/jobs.go`:
-  - Add `TriggerCopy(ctx, params, group)` calling `POST /sync/copy?_async=true&_group=...`.
-- `internal/core/compiler/payload.go`:
-  - Add `CompileCopyPayload(argsList, srcFs, dstFs, dryRunAttempt)` mapping `srcFs`, `dstFs`, `_filter`, and `_config` (including `DryRun: true`).
-- `internal/config/config.go` & `internal/app/container_executor.go`:
-  - Add `EngineMode string` to `config.Config`, propagate from `Profile.EngineMode`, and build copy args for `one_way_copy`.
-- `internal/engine/runner/`:
-  - `runner_run.go`: Branch `dispatchStage` to compile/dispatch `sync/copy` when `EngineMode == "one_way_copy"`.
-  - `runner_audit.go` / `runner_success.go`: Include `engine_mode`, `origin`, and `deletes` (`0` for `one_way_copy`) in `SYNC_EXECUTED` / `SYNC_ABORTED` audit details.
-- `internal/server/`:
-  - `handlers_profiles_sync.go`: Bypass the `LastSync == nil` → `requires_resync` gate for `one_way_copy`.
-  - `handlers_profiles.go`: Accept/return `engine_mode`, enforce mode-transition confirmation, and emit audit events on mode transitions.
-- `internal/portability/`:
-  - Add round-trip and legacy-bundle (missing `engine_mode` defaults to `bisync`) regression tests.
-- `dashboard/frontend/`:
-  - Update generated/exported TS types (`models.gen.ts`, `models.ts`).
-  - `ProfileManagerModal.vue`: Add `Engine Mode` selector, explicit `one_way_copy` overwrite warning, hide/disable bisync-only controls for `one_way_copy`, and prompt for confirmation on mode transitions.
-  - `FleetProfileCard.vue`: Display mode badge (`Bisync` / `Copy`).
-  - Rebuild `dashboard/frontend/dist/`.
+- `internal/services/` (`remote_wizard_create.go`, `crypt_service.go`, `hasher_service.go`, `explorer_purge.go`, `canary_service.go`, `dedupe_service.go`, `upload_dock.go`, `explorer_jail.go`)
+- `internal/core/client/fs_ops.go`
+- `internal/core/compiler/payload.go`, `internal/profiles/builder.go`
+- `internal/core/notifier/webhook.go`, `internal/core/notifier/notifier.go`
+- `internal/config/env_writer.go`, `deploy/install.sh`, `deploy/systemd/rclone-daemon.service`
+- `internal/server/` (`handlers_dedupe.go`, `handlers_operations.go`, `handlers_profiles.go`, `handlers_profiles_sync.go`, `routes.go`, `server.go`)
+- `internal/mcp/` (`tools_dedupe.go`, `tools_explorer_ops.go`, `tools_explorer_delete.go`, `tools_read_explorer.go`)
+- `.github/workflows/quality-checks.yml`, `.github/workflows/nightly-quality.yml`, `cmd/check/checks.go`
 
 ### Technical Strategy & Data Flow
 
-1. **Safe Default & Backward Compatibility**: Empty or omitted `engine_mode` in `profiles.json` or imported `.bhub` archives always resolves to `bisync`, never to a one-way mode.
-2. **Reuse Existing Orchestration**: `one_way_copy` profiles execute through the existing `Scheduler`, `pathguard.PathLockManager`, `LockMgr`, preflight checks, rate-limit backoff, `MonitorJob`, telemetry, webhooks, watchdog, FSM shared states (`IDLE → QUEUED → RUNNING → COMPLETED | ABORTED`), and `audit.db`.
-3. **No SQLite Schema Migration**: `audit_logs.details` is already structured JSON; adding `engine_mode`, `origin`, and `deletes` is backwards-compatible.
-4. **Deferred to Phase 2**: `one_way_sync` (`rclone sync`) with source sanity checks, bound first-run dry-run preview, `--max-delete` deletion review modal, and cloud-to-cloud (`remote:path` source) endpoints.
+1. **Remote & Virtual Overlay Target Validation (`SEC-01`)**:
+   - Add a shared helper in `internal/services/` (`validateRemoteTargetPathPolicy`) using `pathguard.ProtectedDirsFromConfig` and `cfg.AllowedLocalRoots`.
+   - Reject `type: "local"` in `RemoteWizardService.validateCreateRequest`.
+   - Validate target `remote` parameters for `alias`, `crypt`, and `hasher` (including resolving chained remote configs via `GetRemoteConfig` with cycle protection) against `pathguard.ValidateLocalPathPolicy` and disallow inline `:local:` connection strings.
+2. **Dedupe Input & Confirmation Hardening (`SEC-02`)**:
+   - Harden `RcloneClient.Dedupe` (`--` separator before target, reject leading `-` or `:`, allowlist `mode`).
+   - Enforce `IsLocalRemote` + `ResolveLocalJailPath` + `ValidateLocalPathPolicy` in HTTP and MCP dedupe handlers, and require confirmation tickets + policy checks on `POST /api/remotes/dedupe/batch`.
+3. **Unified Explorer / Operations Confinement (`SEC-03`)**:
+   - Replace ad-hoc `== "local"` checks in `ExplorerService.PurgeDir` and `CanaryService` with `IsLocalRemote` + `ResolveLocalJailPath` and `remoteauth.ValidateRemoteName`.
+   - Enforce `pathguard.ValidateLocalPathPolicy` directly inside `ExplorerService` and add confirmation-ticket gating to `POST /api/operations/purge`.
+4. **Payload, Secret & Notifier Hardening (`SEC-04`, `SEC-05`, `SEC-06`)**:
+   - Constrain `FiltersFilePath` / `--filters-file` via `pathguard.NormalizePath` and `ValidateLocalPathPolicy`.
+   - Pass RC credentials via env / stdin in `rclone-daemon.service` and enforce `0600` on `bisync.env` in `deploy/install.sh` and `config.UpdateEnvKeys`.
+   - Ensure `Dispatcher.SetWebhookConfig` uses `newSafeOutboundHTTPClient` and `SendWebhook` sanitizes network errors.
+5. **CI, HTTP Headers & Queue Bounds (`SEC-07`, `SEC-08`, `SEC-09`)**:
+   - Install pinned `gosec` and add SHA-256 verification for `rclone` downloads in CI; fail closed when `CI=true`.
+   - Add baseline security headers (`X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy`, SPA `Content-Security-Policy`) in `internal/server/`.
+   - Cap pending items and field lengths in `UploadDock`.
 
 ### Safety & Error Handling
 
-- `one_way_copy` never passes `--delete*` flags and never deletes destination files.
-- `one_way_sync` is explicitly rejected in `Validate()` until Phase 2 deletion guards are implemented so callers cannot persist an unguarded mirror profile.
-- Prohibited custom flags and path traversal checks remain enforced identically across modes.
-- Switching `bisync` ↔ `one_way_copy` requires explicit confirmation and records an audit event; switching `one_way_copy` → `bisync` resets `State.LastSync` so the next bisync run enforces the `--resync` baseline gate.
+- Zero regressions to existing remote/profile workflows or single-binary offline SPA invariants.
+- All changes verified with targeted `go test -count=1` runs per task and `./scripts/check.sh` before PR.
 
 ## Verification Plan
 
-- Unit tests in `internal/profiles/`, `internal/core/compiler/`, `internal/core/client/`, `internal/engine/runner/`, `internal/server/`, and `internal/portability/` using mocked `httptest.NewServer` RC endpoints.
-- Frontend tests + `npm run build` updating `dashboard/frontend/dist/`.
-- Full `./scripts/check.sh` pre-flight check before final PR.
+- Add unit/regression tests adjacent to each modified package.
+- Run full `go test -count=1 ./...` and `./scripts/check.sh` at completion.
