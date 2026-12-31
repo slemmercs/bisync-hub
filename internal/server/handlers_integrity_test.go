@@ -274,6 +274,51 @@ func TestHandleProfileVerify_RejectsProfileIDMismatch(t *testing.T) {
 	}
 }
 
+func TestHandleProfileVerify_SanitizesUpstreamNotFoundError(t *testing.T) {
+	s, svc := setupTestServerWithProfiles(t)
+	tmpDir := t.TempDir()
+	p := &profiles.Profile{
+		ID:         "prof-sec-sanitize",
+		Name:       "Sanitize Test",
+		Remote:     "drive",
+		RemotePath: "backup",
+		LocalPath:  tmpDir,
+		Schedule:   "manual",
+		Enabled:    true,
+	}
+	if _, err := svc.Create(context.Background(), p); err != nil {
+		t.Fatalf("create profile failed: %v", err)
+	}
+
+	rcServer := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/config/get":
+			_ = json.NewEncoder(w).Encode(map[string]any{"type": "drive"})
+		case "/operations/check":
+			w.WriteHeader(http.StatusInternalServerError)
+			_ = json.NewEncoder(w).Encode(map[string]any{
+				"error": "remote not found: token=supersecret123 path=/secret/host",
+			})
+		default:
+			w.WriteHeader(http.StatusNotFound)
+		}
+	}))
+	defer rcServer.Close()
+
+	rcClient := client.NewRcloneClient(rcServer.URL, "", "")
+	s.IntegrityService = services.NewIntegrityService(s.Config, rcClient, s.Container.Logger, svc, nil)
+	s.Container.IntegrityService = s.IntegrityService
+
+	w := doJSONReq(s, http.MethodPost, "/api/profiles/prof-sec-sanitize/verify", map[string]any{}, true)
+	if w.Code != http.StatusBadRequest {
+		t.Fatalf("expected 400 Bad Request, got %d: %s", w.Code, w.Body.String())
+	}
+	body := w.Body.String()
+	if strings.Contains(body, "supersecret123") || strings.Contains(body, "token=") || strings.Contains(body, "/secret/host") {
+		t.Fatalf("expected upstream error containing 'not found' to be sanitized, got: %s", body)
+	}
+}
+
 func TestSanitizeSubPath(t *testing.T) {
 	tests := []struct {
 		name    string

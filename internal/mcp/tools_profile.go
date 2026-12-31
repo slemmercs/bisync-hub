@@ -286,6 +286,9 @@ func (s *Server) handleDeleteProfile(ctx context.Context, req mcp.CallToolReques
 	if err := s.container.ProfileService.Delete(ctx, profileID); err != nil {
 		return mcp.NewToolResultError(fmt.Sprintf("failed to delete profile %q: %v", profileID, err)), nil
 	}
+	if s.container.IntegrityService != nil {
+		s.container.IntegrityService.ForgetProfile(profileID)
+	}
 
 	return jsonResult(map[string]any{
 		"status":     "success",

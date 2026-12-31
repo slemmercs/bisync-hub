@@ -187,6 +187,9 @@ func (s *Server) handleDeleteProfile(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, status, models.ErrorResponse{Status: "error", Error: err.Error()})
 		return
 	}
+	if s.IntegrityService != nil {
+		s.IntegrityService.ForgetProfile(id)
+	}
 	writeJSON(w, http.StatusOK, map[string]any{
 		"status": "success",
 		"msg":    fmt.Sprintf("Profile %s deleted", id),

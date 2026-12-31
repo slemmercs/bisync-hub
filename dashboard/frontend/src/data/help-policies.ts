@@ -3,6 +3,8 @@ export interface HelpPolicy {
   title: string
   tag: string
   contexts: string[]
+  /** Exact UI field labels governed by this policy (displayed as pills in HelpDrawer). */
+  fields?: string[]
   description: string
   action: string
 }
@@ -30,7 +32,8 @@ export const helpPolicies: HelpPolicy[] = [
     id: 'canary_protection',
     title: 'RCLONE_TEST Canary Validation',
     tag: 'Canary Probe',
-    contexts: ['modal_profiles', 'modal_global_settings', 'view_remotes', 'view_explorer'],
+    contexts: ['modal_profiles', 'modal_profiles_safety', 'modal_global_settings', 'view_remotes', 'view_explorer'],
+    fields: ['Canary Validation'],
     description: 'Places a zero-byte token (RCLONE_TEST) on both endpoints. Bisync verifies this file before proceeding; if missing, sync terminates immediately.',
     action: 'Check that both endpoints are mounted and reachable. Ensure RCLONE_TEST is present on both sides.',
   },
@@ -46,9 +49,37 @@ export const helpPolicies: HelpPolicy[] = [
     id: 'too_many_deletes',
     title: 'Circuit Breaker: TOO_MANY_DELETES',
     tag: 'Threshold Guard',
-    contexts: ['modal_profiles', 'modal_global_settings', 'modal_review', 'modal_deletions', 'view_telemetry'],
+    contexts: ['modal_profiles', 'modal_profiles_safety', 'modal_global_settings', 'modal_review', 'modal_deletions', 'view_telemetry'],
+    fields: ['Max Delete Threshold (%)'],
     description: 'Restricts mass file deletions per execution cycle. Triggers critical safety abort whenever planned deletions exceed configured threshold percentage.',
     action: 'Inspect review session candidates to verify deletions are intentional, or adjust threshold in profile settings.',
+  },
+  {
+    id: 'failure_threshold',
+    title: 'Consecutive Failure Circuit Breaker',
+    tag: 'Failure Guard',
+    contexts: ['modal_profiles', 'modal_profiles_safety', 'modal_global_settings'],
+    fields: ['Failure Threshold (Consecutive)'],
+    description: 'Limits how many consecutive failed sync runs are allowed before the scheduler pauses automatic retries for this profile and alerts operators.',
+    action: 'Lower for critical profiles that need quick escalation, or inspect daemon logs to resolve the root error before re-enabling.',
+  },
+  {
+    id: 'exclude_patterns',
+    title: 'Exclude Patterns & Baseline Resync',
+    tag: 'Filter Rules',
+    contexts: ['modal_profiles', 'modal_profiles_safety'],
+    fields: ['Exclude Patterns'],
+    description: 'Comma-separated glob patterns (e.g. .git/**, *.tmp, .DS_Store) omitted from bisync traversal and comparison. Built-in safety exclusions are applied automatically.',
+    action: 'Use Simulate Rules to preview matches. Changing exclude patterns on a profile with an existing baseline requires running a --resync preview.',
+  },
+  {
+    id: 'notification_pref',
+    title: 'Profile Notification Preference',
+    tag: 'Alert Routing',
+    contexts: ['modal_profiles', 'modal_profiles_safety'],
+    fields: ['Notifications'],
+    description: 'Controls which lifecycle events dispatch notifications for this profile: All Events, Failures Only, Review Required, or Disabled.',
+    action: 'Choose Failures Only or Review Required for noisy profiles; global webhook destinations are configured in System Settings.',
   },
   {
     id: 'rate_limit_backoff',
@@ -105,6 +136,24 @@ export const helpPolicies: HelpPolicy[] = [
     contexts: ['modal_global_settings', 'modal_profiles', 'view_telemetry'],
     description: 'Process-global options (--checkers, --tpslimit, --tpslimit-burst) configure the shared Rclone engine daemon dynamically via POST /options/set. Per-job flags (--resync, --remove-empty-dirs, --track-renames) apply to isolated bisync operations.',
     action: 'Set daemon-wide engine limits in Global Fleet Settings (Fleet Flags tab) to protect against provider rate limits.',
+  },
+  {
+    id: 'integrity_audit_schedule',
+    title: 'Scheduled Periodic Integrity Audits',
+    tag: 'Drift Detection',
+    contexts: ['modal_profiles', 'modal_profiles_safety', 'view_telemetry', 'view_fleet'],
+    fields: ['Integrity Audit Schedule'],
+    description: 'Runs background read-only parity/cryptcheck verification on a profile at a chosen cadence: Disabled, Daily (every 24h), Weekly (every 7d), or Monthly (every 30d). Skips disabled/paused profiles and profiles with an active sync or overlapping transfer. Emits webhook drift alerts if differences or errors are detected.',
+    action: 'Enable Weekly or Daily in Safety & Filters for critical profiles. Use the shield Verify button anytime for an on-demand check.',
+  },
+  {
+    id: 'deep_verify_after_sync',
+    title: 'Deep Verify After Sync',
+    tag: 'Parity Guard',
+    contexts: ['modal_profiles', 'modal_profiles_safety', 'view_telemetry'],
+    fields: ['Deep Verify After Sync'],
+    description: 'Automatically runs a read-only parity / cryptcheck verification immediately after each successful sync run for this profile. Adds extra runtime and API read quota compared to scheduled periodic Integrity Audits.',
+    action: 'Enable for high-assurance profiles where immediate post-sync confirmation matters more than sync speed or API read budget.',
   },
 ]
 
