@@ -8,7 +8,7 @@
   },"1": {
     "doc": "1. Interactive Sync Review",
     "title": "How It Works",
-    "content": "[ Trigger Sync ] ──► [ Dry-Run Operation ] ──► [ Parse Mutation List ] │ ┌───────────────────────────┴───────────────────────────┐ ▼ ▼ Deletions &lt;= Max Threshold Deletions &gt; Max Threshold │ │ ▼ ▼ [ Auto-Apply Policies ] [ HALT &amp; Emit Review Event ] │ ▼ [ Operator Decision Modal ] • Confirm Specific Deletes • Reject / Abort Run • Override Heuristics . ",
+    "content": "flowchart TD S[\"Trigger Sync\"] --&gt; D[\"Dry-Run Operation\"] --&gt; P[\"Parse Mutation List\"] P --&gt;|\"Deletions &lt;= Max Threshold\"| A[\"Auto-Apply Policies\"] P --&gt;|\"Deletions &gt; Max Threshold\"| H[\"HALT &amp; Emit Review Event\"] H --&gt; M[\"Operator Decision Modal&lt;br/&gt;• Confirm Specific Deletes&lt;br/&gt;• Reject / Abort Run&lt;br/&gt;• Override Heuristics\"] . ",
     "url": "/bisync-hub/usps/01-interactive-sync-review.html#how-it-works",
     
     "relUrl": "/usps/01-interactive-sync-review.html#how-it-works"
@@ -22,7 +22,7 @@
   },"3": {
     "doc": "1. Interactive Sync Review",
     "title": "2. High-Severity Quota Halts",
-    "content": "If proposed deletions exceed either: . | The absolute file limit (e.g. SAFETY_MAX_DELETE_COUNT=25), or | The directory percentage ratio (e.g. SAFETY_MAX_DELETE_RATIO=0.10), | . the sync engine immediately trips the circuit breaker, writes an atomic .review_pending state, and emits real-time WebSocket notifications to the management dashboard. See Customizable Safety Policies for policy details. ",
+    "content": "If proposed deletions exceed either: . | The configured deletion threshold (GLOBAL_MAX_DELETE as an integer count or percentage, e.g. 50 or 10%, or per-profile delete_threshold_pct), | . the sync engine immediately trips the circuit breaker, writes an atomic .review_pending state, and emits real-time WebSocket notifications to the management dashboard. See Customizable Safety Policies for policy details. ",
     "url": "/bisync-hub/usps/01-interactive-sync-review.html#2-high-severity-quota-halts",
     
     "relUrl": "/usps/01-interactive-sync-review.html#2-high-severity-quota-halts"
@@ -92,7 +92,7 @@
   },"13": {
     "doc": "2. Heuristic Conflict Engine",
     "title": "Confidence Calculation &amp; Safety Bands",
-    "content": "The engine aggregates individual analyzer scores into a unified Confidence Index (0% - 100%): . Score &gt;= 85% ──► [ HIGH CONFIDENCE ] ──► Auto-resolve in favor of dominant replica 60% - 84% ──► [ MEDIUM CONFIDENCE ] ──► Auto-resolve; backup displaced candidate to .bisync_backup/ Score &lt; 60% ──► [ LOW CONFIDENCE ] ──► QUARANTINE: Preserve in .bisync_quarantine/ &amp; prompt Operator . ",
+    "content": "The engine aggregates individual analyzer scores into a unified Confidence Index (0% - 100%): . flowchart LR C[\"Confidence Score&lt;br/&gt;0% – 100%\"] --&gt;|\"≥ 85%\"| H[\"HIGH CONFIDENCE&lt;br/&gt;Auto-resolve dominant replica\"] C --&gt;|\"60% – 84%\"| M[\"MEDIUM CONFIDENCE&lt;br/&gt;Auto-resolve &amp; backup loser&lt;br/&gt;to .bisync_backup/\"] C --&gt;|\"&lt; 60%\"| L[\"LOW CONFIDENCE&lt;br/&gt;Quarantine to .bisync_quarantine/&lt;br/&gt;&amp; prompt operator\"] . ",
     "url": "/bisync-hub/usps/02-heuristic-conflict-engine.html#confidence-calculation--safety-bands",
     
     "relUrl": "/usps/02-heuristic-conflict-engine.html#confidence-calculation--safety-bands"
@@ -113,7 +113,7 @@
   },"16": {
     "doc": "3. Customizable Safety Policies",
     "title": "Customizable Safety Policies &amp; Circuit Breakers",
-    "content": "● Shipped &amp; Active . Core Safety Tenets: Pre-execution canary protection (RCLONE_TEST), path confinement filesystem jails, and pre-mutation deletion quotas (SAFETY_MAX_DELETE_COUNT, SAFETY_MAX_DELETE_RATIO) are fully active in the core engine. Dynamic in-dashboard parameter configuration is tracked on the Roadmap. Automated tools must know when to stop. Running bidirectional synchronization when a network share is unmounted, when a cloud provider returns HTTP 429 rate limits, or when a disk is failing will corrupt sync state and trigger cascading deletions. Bisync Hub implements a two-stage defensive policy barrier: Pre-Execution and Pre-Mutation. ",
+    "content": "● Shipped &amp; Active . Core Safety Tenets: Pre-execution canary protection (RCLONE_TEST), os.OpenRoot path confinement jails, and pre-mutation deletion quotas (GLOBAL_MAX_DELETE, per-profile delete_threshold_pct) are fully active in the core engine. Dynamic in-dashboard parameter configuration is tracked on the Roadmap. Automated tools must know when to stop. Running bidirectional synchronization when a network share is unmounted, when a cloud provider returns HTTP 429 rate limits, or when a disk is failing will corrupt sync state and trigger cascading deletions. Bisync Hub implements a two-stage defensive policy barrier: Pre-Execution and Pre-Mutation. ",
     "url": "/bisync-hub/usps/03-safety-policies.html#customizable-safety-policies--circuit-breakers",
     
     "relUrl": "/usps/03-safety-policies.html#customizable-safety-policies--circuit-breakers"
@@ -127,14 +127,14 @@
   },"18": {
     "doc": "3. Customizable Safety Policies",
     "title": "1. Pre-Execution Validation Gates",
-    "content": "Before invoking any sync or check command, Bisync Hub checks environmental invariants: . | Canary File Verification (RCLONE_TEST): . | Requires a known marker file to exist on both local and remote mount roots. | If a network volume unmounts or cloud sync token expires, the canary file disappears. The engine detects this and aborts instantly, preventing the empty directory from being treated as a mass deletion. | . | Path Confinement (Filesystem Jail): . | All local file manipulations are strictly validated with filepath.Rel and prefix checks to ensure zero path traversal escapes outside designated sync roots. | . | Advisory POSIX Locking (flock): . | Prevents overlapping sync jobs from corrupting local metadata or triggering race conditions across systemd timers or manual CLI runs. | . | . ",
+    "content": "Before invoking any sync or check command, Bisync Hub checks environmental invariants: . | Canary File Verification (RCLONE_TEST): . | Requires a known marker file to exist on both local and remote mount roots. | If a network volume unmounts or cloud sync token expires, the canary file disappears. The engine detects this and aborts instantly, preventing the empty directory from being treated as a mass deletion. | . | Path Confinement (Filesystem Jail): . | All local file manipulations enforce strict root containment using filepath.Rel checks and os.OpenRoot symlink confinement to block path traversal escapes outside designated sync roots. Set ALLOWED_LOCAL_ROOTS to restrict allowed local roots (Docker defaults to /data). | . | Advisory POSIX Locking (flock): . | Prevents overlapping sync jobs from corrupting local metadata or triggering race conditions across systemd timers or manual CLI runs. | . | . ",
     "url": "/bisync-hub/usps/03-safety-policies.html#1-pre-execution-validation-gates",
     
     "relUrl": "/usps/03-safety-policies.html#1-pre-execution-validation-gates"
   },"19": {
     "doc": "3. Customizable Safety Policies",
     "title": "2. Pre-Mutation Circuit Breakers",
-    "content": "During sync execution, incoming mutation requests pass through configurable circuit breakers: . # bisync.env safety settings SAFETY_MAX_DELETE_COUNT=25 # Hard limit on total file removals per run SAFETY_MAX_DELETE_RATIO=0.10 # Maximum 10% of total files may be deleted SAFETY_ENABLE_CANARY=true # Canary file mandatory on both remotes SAFETY_RATE_LIMIT_BACKOFF=true # Exponential backoff on provider HTTP 429 . ",
+    "content": "During sync execution, incoming mutation requests pass through configurable circuit breakers: . # bisync.env global safety defaults GLOBAL_MAX_DELETE=50 # Integer count or percentage (e.g. 10%) GLOBAL_CANARY_VALIDATION=true # Require RCLONE_TEST marker on both roots RATE_LIMIT_BACKOFF_HOURS=1 # Backoff window on provider HTTP 429 RATE_LIMIT_RETRY_AFTER_BACKOFF=true . ",
     "url": "/bisync-hub/usps/03-safety-policies.html#2-pre-mutation-circuit-breakers",
     
     "relUrl": "/usps/03-safety-policies.html#2-pre-mutation-circuit-breakers"
@@ -162,21 +162,21 @@
   },"23": {
     "doc": "4. Cryptographic Audit Ledger",
     "title": "Architectural Guarantees",
-    "content": "┌────────────────────────────────────────────────────────┐ │ Ledger Block (N) │ │ - Event: FILE_DELETION_CONFIRMED │ │ - Path: /documents/tax_2025.pdf │ │ - Actor: operator@admin │ │ - Previous Hash: 7f83b165... │ │ - Block Hash: sha256(PrevHash + Payload + Timestamp) │ └───────────────────────────┬────────────────────────────┘ │ ▼ ┌────────────────────────────────────────────────────────┐ │ Ledger Block (N+1) │ │ - Event: SYNC_CYCLE_COMPLETED │ │ - Payload: { files_transferred: 14, bytes: 492102 } │ │ - Previous Hash: sha256(Block N) │ │ - Block Hash: sha256(...) │ └────────────────────────────────────────────────────────┘ . ",
+    "content": "flowchart LR B1[\"&lt;b&gt;Ledger Block N&lt;/b&gt;&lt;br/&gt;Event: FILE_DELETION_CONFIRMED&lt;br/&gt;Actor: operator@admin&lt;br/&gt;prev_hash: 7f83b165...&lt;br/&gt;hash: sha256(prev + payload + ts)\"] B2[\"&lt;b&gt;Ledger Block N+1&lt;/b&gt;&lt;br/&gt;Event: SYNC_CYCLE_COMPLETED&lt;br/&gt;Details: { files: 14, bytes: 492102 }&lt;br/&gt;prev_hash: hash(Block N)&lt;br/&gt;hash: sha256(prev + payload + ts)\"] B1 --&gt;|\"prev_hash link\"| B2 . ",
     "url": "/bisync-hub/usps/04-audit-ledger.html#architectural-guarantees",
     
     "relUrl": "/usps/04-audit-ledger.html#architectural-guarantees"
   },"24": {
     "doc": "4. Cryptographic Audit Ledger",
     "title": "1. SQLite Trigger-Enforced Immutability",
-    "content": "The internal SQLite database employs schema-level BEFORE UPDATE and BEFORE DELETE triggers on audit tables: . CREATE TRIGGER prevent_ledger_tampering BEFORE UPDATE ON audit_events BEGIN SELECT RAISE(FAIL, 'FATAL: audit_events table is strictly append-only.'); END; . Even if an attacker or misconfigured script gains write access to the database file, existing audit entries cannot be modified or purged without breaking database integrity. ",
+    "content": "The internal SQLite database (audit_logs table, WAL mode) employs schema-level BEFORE UPDATE and BEFORE DELETE triggers (internal/audit/migrations/00001_initial_audit_schema.sql): . CREATE TRIGGER IF NOT EXISTS prevent_audit_update BEFORE UPDATE ON audit_logs BEGIN SELECT RAISE(ABORT, 'Audit ledger entries are immutable and cannot be updated'); END; CREATE TRIGGER IF NOT EXISTS prevent_audit_delete BEFORE DELETE ON audit_logs BEGIN SELECT RAISE(ABORT, 'Audit ledger entries are immutable and cannot be deleted'); END; . Even if an attacker or misconfigured script gains write access to the database file, existing audit entries cannot be modified or purged without breaking database integrity. ",
     "url": "/bisync-hub/usps/04-audit-ledger.html#1-sqlite-trigger-enforced-immutability",
     
     "relUrl": "/usps/04-audit-ledger.html#1-sqlite-trigger-enforced-immutability"
   },"25": {
     "doc": "4. Cryptographic Audit Ledger",
     "title": "2. SHA-256 Hash Chaining",
-    "content": "Each audit entry computes a SHA-256 digest over the concatenation of: . | Previous_Record_Hash | Event_Type and Timestamp (UTC millisecond precision) | Payload_JSON (redacted secrets, sanitized paths, decision scores) | . The application provides a built-in cryptographic verification command (bisync-hub verify-ledger) to audit chain integrity and identify any external byte tampering. ",
+    "content": "Each audit entry computes a SHA-256 digest over the concatenation of: . | Previous_Record_Hash | Event_Type and Timestamp (UTC millisecond precision) | Payload_JSON (redacted secrets, sanitized paths, decision scores) | . The application provides a built-in read-only cryptographic verification command (bisync-hub audit verify) to audit chain integrity and identify any external byte tampering. ",
     "url": "/bisync-hub/usps/04-audit-ledger.html#2-sha-256-hash-chaining",
     
     "relUrl": "/usps/04-audit-ledger.html#2-sha-256-hash-chaining"
@@ -218,7 +218,7 @@
   },"31": {
     "doc": "5. Zero-Dependency Single Binary",
     "title": "Zero-Dependency Single Binary Architecture",
-    "content": "Many sync tools and dashboards require Node.js, Python environments, message brokers, or heavy container stacks just to coordinate periodic jobs. Bisync Hub ships as a single statically compiled Go binary with zero external runtime dependencies. ",
+    "content": "Many sync tools and dashboards require Node.js, Python environments, message brokers, or heavy container stacks just to coordinate periodic jobs. Bisync Hub ships as a single statically compiled Go binary with the web UI embedded via //go:embed. Bare-metal deployments require only an external rclone binary (rclone rcd) in PATH with configured remotes; the Docker image bundles a pinned, SHA-256 verified rclone v1.76.1. ",
     "url": "/bisync-hub/usps/05-single-binary.html#zero-dependency-single-binary-architecture",
     
     "relUrl": "/usps/05-single-binary.html#zero-dependency-single-binary-architecture"
@@ -246,641 +246,711 @@
   },"35": {
     "doc": "6. Model Context Protocol (MCP) Server",
     "title": "Core Capabilities",
-    "content": ". | Dual Transport (stdio &amp; Embedded SSE): Local agents (Cline, Claude Desktop, Cursor) can spawn bisync-hub mcp over stdio, while remote or multi-agent setups can connect to the embedded SSE endpoint served alongside the dashboard daemon. | Parameter-Fingerprinted Confirmation Tickets: Destructive or state-altering calls (bisync_trigger_sync with resync/force, bisync_resolve_review with execute=true, or mutating bisync_dedupe_by_hash modes) require a two-step confirmation flow. Tickets carry a short TTL and bind to a SHA-256 hash of the exact parameters—changing arguments invalidates the ticket. | Read-Only Mode &amp; Guardrails: Running with read-only mode enabled (MCP_READ_ONLY=true / --read-only) blocks mutating tools, while path confinement jails and recursive secret redaction remain active on every call. | Context-Window Discipline: bisync_get_status returns a compact summary by default, bisync_get_logs supports level filtering, and bisync_explore_path paginates results so agents don’t burn context on noisy output. | . ",
+    "content": ". | Dual Transport (stdio &amp; Embedded SSE): Local agents (Cline, Claude Desktop, Cursor) can spawn bisync-hub mcp over stdio, while remote or multi-agent setups can connect to the embedded SSE endpoint served alongside the dashboard daemon. | Exact-Match Confirmation Tickets (30 Tools Total): Destructive or state-altering calls (bisync_trigger_sync with resync/force, bisync_resolve_review with execute=true, bisync_delete_profile, bisync_purge_dir, or mutating bisync_dedupe_by_hash modes) require a two-step confirmation flow. TicketManager (internal/core/security/ticket.go) issues a random 16-byte crypto/rand hex ID bound to the exact action, target, and params map with a 5-minute default TTL—changing arguments invalidates the ticket, and valid tickets are atomically consumed on use. | Read-Only Mode &amp; Guardrails: Running with read-only mode enabled (MCP_READ_ONLY=true / --read-only) blocks mutating tools, while path confinement jails and recursive secret redaction remain active on every call. | Context-Window Discipline: bisync_get_status returns a compact summary by default, bisync_get_logs supports level filtering, and bisync_explore_path paginates results so agents don’t burn context on noisy output. | . ",
     "url": "/bisync-hub/usps/06-mcp-agent-server.html#core-capabilities",
     
     "relUrl": "/usps/06-mcp-agent-server.html#core-capabilities"
   },"36": {
+    "doc": "6. Model Context Protocol (MCP) Server",
+    "title": "Two-Step Confirmation Ticket Flow",
+    "content": "sequenceDiagram participant Agent as AI Agent (MCP Client) participant Server as bisync-hub mcp participant TM as TicketManager (5m TTL) Agent-&gt;&gt;Server: Call destructive tool (no token) Server-&gt;&gt;TM: CreateTicket(action, target, params) TM--&gt;&gt;Server: 16-byte hex Ticket ID Server--&gt;&gt;Agent: confirmation_required + ticket id Note over Agent: Operator / policy approves exact args Agent-&gt;&gt;Server: Retry with confirmation_token Server-&gt;&gt;TM: ConsumeTicket(id, action, target, params) TM--&gt;&gt;Server: Valid (atomically deleted) Server--&gt;&gt;Agent: Operation result + audit log entry . ",
+    "url": "/bisync-hub/usps/06-mcp-agent-server.html#two-step-confirmation-ticket-flow",
+    
+    "relUrl": "/usps/06-mcp-agent-server.html#two-step-confirmation-ticket-flow"
+  },"37": {
     "doc": "6. Model Context Protocol (MCP) Server",
     "title": "Agent Configuration Examples",
     "content": " ",
     "url": "/bisync-hub/usps/06-mcp-agent-server.html#agent-configuration-examples",
     
     "relUrl": "/usps/06-mcp-agent-server.html#agent-configuration-examples"
-  },"37": {
+  },"38": {
     "doc": "6. Model Context Protocol (MCP) Server",
     "title": "Cline (~/.cline/data/settings/cline_mcp_settings.json)",
     "content": "{ \"mcpServers\": { \"bisync-hub\": { \"command\": \"/usr/local/bin/bisync-hub\", \"args\": [\"mcp\"], \"disabled\": false, \"autoApprove\": [ \"bisync_get_status\", \"bisync_get_logs\", \"bisync_list_providers\", \"bisync_list_profiles\", \"bisync_list_remotes\", \"bisync_get_sync_history\", \"bisync_inspect_conflict_session\", \"bisync_explore_path\", \"bisync_preview_file\", \"bisync_validate_flags\" ] } } } . ",
     "url": "/bisync-hub/usps/06-mcp-agent-server.html#cline-clinedatasettingscline_mcp_settingsjson",
     
     "relUrl": "/usps/06-mcp-agent-server.html#cline-clinedatasettingscline_mcp_settingsjson"
-  },"38": {
+  },"39": {
     "doc": "6. Model Context Protocol (MCP) Server",
     "title": "Claude Desktop (claude_desktop_config.json)",
     "content": "{ \"mcpServers\": { \"bisync-hub\": { \"command\": \"/usr/local/bin/bisync-hub\", \"args\": [\"mcp\"] } } } . ",
     "url": "/bisync-hub/usps/06-mcp-agent-server.html#claude-desktop-claude_desktop_configjson",
     
     "relUrl": "/usps/06-mcp-agent-server.html#claude-desktop-claude_desktop_configjson"
-  },"39": {
+  },"40": {
     "doc": "6. Model Context Protocol (MCP) Server",
     "title": "6. Model Context Protocol (MCP) Server",
     "content": " ",
     "url": "/bisync-hub/usps/06-mcp-agent-server.html",
     
     "relUrl": "/usps/06-mcp-agent-server.html"
-  },"40": {
+  },"41": {
     "doc": "Architecture & Safety",
     "title": "Architecture &amp; Safety Principles",
     "content": "Bisync Hub is built on the assumption that networks drop, cloud APIs return unexpected responses, and distributed clocks drift. Every subsystem follows three core tenets: . | Visibility Before Action: Never mutate storage silently without pre-flight inspection and an immutable audit trail. | Safety Before Automation: Halt immediately when an invariant is violated (such as a missing canary file or high deletion threshold) rather than guessing. | Defense in Depth: Isolate local paths, serialize concurrent executions, and scrub secrets at every boundary. | . ",
     "url": "/bisync-hub/architecture.html#architecture--safety-principles",
     
     "relUrl": "/architecture.html#architecture--safety-principles"
-  },"41": {
+  },"42": {
     "doc": "Architecture & Safety",
     "title": "1. Safety &amp; Isolation Boundaries",
     "content": " ",
     "url": "/bisync-hub/architecture.html#1-safety--isolation-boundaries",
     
     "relUrl": "/architecture.html#1-safety--isolation-boundaries"
-  },"42": {
+  },"43": {
     "doc": "Architecture & Safety",
     "title": "Filesystem Path Confinement Jails",
-    "content": "Local file browsing and sync operations enforce strict root containment so relative traversal (../) or escape paths cannot step outside configured directories: . relPath, err := filepath.Rel(jailRoot, targetPath) if err != nil || strings.HasPrefix(relPath, \"..\") || strings.HasPrefix(relPath, \"/\") { return ErrPathTraversalViolation } . Any boundary violation is rejected immediately and recorded in the audit ledger. ",
+    "content": "Local file browsing and sync operations enforce strict root containment so relative traversal (../) or symlink escapes cannot step outside configured directories: . | os.OpenRoot &amp; filepath.Rel Enforcement: Symlink resolution and path traversal checks validate every path against the jail root before access. | Docker &amp; Bare-Metal Allowlist: ALLOWED_LOCAL_ROOTS restricts local browsing and ad-hoc transfers when set (Docker defaults to /data; bare-metal installs leave it unset outside protected control-plane directories). | . Any boundary violation is rejected immediately and recorded in the audit ledger. ",
     "url": "/bisync-hub/architecture.html#filesystem-path-confinement-jails",
     
     "relUrl": "/architecture.html#filesystem-path-confinement-jails"
-  },"43": {
+  },"44": {
     "doc": "Architecture & Safety",
     "title": "POSIX Advisory Process Locking",
     "content": "To prevent race conditions between scheduled background runs, manual CLI commands, and concurrent profile actions, Bisync Hub uses non-blocking POSIX advisory locks (flock with LOCK_EX|LOCK_NB) per lock target, with stale-lock cleanup after abnormal exits and fail-fast reporting on active contention. ",
     "url": "/bisync-hub/architecture.html#posix-advisory-process-locking",
     
     "relUrl": "/architecture.html#posix-advisory-process-locking"
-  },"44": {
+  },"45": {
     "doc": "Architecture & Safety",
     "title": "Secret Redaction",
     "content": "Inputs, configuration payloads, error messages, and logs pass through recursive sanitization (security.RedactSecrets), masking sensitive fields (PASS, TOKEN, KEY, SECRET, CREDENTIAL) as [REDACTED] before persistence or external emission. ",
     "url": "/bisync-hub/architecture.html#secret-redaction",
     
     "relUrl": "/architecture.html#secret-redaction"
-  },"45": {
+  },"46": {
     "doc": "Architecture & Safety",
     "title": "MCP Confirmation Ticket Gating",
-    "content": "AI agents connecting over Model Context Protocol (stdio or embedded SSE) cannot trigger destructive operations (trigger_sync with resync/force, resolve_review, dedupe_by_hash) without passing a two-step confirmation flow: . | Parameter Fingerprinting: Tickets bind to SHA256(canonical(params))—any change to flags or arguments invalidates the ticket. | Short TTL &amp; Read-Only Mode: Tickets expire automatically after 5 minutes, and launching with MCP_READ_ONLY=true disables mutating tool registration completely. | . ",
+    "content": "AI agents connecting over Model Context Protocol (stdio or embedded SSE) cannot trigger destructive operations (trigger_sync with resync/force, resolve_review, dedupe_by_hash) without passing a two-step confirmation flow: . | Exact Parameter Binding: TicketManager (internal/core/security/ticket.go) issues a random 16-byte crypto/rand hex ID bound to the exact action, target, and params map—any change to arguments invalidates the ticket, and consuming a ticket removes it atomically (single-use). | Short TTL &amp; Read-Only Mode: Tickets expire automatically after 5 minutes by default, and launching with MCP_READ_ONLY=true disables mutating tool registration completely. | . ",
     "url": "/bisync-hub/architecture.html#mcp-confirmation-ticket-gating",
     
     "relUrl": "/architecture.html#mcp-confirmation-ticket-gating"
-  },"46": {
+  },"47": {
     "doc": "Architecture & Safety",
     "title": "2. Control Plane &amp; Execution Engine",
     "content": " ",
     "url": "/bisync-hub/architecture.html#2-control-plane--execution-engine",
     
     "relUrl": "/architecture.html#2-control-plane--execution-engine"
-  },"47": {
+  },"48": {
     "doc": "Architecture & Safety",
     "title": "Finite State Machine (FSM) &amp; Queue Orchestrator",
-    "content": "Workload execution is governed by an explicit state machine rather than ad-hoc shell scripts: . idle → validating → running → review_required / completed / failed / aborted . | Invalid Transition Guarding: Disallowed state transitions are rejected at the engine level. | Concurrency &amp; Cancellation: A bounded queue orchestrator prevents per-profile lock collisions while context cancellation cleanly stops active subprocesses and restores canary state on abort. | . ",
+    "content": "Workload execution is governed by an explicit state machine rather than ad-hoc shell scripts: . stateDiagram-v2 [*] --&gt; idle idle --&gt; validating validating --&gt; running validating --&gt; failed running --&gt; review_required : threshold breached running --&gt; completed running --&gt; failed running --&gt; aborted : cancelled review_required --&gt; running : approved review_required --&gt; aborted : rejected completed --&gt; idle failed --&gt; idle aborted --&gt; idle . | Invalid Transition Guarding: Disallowed state transitions are rejected at the engine level. | Concurrency &amp; Cancellation: A bounded queue orchestrator prevents per-profile lock collisions while context cancellation cleanly stops active subprocesses and restores canary state on abort. | . ",
     "url": "/bisync-hub/architecture.html#finite-state-machine-fsm--queue-orchestrator",
     
     "relUrl": "/architecture.html#finite-state-machine-fsm--queue-orchestrator"
-  },"48": {
+  },"49": {
     "doc": "Architecture & Safety",
     "title": "Interactive Deduplication Workspace",
     "content": "Duplicate detection supports both content hashes (MD5 / SHA-256) and size-plus-filename matching for remotes without native checksum support. Results group into collapsible clusters with staged actions (keep-local, keep-remote, keep-both, newest, oldest) backed by confirmation checks before deletion. ",
     "url": "/bisync-hub/architecture.html#interactive-deduplication-workspace",
     
     "relUrl": "/architecture.html#interactive-deduplication-workspace"
-  },"49": {
+  },"50": {
     "doc": "Architecture & Safety",
     "title": "3. Auditability &amp; Embedded Cockpit UI",
     "content": " ",
     "url": "/bisync-hub/architecture.html#3-auditability--embedded-cockpit-ui",
     
     "relUrl": "/architecture.html#3-auditability--embedded-cockpit-ui"
-  },"50": {
+  },"51": {
     "doc": "Architecture & Safety",
     "title": "Cryptographic Immutable Audit Ledger",
     "content": "State-changing operations and safety events are written to an append-only SQLite ledger protected by: . | Database Triggers: BEFORE UPDATE and BEFORE DELETE triggers block in-place edits or deletions at the storage layer. | Hash Chaining: Each entry links to its predecessor via SHA-256(prev_hash || timestamp || action || profile_id || status || details). | Client-Side Verification: The dashboard can verify chain integrity directly in the browser and export records as JSONL or CSV. | . ",
     "url": "/bisync-hub/architecture.html#cryptographic-immutable-audit-ledger",
     
     "relUrl": "/architecture.html#cryptographic-immutable-audit-ledger"
-  },"51": {
+  },"52": {
     "doc": "Architecture & Safety",
     "title": "Single-Binary Vue 3 + PrimeVue Cockpit",
     "content": "The management UI is compiled into static assets and embedded directly into the Go binary via //go:embed, requiring zero Node.js or external runtime dependencies on target hosts: . | Modular State: Pinia stores isolate domain state across profiles, remotes, file exploration, deduplication, audit logs, telemetry, and settings. | Operational Views: Includes real-time status/progress updates, dual-pane local/remote file browsing, review/diff modals, and built-in diagnostic runbooks. | . ",
     "url": "/bisync-hub/architecture.html#single-binary-vue-3--primevue-cockpit",
     
     "relUrl": "/architecture.html#single-binary-vue-3--primevue-cockpit"
-  },"52": {
+  },"53": {
     "doc": "Architecture & Safety",
     "title": "Architecture & Safety",
     "content": " ",
     "url": "/bisync-hub/architecture.html",
     
     "relUrl": "/architecture.html"
-  },"53": {
+  },"54": {
     "doc": "Comparison Matrix",
     "title": "Capability Comparison Matrix",
     "content": "Understanding where Bisync Hub fits in your storage infrastructure: . | Capability / Feature | Generic Cron Script | Sync Desktop GUI | Raw Rclone CLI | Bisync Hub | . | Interactive Deletion Review | ❌ None | ❌ Rare | ❌ None | ✅ Full Diff Modal | . | Multi-Signal Conflict Heuristics | ❌ Timestamps only | ⚠️ Basic rename | ⚠️ Timestamp or manual | ✅ 4-Analyzer Engine | . | Canary Mount Protection | ⚠️ Custom script only | ❌ None | ❌ None | ✅ Built-in RCLONE_TEST | . | Cryptographic Audit Ledger | ❌ Plain text logs | ❌ Local state | ❌ Stdout logs | ✅ Immutable SHA-256 Ledger | . | Zero External Runtime Deps | ⚠️ Bash / Shell | ❌ Electron / Qt | ✅ Go binary | ✅ Single Go Binary | . | Embedded Web Dashboard | ❌ None | ⚠️ Desktop only | ❌ RC webgui only | ✅ Lightweight Embedded | . | Webhook Alerts (Discord/Slack) | ⚠️ Manual curl | ❌ OS toasts only | ❌ None | ✅ Built-in Webhooks | . | Multi-Profile Fleet Hierarchy | ❌ None | ⚠️ Basic profiles | ❌ None | ✅ Fleet Command Deck | . | Remote Hash Deduplication | ❌ None | ❌ None | ⚠️ Manual CLI | ✅ Safe Dry-Run &amp; Lock | . | Cloud Clock Skew Compensation | ❌ None | ⚠️ Basic fuzzing | ⚠️ --modify-window | ✅ Automatic Skew Matrix | . | POSIX Advisory Flock Locks | ⚠️ Fragile PID files | ❌ OS locks | ❌ None | ✅ Race-Free POSIX Flock | . | Path Traversal Jail Confinement | ❌ None | ❌ None | ❌ None | ✅ Enforced Local Jails | . | Native AI Agent Protocol (MCP) | ❌ None | ❌ None | ❌ None | ✅ Zero-Dep stdio/SSE | . ",
     "url": "/bisync-hub/comparison.html#capability-comparison-matrix",
     
     "relUrl": "/comparison.html#capability-comparison-matrix"
-  },"54": {
+  },"55": {
     "doc": "Comparison Matrix",
     "title": "Why Not Just Run a Cron Script?",
     "content": "Cron scripts are ubiquitous, but they fail silently when edge cases occur: . | The Unmounted Mount Disaster: If an NFS/SMB share or rclone mount disconnects, an automated cron script sees an empty folder and issues deletions for thousands of files across the remote replica. | The Cloud Timestamp Shift: Google Drive and Microsoft OneDrive report timestamps differently than local ext4/APFS filesystems. A simple script relying on test fileA -nt fileB frequently overwrites valid changes. | Overlapping Job Corruption: If a sync run takes longer than the cron interval (e.g., due to large video uploads), concurrent sync instances access the cache simultaneously, corrupting .bisync lock state. | . Bisync Hub eliminates every one of these failure modes out of the box. ",
     "url": "/bisync-hub/comparison.html#why-not-just-run-a-cron-script",
     
     "relUrl": "/comparison.html#why-not-just-run-a-cron-script"
-  },"55": {
+  },"56": {
     "doc": "Comparison Matrix",
     "title": "Comparison Matrix",
     "content": " ",
     "url": "/bisync-hub/comparison.html",
     
     "relUrl": "/comparison.html"
-  },"56": {
+  },"57": {
     "doc": "UI Gallery",
     "title": "Dashboard &amp; UI Gallery",
     "content": "Bisync Hub features a zero-dependency, compiled-in Web Cockpit built with Vue 3, PrimeVue, and Tailwind CSS. The interface operates completely self-contained from the single Go binary with embedded static assets (//go:embed dashboard/frontend/dist/*) with zero external npm or Node.js runtime requirements. ",
     "url": "/bisync-hub/gallery.html#dashboard--ui-gallery",
     
     "relUrl": "/gallery.html#dashboard--ui-gallery"
-  },"57": {
+  },"58": {
     "doc": "UI Gallery",
     "title": "1. Hybrid Fleet Overview &amp; Profile Management",
     "content": "The Fleet Overview provides real-time workload orchestration across multiple sync profiles. Operators can track fleet health counters (Total, Healthy, Needs Review, Failing, Syncing), trigger dry-runs or sync cycles, and manage operational flag inheritance. Hybrid Fleet Overview Aggregate health status counters, interactive profile cards, and fleet-wide quick actions Profile Settings &amp; Operational Flags Schedules, comparison modes, safety deletion thresholds, and policy configuration . ",
     "url": "/bisync-hub/gallery.html#1-hybrid-fleet-overview--profile-management",
     
     "relUrl": "/gallery.html#1-hybrid-fleet-overview--profile-management"
-  },"58": {
+  },"59": {
     "doc": "UI Gallery",
     "title": "2. Operations &amp; Telemetry Cockpit",
     "content": "The primary operations cockpit provides real-time visibility into the health of synchronization pairs, active transfer speeds, cumulative data transferred, and engine status indicators. Production Cockpit Real-time transfer velocity, synchronization metrics, and engine status indicators . ",
     "url": "/bisync-hub/gallery.html#2-operations--telemetry-cockpit",
     
     "relUrl": "/gallery.html#2-operations--telemetry-cockpit"
-  },"59": {
+  },"60": {
     "doc": "UI Gallery",
     "title": "3. Interactive Sync Review &amp; Safety Barrier",
     "content": "When unexpected deletion spikes or non-trivial conflicts exceed configured thresholds, Bisync Hub halts execution and requires human-in-the-loop sign-off before destructive changes touch replicas. ",
     "url": "/bisync-hub/gallery.html#3-interactive-sync-review--safety-barrier",
     
     "relUrl": "/gallery.html#3-interactive-sync-review--safety-barrier"
-  },"60": {
+  },"61": {
     "doc": "UI Gallery",
     "title": "Step 1: Sync Review Barrier Active",
     "content": "The engine detects threshold breaches during dry-run analysis, trips the circuit breaker, and engages the review barrier: . 1. Sync Review Barrier Engaged Workload trips deletion threshold and enters REVIEW_REQUIRED quarantine in Fleet Overview ",
     "url": "/bisync-hub/gallery.html#step-1-sync-review-barrier-active",
     
     "relUrl": "/gallery.html#step-1-sync-review-barrier-active"
-  },"61": {
+  },"62": {
     "doc": "UI Gallery",
     "title": "Step 2: Granular Resolution &amp; Heuristics",
     "content": "Operators inspect proposed changes, view heuristic recommendations (e.g., Office lock files, local user deletions, canary protection), and choose per-file decisions or batch-apply recommendations: . 2. Granular Triage &amp; Heuristic Recommendations Side-by-side metadata inspection, heuristic scoring, per-file resolutions, and batch actions ",
     "url": "/bisync-hub/gallery.html#step-2-granular-resolution--heuristics",
     
     "relUrl": "/gallery.html#step-2-granular-resolution--heuristics"
-  },"62": {
+  },"63": {
     "doc": "UI Gallery",
     "title": "Step 3: Pre-Mutation Backups &amp; Automated Sync",
     "content": "Upon clicking “Apply Resolutions &amp; Sync”, the system stages atomic backups of all mutated files, marks the review session complete, and cryptographically records all decisions in the audit ledger: . 3. Staged Backups &amp; Cryptographic Sealing Pre-mutation backups preserved; operator decisions recorded into append-only SQLite ledger ",
     "url": "/bisync-hub/gallery.html#step-3-pre-mutation-backups--automated-sync",
     
     "relUrl": "/gallery.html#step-3-pre-mutation-backups--automated-sync"
-  },"63": {
+  },"64": {
     "doc": "UI Gallery",
     "title": "Step 4: Multi-Stream Correlated Daemon Logs",
     "content": "The correlated daemon log modal allows operators to follow live execution across journal logs and engine streams, confirming safe convergence: . 4. Correlated Multi-Stream Diagnostics Correlated execution output confirming clean sync convergence and barrier dismissal . ",
     "url": "/bisync-hub/gallery.html#step-4-multi-stream-correlated-daemon-logs",
     
     "relUrl": "/gallery.html#step-4-multi-stream-correlated-daemon-logs"
-  },"64": {
+  },"65": {
     "doc": "UI Gallery",
     "title": "4. Cryptographic Immutable Audit Ledger",
     "content": "A mathematically verifiable, SHA-256 hash-chained compliance ledger tracking sync events, operator resolutions, and file mutations. Backed by pure-Go SQLite with schema triggers enforcing append-only immutability. ",
     "url": "/bisync-hub/gallery.html#4-cryptographic-immutable-audit-ledger",
     
     "relUrl": "/gallery.html#4-cryptographic-immutable-audit-ledger"
-  },"65": {
+  },"66": {
     "doc": "UI Gallery",
     "title": "Unified Audit Ledger &amp; Verification",
     "content": "Operators can inspect the full chronological ledger, run live cryptographic verification, filter by action or actor, and export to CSV or JSONL: . Unified Cryptographic Audit Ledger Live SHA-256 hash-chain verification, action/actor filtering, pagination, and CSV/JSONL compliance export ",
     "url": "/bisync-hub/gallery.html#unified-audit-ledger--verification",
     
     "relUrl": "/gallery.html#unified-audit-ledger--verification"
-  },"66": {
+  },"67": {
     "doc": "UI Gallery",
     "title": "Tamper-Evident Block Inspection",
     "content": "Every ledger block links cryptographically to its predecessor (H_n = SHA256(H_{n-1} || payload || timestamp)). Clicking any record displays the full forensic block breakdown with redacted secrets: . Forensic Block Inspection Sequence ID, previous hash, current block hash, and recursive secret-sanitized payload . ",
     "url": "/bisync-hub/gallery.html#tamper-evident-block-inspection",
     
     "relUrl": "/gallery.html#tamper-evident-block-inspection"
-  },"67": {
+  },"68": {
     "doc": "UI Gallery",
     "title": "5. Storage Remotes &amp; OAuth Management",
     "content": "Manage cloud endpoints and local storage directories from a centralized interface. The panel displays reachability status, authentication health, and latency diagnostics. Storage Remotes Endpoint connectivity overview, active remotes, and OAuth authentication health ",
     "url": "/bisync-hub/gallery.html#5-storage-remotes--oauth-management",
     
     "relUrl": "/gallery.html#5-storage-remotes--oauth-management"
-  },"68": {
+  },"69": {
     "doc": "UI Gallery",
     "title": "Guided OAuth Configuration Modals",
     "content": "Configure and renew OAuth2 credentials for major cloud storage backends with clear, guided credential forms: . Google Drive Setup Client ID, Secret &amp; scope authorization OneDrive Setup Personal &amp; Business Graph API credential setup . ",
     "url": "/bisync-hub/gallery.html#guided-oauth-configuration-modals",
     
     "relUrl": "/gallery.html#guided-oauth-configuration-modals"
-  },"69": {
+  },"70": {
     "doc": "UI Gallery",
     "title": "6. Dual-Pane File Explorer",
     "content": "Inspect directory trees, file sizes, and modification timestamps across both synchronization roots side-by-side without leaving the browser or invoking CLI commands. Dual-Pane Explorer Side-by-side browsing of local directories and remote cloud storage hierarchies . ",
     "url": "/bisync-hub/gallery.html#6-dual-pane-file-explorer",
     
     "relUrl": "/gallery.html#6-dual-pane-file-explorer"
-  },"70": {
+  },"71": {
     "doc": "UI Gallery",
     "title": "7. Live Execution &amp; Correlated Daemon Diagnostics",
     "content": "Comprehensive diagnostics allowing operators to inspect live Rclone engine outputs and systemd daemon execution logs without SSH session requirements. Engine Execution Log Live log stream with syntax-highlighted sync actions and dry-run outputs Correlated Daemon Log Unified service events, systemd journal entries, and trace diagnostics ",
     "url": "/bisync-hub/gallery.html#7-live-execution--correlated-daemon-diagnostics",
     
     "relUrl": "/gallery.html#7-live-execution--correlated-daemon-diagnostics"
-  },"71": {
+  },"72": {
     "doc": "UI Gallery",
     "title": "UI Gallery",
     "content": " ",
     "url": "/bisync-hub/gallery.html",
     
     "relUrl": "/gallery.html"
-  },"72": {
+  },"73": {
     "doc": "Core Pillars",
     "title": "Core Architectural Pillars",
-    "content": "Bisync Hub is engineered from first principles to make bidirectional cloud synchronization inspectable before mutation, fail-safe under uncertainty, and verifiable after the fact. [ Pre-Flight Canaries ] ──► [ Dry-Run Diff ] ──► [ Heuristic Scorer ] │ ┌────────────────────────────────────────────────┴────────┐ ▼ ▼ [ Auto-Commit / Backup ] [ Review Modal / Quarantine ] │ │ └────────────────────────┬────────────────────────────────┘ ▼ [ Lock / Jail Guard ] ──► [ Audit Ledger ] . ",
+    "content": "Bisync Hub is engineered from first principles to make bidirectional cloud synchronization inspectable before mutation, fail-safe under uncertainty, and verifiable after the fact. flowchart TB C[\"Pre-Flight Canaries\"] --&gt; D[\"Dry-Run Diff\"] --&gt; H[\"Heuristic Scorer\"] H --&gt; A[\"Auto-Commit / Backup\"] H --&gt; R[\"Review Modal / Quarantine\"] A --&gt; G[\"Lock / Jail Guard\"] R --&gt; G G --&gt; L[\"Audit Ledger (SQLite)\"] . ",
     "url": "/bisync-hub/usps#core-architectural-pillars",
     
     "relUrl": "/usps#core-architectural-pillars"
-  },"73": {
+  },"74": {
     "doc": "Core Pillars",
     "title": "The Six Pillars",
-    "content": ". | Interactive Sync Review &amp; Deletion Diff Visualizer — Inspect proposed additions, modifications, and deletions before disk mutations occur. | Multi-Analyzer Heuristic Conflict Engine — Score dual-side edits across four signals instead of blindly trusting timestamps. | Customizable Safety Policies &amp; Circuit Breakers — Enforce canary checks, deletion limits, and rate-limit backoff. | Cryptographic Immutable Audit Ledger — Record sync actions and decisions in a hash-chained, append-only SQLite ledger. | Zero-Dependency Single Binary Distribution — Run a single Go binary with an embedded Vue 3 cockpit and zero external runtimes. | Native Model Context Protocol (MCP) Server — Connect AI agents (stdio / SSE) with read-only controls and parameter-fingerprinted confirmation tickets. | . ",
+    "content": ". | Interactive Sync Review &amp; Deletion Diff Visualizer — Inspect proposed additions, modifications, and deletions before disk mutations occur. | Multi-Analyzer Heuristic Conflict Engine — Score dual-side edits across four signals instead of blindly trusting timestamps. | Customizable Safety Policies &amp; Circuit Breakers — Enforce canary checks, deletion limits, and rate-limit backoff. | Cryptographic Immutable Audit Ledger — Record sync actions and decisions in a hash-chained, append-only SQLite ledger. | Single Binary + Embedded UI — Run a single Go binary with an embedded Vue 3 cockpit and external rclone (bundled in Docker). | Native Model Context Protocol (MCP) Server — Connect AI agents (stdio / SSE) with 30 tools, read-only mode, and single-use confirmation tickets. | . ",
     "url": "/bisync-hub/usps#the-six-pillars",
     
     "relUrl": "/usps#the-six-pillars"
-  },"74": {
+  },"75": {
     "doc": "Core Pillars",
     "title": "Core Pillars",
     "content": " ",
     "url": "/bisync-hub/usps",
     
     "relUrl": "/usps"
-  },"75": {
-    "doc": "Home",
-    "title": "Bisync Hub",
-    "content": "Review. Decide. Sync. The safety layer missing from automated cloud synchronization. curl -sSL https://raw.githubusercontent.com/slemmercs/bisync-hub/main/deploy/install.sh | bash Production Cockpit Real-time transfer telemetry, sync metrics &amp; status indicators ",
-    "url": "/bisync-hub/",
-    
-    "relUrl": "/"
   },"76": {
     "doc": "Home",
-    "title": "The Bidirectional Dilemma",
-    "content": "Standard bidirectional synchronization tools face a fundamental challenge: How do you reconcile silent file deletions and conflicting concurrent edits without risking catastrophic data loss? . Raw rclone bisync provides raw power across 40+ storage providers, but in production, silent automated runs can propagate accidental directory purges, overwrite newer files due to cloud timestamp skews, or deadlock when token expirations occur. Bisync Hub surrounds rclone bisync with an unyielding safety envelope: . ● Available Now ",
-    "url": "/bisync-hub/#the-bidirectional-dilemma",
-    
-    "relUrl": "/#the-bidirectional-dilemma"
-  },"77": {
-    "doc": "Home",
-    "title": "Interactive Sync Review",
-    "content": "Diff previews and dry-run deletion guards block bulk modifications until explicitly approved by an operator or policy. ● Available Now ",
+    "title": "Bisync Hub",
+    "content": "Review. Decide. Sync. The safety and observability layer for rclone bisync. Download Static Binary Quickstart Guide Run with Docker curl -Lo bisync-hub https://github.com/slemmercs/bisync-hub/releases/latest/download/bisync-hub-linux-amd64 &amp;&amp; chmod +x bisync-hub Prefer the automated systemd installer? Inspect deploy/install.sh before running. Requires root/sudo privileges; pass --install-rclone if rclone is not already in PATH: . curl -sSL https://raw.githubusercontent.com/slemmercs/bisync-hub/main/deploy/install.sh | sudo bash . Interactive Sync Review Inspect pending deletions and conflicts before changes touch your files ",
     "url": "/bisync-hub/",
     
     "relUrl": "/"
+  },"77": {
+    "doc": "Home",
+    "title": "Why Bisync Hub?",
+    "content": "Raw rclone bisync is fast and supports 40+ storage providers, but running it unattended via cron leaves you exposed to silent lock failures, scary --resync prompts, and accidental mass deletions from unmounted drives or clock skew. Bisync Hub wraps rclone bisync with explicit safety gates, human-in-the-loop review, an append-only SQLite audit ledger, and a built-in MCP server for AI agents. ",
+    "url": "/bisync-hub/#why-bisync-hub",
+    
+    "relUrl": "/#why-bisync-hub"
   },"78": {
     "doc": "Home",
-    "title": "Confidence-Scored Conflicts",
-    "content": "Multi-analyzer resolution evaluating size divergence, binary signatures, cloud clock skew, and edit velocity. ● Available Now ",
+    "title": "Interactive Sync Review",
+    "content": "Dry-run diff previews and deletion circuit breakers pause risky runs until approved or resolved with staged .review_backups/ rollback. Deep dive → ",
     "url": "/bisync-hub/",
     
     "relUrl": "/"
   },"79": {
     "doc": "Home",
-    "title": "Configurable Safety Policies",
-    "content": "Pre-execution canary guards (`RCLONE_TEST`), path confinement jails, and deletion quota circuit breakers. ● Available Now ",
+    "title": "Heuristic Conflict Engine",
+    "content": "Multi-analyzer scoring across size divergence, binary signatures, clock skew, and edit velocity replaces blind last-modified-wins overwrites. Deep dive → ",
     "url": "/bisync-hub/",
     
     "relUrl": "/"
   },"80": {
     "doc": "Home",
-    "title": "FSM Control Plane &amp; Queue",
-    "content": "Event-driven state machine governing sync execution, priority queue scheduling, and safe cooperative cancellation. ● Available Now ",
+    "title": "Safety Policies &amp; Circuit Breakers",
+    "content": "Pre-execution RCLONE_TEST canary checks, os.OpenRoot path confinement jails, POSIX flock locking, and deletion quotas. Deep dive → ",
     "url": "/bisync-hub/",
     
     "relUrl": "/"
   },"81": {
     "doc": "Home",
-    "title": "Vue 3 Cockpit &amp; Dedupe",
-    "content": "Embedded single-binary SPA with PrimeVue v4, dual-pane explorer, telemetry graphs, and staged deduplication workspace. ● Available Now ",
+    "title": "Append-Only Audit Ledger",
+    "content": "Embedded SQLite audit_logs table guarded by BEFORE UPDATE/DELETE triggers, SHA-256 hash chaining, and CSV/JSONL exports. Deep dive → ",
     "url": "/bisync-hub/",
     
     "relUrl": "/"
   },"82": {
     "doc": "Home",
-    "title": "Cryptographic Audit Ledger",
-    "content": "Tamper-evident audit trail with SHA-256 hash chains, trigger-enforced append-only tables, and POSIX advisory locking. ● Available Now ",
+    "title": "Single Binary + Embedded UI",
+    "content": "Static Go binary with Vue 3 + PrimeVue 4 cockpit compiled in via //go:embed. Zero Node.js or Python runtime required on target hosts. Deep dive → ",
     "url": "/bisync-hub/",
     
     "relUrl": "/"
   },"83": {
     "doc": "Home",
-    "title": "Native AI Agent Protocol (MCP)",
-    "content": "Zero-dependency Model Context Protocol server over stdio and SSE with token-optimized tools and confirmation safety tickets. ",
+    "title": "Native MCP Server (30 Tools)",
+    "content": "Built-in Model Context Protocol server over stdio and embedded SSE with single-use confirmation tickets and MCP_READ_ONLY mode. Deep dive → . ",
     "url": "/bisync-hub/",
     
     "relUrl": "/"
   },"84": {
     "doc": "Home",
-    "title": "Architectural Pillars &amp; Delivery Status",
-    "content": "Explore the deep technical architecture powering Bisync Hub: . | Interactive Sync Review &amp; Deletion Diff Visualizer Available: Full visibility into pending cloud mutations before any files are altered or removed. | Multi-Analyzer Heuristic Conflict Engine Available: Multi-signal confidence calculation eliminating blind last-modified-wins data loss. | Customizable Safety Policies &amp; Circuit Breakers Available: Pre-execution canaries, max-delete ratios, and rate-limit backoff handling. | Cryptographic Immutable Audit Ledger Available: SQLite triggers and SHA-256 hash chains providing tamper-proof sync accountability. | Zero-Dependency Single Binary Distribution Available: Native Go executable with embedded Web UI, zero Python/pip/npm runtime requirements. | Native Model Context Protocol (MCP) Server Available: Pure-Go stdio/SSE agent integration with parameter-fingerprinted confirmation tickets. | . ",
-    "url": "/bisync-hub/#architectural-pillars--delivery-status",
+    "title": "How It Works in Practice",
+    "content": "All snippets below are extracted directly from main.go, bisync.env, internal/profiles/model.go, and internal/core/security/ticket.go. ",
+    "url": "/bisync-hub/#how-it-works-in-practice",
     
-    "relUrl": "/#architectural-pillars--delivery-status"
+    "relUrl": "/#how-it-works-in-practice"
   },"85": {
     "doc": "Home",
-    "title": "Embedded Dashboard Tour",
-    "content": "Bisync Hub includes a rich, compiled-in Web Cockpit requiring zero external dependencies: . Fleet Overview Multi-workload orchestration, real-time status counters &amp; quick actions Storage Remotes Remote connectivity &amp; health overview Dual-Pane Explorer Side-by-side replica inspection Browse Full UI Screenshot Gallery → . ",
-    "url": "/bisync-hub/#embedded-dashboard-tour",
+    "title": "1. CLI &amp; Verification Commands",
+    "content": "# Start the embedded web cockpit (:8080) and MCP SSE endpoint (:8081) ./bisync-hub dashboard --host 127.0.0.1 --port 8080 --env-file ~/rclone-bisync/bisync.env # Simulate a sync without modifying local or remote files ./bisync-hub sync --dry-run --origin cli --env-file ~/rclone-bisync/bisync.env # Verify the SQLite audit ledger hash chain in read-only mode ./bisync-hub audit verify --env-file ~/rclone-bisync/bisync.env . ",
+    "url": "/bisync-hub/#1-cli--verification-commands",
     
-    "relUrl": "/#embedded-dashboard-tour"
+    "relUrl": "/#1-cli--verification-commands"
   },"86": {
     "doc": "Home",
-    "title": "Quick Navigation",
-    "content": ". | UI Gallery: Complete screenshot walkthrough of the telemetry cockpit, file explorer, and OAuth managers. | Project Roadmap: Detailed breakdown of shipped features, near-term priorities, and planned capabilities. | Feature Comparison Matrix: How Bisync Hub stacks up against cron scripts, GUI clients, and raw CLI. | Quickstart Guide: 5-minute setup, systemd automation, and environment configuration. | System Architecture &amp; Safety Tenets: Path jail confinement, advisory locking, and state atomicity. | . ",
-    "url": "/bisync-hub/#quick-navigation",
+    "title": "2. Operational Policy (bisync.env)",
+    "content": "# Default bootstrap &amp; CLI fallback paths (profiles.json configures multi-profile paths) LOCAL_PATH=~/gdrive REMOTE_PATH=gdrive: # Optional allowlist for ad-hoc transfers &amp; Explorer (set automatically to /data in Docker). # Leave commented out on bare metal so ~/gdrive is not blocked. # ALLOWED_LOCAL_ROOTS=/data # Global Fleet Defaults (baseline for new profiles) GLOBAL_MAX_DELETE=50 # Integer count or percentage (e.g. 10%) GLOBAL_CANARY_VALIDATION=true # Require RCLONE_TEST marker on both roots GLOBAL_CONFLICT_RESOLVE=newer # path1 | path2 | newer | older | larger | smaller GLOBAL_COMPARE_MODE=size,modtime # size,modtime | size,modtime,checksum | checksum | modtime REVIEW_BACKUP_TTL_HOURS=48.0 # Retention for .review_backups/ # Embedded MCP Server MCP_ENABLED=true MCP_READ_ONLY=false MCP_HOST=127.0.0.1 MCP_PORT=8081 . Per-profile safety thresholds (Profile.safety) map to delete_threshold_pct, failure_threshold, canary_validation, and deep_verify_after_sync. ",
+    "url": "/bisync-hub/#2-operational-policy-bisyncenv",
     
-    "relUrl": "/#quick-navigation"
+    "relUrl": "/#2-operational-policy-bisyncenv"
   },"87": {
     "doc": "Home",
-    "title": "Home",
-    "content": "● Test Gate Passed (88.3% Coverage) Go 1.24+ Single Binary ",
+    "title": "3. MCP Confirmation Ticket Payload",
+    "content": "Destructive MCP calls require a two-step confirmation ticket issued by TicketManager (16-byte crypto/rand hex ID, 5-minute default TTL, exact action / target / params match, atomically consumed on execution): . { \"id\": \"a3f9c1d2e4b567890123456789abcdef\", \"action\": \"delete_profile\", \"target\": \"prof_backup\", \"params\": { \"profile_id\": \"prof_backup\" }, \"created_at\": \"2026-12-31T14:00:00Z\", \"expires_at\": \"2026-12-31T14:05:00Z\" } . ",
+    "url": "/bisync-hub/#3-mcp-confirmation-ticket-payload",
+    
+    "relUrl": "/#3-mcp-confirmation-ticket-payload"
+  },"88": {
+    "doc": "Home",
+    "title": "Prerequisites &amp; Scope Boundaries",
+    "content": " ",
+    "url": "/bisync-hub/#prerequisites--scope-boundaries",
+    
+    "relUrl": "/#prerequisites--scope-boundaries"
+  },"89": {
+    "doc": "Home",
+    "title": "Prerequisites &amp; Built For",
+    "content": ". | External rclone binary: Bare-metal installs require rclone in PATH (rclone rcd) with configured remotes. The Docker image bundles SHA-256 verified rclone v1.76.1. | Single-node orchestration: Embedded SQLite (WAL mode) and POSIX flock advisory locking for Linux/macOS hosts and homelab servers. | Human-in-the-loop safety: Explicit review and rollback before bulk deletions or --resync baselines execute. | . ",
     "url": "/bisync-hub/",
     
     "relUrl": "/"
-  },"88": {
+  },"90": {
+    "doc": "Home",
+    "title": "Out of Scope (What It Is Not)",
+    "content": ". | Not a replacement for Rclone: It wraps and coordinates rclone bisync and rclone rcd. | Not a multi-node cluster: State and advisory locks are scoped to a single host filesystem. | Not a hosted SaaS platform: No telemetry phone-home, cloud relay, or external database required. | . ",
+    "url": "/bisync-hub/",
+    
+    "relUrl": "/"
+  },"91": {
+    "doc": "Home",
+    "title": "Embedded Cockpit Tour",
+    "content": "Fleet Overview Multi-profile orchestration, real-time status counters &amp; quick actions Storage Remotes Remote connectivity &amp; health overview Dual-Pane Explorer Side-by-side replica inspection Browse Full UI Screenshot Gallery → . ",
+    "url": "/bisync-hub/#embedded-cockpit-tour",
+    
+    "relUrl": "/#embedded-cockpit-tour"
+  },"92": {
+    "doc": "Home",
+    "title": "Documentation Index",
+    "content": ". | Quickstart Guide: Binary, Docker, and systemd setup with verified bisync.env defaults. | Architecture &amp; Safety: os.OpenRoot path confinement, POSIX flock, FSM states, and confirmation tickets. | Technical Reference: Source-generated settings, API models, and MCP tool reference. | Feature Comparison Matrix: How Bisync Hub compares against cron scripts, GUI clients, and raw CLI. | UI Gallery: Full walkthrough of cockpit views, conflict review modals, and OAuth setup. | Project Roadmap: Shipped capabilities and planned work. | . ",
+    "url": "/bisync-hub/#documentation-index",
+    
+    "relUrl": "/#documentation-index"
+  },"93": {
+    "doc": "Home",
+    "title": "Home",
+    "content": "Apache-2.0 Go 1.26 Single Go Binary + External rclone Linux / macOS / Docker ",
+    "url": "/bisync-hub/",
+    
+    "relUrl": "/"
+  },"94": {
     "doc": "Quickstart Guide",
     "title": "Quickstart Guide",
     "content": "Get up and running with Bisync Hub in less than 5 minutes. Prerequisites: Rclone (v1.65+) configured with at least one remote (rclone config), or pass --install-rclone to the automated installer below. ",
     "url": "/bisync-hub/quickstart.html",
     
     "relUrl": "/quickstart.html"
-  },"89": {
+  },"95": {
     "doc": "Quickstart Guide",
     "title": "1. Installation",
     "content": " ",
     "url": "/bisync-hub/quickstart.html#1-installation",
     
     "relUrl": "/quickstart.html#1-installation"
-  },"90": {
+  },"96": {
     "doc": "Quickstart Guide",
     "title": "Option A: Automated Installer (Linux)",
-    "content": "Downloads the latest signed binary, verifies checksums, and configures systemd integration: . # Standard installation (uses existing Rclone on PATH) curl -sSL https://raw.githubusercontent.com/slemmercs/bisync-hub/main/deploy/install.sh | sudo bash # Or install Rclone automatically if not present curl -sSL https://raw.githubusercontent.com/slemmercs/bisync-hub/main/deploy/install.sh | sudo bash -s -- --install-rclone . View Installer CLI Options | Option | Description | Default | . | -i, --install-rclone | Install official Rclone binary if not found in PATH | false | . | -n, --dry-run | Simulate installation without modifying system | false | . | -d, --target-dir [path] | Installation target directory | $HOME/bisync-hub | . | --port [port] | Dashboard HTTP service port | 8080 | . | --skip-services | Stage binary and config without enabling systemd units | false | . | --min-rclone-version [ver] | Minimum required Rclone semver |   | . | --max-rclone-version [ver] | Maximum compatible Rclone semver |   | . | -y, --non-interactive | Run unattended with defaults | false | . ",
+    "content": "Downloads the latest signed binary, verifies checksums, and configures systemd integration: . # Standard installation (uses existing Rclone on PATH) curl -sSL https://raw.githubusercontent.com/slemmercs/bisync-hub/main/deploy/install.sh | sudo bash # Or install Rclone automatically if not present curl -sSL https://raw.githubusercontent.com/slemmercs/bisync-hub/main/deploy/install.sh | sudo bash -s -- --install-rclone . View Installer CLI Options | Option | Description | Default | . | -i, --install-rclone | Install official Rclone binary if not found in PATH | false | . | -n, --dry-run | Simulate installation without modifying system | false | . | -d, --target-dir [path] | Installation target directory | $HOME/rclone-bisync | . | --port [port] | Dashboard HTTP service port | 8080 | . | --skip-services | Stage binary and config without enabling systemd units | false | . | --min-rclone-version [ver] | Minimum required Rclone semver |   | . | --max-rclone-version [ver] | Maximum compatible Rclone semver |   | . | -y, --non-interactive | Run unattended with defaults | false | . ",
     "url": "/bisync-hub/quickstart.html#option-a-automated-installer-linux",
     
     "relUrl": "/quickstart.html#option-a-automated-installer-linux"
-  },"91": {
+  },"97": {
     "doc": "Quickstart Guide",
     "title": "Option B: Manual Binary Download (Linux &amp; macOS)",
     "content": "Download the standalone binary directly from GitHub Releases: . # Linux (x86_64) — use 'darwin-arm64' or 'darwin-amd64' for macOS curl -LO https://github.com/slemmercs/bisync-hub/releases/latest/download/bisync-hub-linux-amd64 chmod +x bisync-hub-linux-amd64 sudo mv bisync-hub-linux-amd64 /usr/local/bin/bisync-hub . ",
     "url": "/bisync-hub/quickstart.html#option-b-manual-binary-download-linux--macos",
     
     "relUrl": "/quickstart.html#option-b-manual-binary-download-linux--macos"
-  },"92": {
+  },"98": {
+    "doc": "Quickstart Guide",
+    "title": "Option C: Docker (Bundled rclone)",
+    "content": "The multi-stage container image bundles a pinned, SHA-256 verified rclone v1.76.1 binary and defaults ALLOWED_LOCAL_ROOTS=/data: . docker run -d --name bisync-hub \\ -p 8080:8080 -p 127.0.0.1:8081:8081 \\ -e PUID=$(id -u) -e PGID=$(id -g) \\ -v /path/to/rclone-config:/config/rclone \\ -v /path/to/bisync-state:/config/bisync-hub \\ -v /path/to/data:/data \\ ghcr.io/slemmercs/bisync-hub:latest . ",
+    "url": "/bisync-hub/quickstart.html#option-c-docker-bundled-rclone",
+    
+    "relUrl": "/quickstart.html#option-c-docker-bundled-rclone"
+  },"99": {
     "doc": "Quickstart Guide",
     "title": "2. Configuration (bisync.env)",
-    "content": "Create a working directory and generate your bisync.env configuration file: . mkdir -p ~/bisync &amp;&amp; cd ~/bisync . # ------------------------------------------------------------------------------ # Bisync Hub Core Configuration # ------------------------------------------------------------------------------ PORT=8080 BIND_ADDR=127.0.0.1 # Default Sync Paths (Additional profiles can be added in the Web UI) PATH1=/home/operator/data PATH2=onedrive:data_backup # Safety &amp; Circuit Breakers SAFETY_MAX_DELETE_COUNT=25 SAFETY_MAX_DELETE_RATIO=0.10 SAFETY_ENABLE_CANARY=true CANARY_FILENAME=RCLONE_TEST # Conflict Engine Settings CONFLICT_AUTO_RESOLVE_MIN_CONFIDENCE=0.85 CONFLICT_BACKUP_LOSERS=true # Embedded MCP Server MCP_READ_ONLY=false # Notification Webhooks # WEBHOOK_URL=https://discord.com/api/webhooks/... ",
+    "content": "Create a working directory and generate your bisync.env configuration file: . mkdir -p ~/rclone-bisync &amp;&amp; cd ~/rclone-bisync . # ------------------------------------------------------------------------------ # Bisync Hub Core Configuration (real keys from bisync.env) # ------------------------------------------------------------------------------ # Default bootstrap &amp; CLI fallback paths (multi-profile paths live in profiles.json) LOCAL_PATH=~/gdrive REMOTE_PATH=gdrive: # Optional allowlist for ad-hoc transfers &amp; Explorer (set to /data in Docker). # Leave commented out on bare metal so ~/gdrive is not blocked. # ALLOWED_LOCAL_ROOTS=/data # Global Fleet Defaults (baseline for new profiles) GLOBAL_MAX_DELETE=50 # Integer count or percentage (e.g. 10%) GLOBAL_CANARY_VALIDATION=true # Require RCLONE_TEST marker on both roots GLOBAL_CONFLICT_RESOLVE=newer # path1 | path2 | newer | older | larger | smaller GLOBAL_COMPARE_MODE=size,modtime # size,modtime | size,modtime,checksum | checksum | modtime GLOBAL_REMOVE_EMPTY_DIRS=true GLOBAL_CREATE_EMPTY_DIRS=true REVIEW_BACKUP_TTL_HOURS=48.0 # Retention for .review_backups/ # Rate-Limit Backoff RATE_LIMIT_BACKOFF_HOURS=1 RATE_LIMIT_RETRY_AFTER_BACKOFF=true # Embedded MCP Server MCP_ENABLED=true MCP_READ_ONLY=false MCP_HOST=127.0.0.1 MCP_PORT=8081 # Notification Webhooks # WEBHOOK_URL=https://discord.com/api/webhooks/... ",
     "url": "/bisync-hub/quickstart.html#2-configuration-bisyncenv",
     
     "relUrl": "/quickstart.html#2-configuration-bisyncenv"
-  },"93": {
+  },"100": {
     "doc": "Quickstart Guide",
     "title": "3. Starting the Server",
     "content": "Launch the management cockpit interactively or run a one-off dry-run simulation: . # Start the operational dashboard &amp; scheduler bisync-hub dashboard --env-file bisync.env # Or test synchronization safely in dry-run mode bisync-hub sync --dry-run --env-file bisync.env . Open http://localhost:8080 in your browser to access the dashboard, verify remote OAuth status, and trigger your initial baseline sync. First-Time Sync Note: If syncing two non-empty directories for the first time, trigger an initial Resync from the profile card in the dashboard (or pass --resync on the CLI) to establish the baseline state cache. Storage Remotes Remote health checks &amp; OAuth indicators Dual-Pane Explorer Browse local and remote directories . ",
     "url": "/bisync-hub/quickstart.html#3-starting-the-server",
     
     "relUrl": "/quickstart.html#3-starting-the-server"
-  },"94": {
+  },"101": {
     "doc": "Quickstart Guide",
     "title": "4. Running as a Background Service (Systemd)",
     "content": "If you used manual binary installation on Linux, create a systemd unit for 24/7 background operation (replace operator with your Linux username): . # /etc/systemd/system/bisync-hub.service [Unit] Description=Bisync Hub Cloud Orchestrator After=network-online.target Wants=network-online.target [Service] Type=simple User=operator WorkingDirectory=/home/operator/bisync ExecStart=/usr/local/bin/bisync-hub dashboard --env-file /home/operator/bisync/bisync.env Restart=always RestartSec=10 [Install] WantedBy=multi-user.target . Enable and start the service: . sudo systemctl daemon-reload sudo systemctl enable --now bisync-hub . ",
     "url": "/bisync-hub/quickstart.html#4-running-as-a-background-service-systemd",
     
     "relUrl": "/quickstart.html#4-running-as-a-background-service-systemd"
-  },"95": {
+  },"102": {
     "doc": "Quickstart Guide",
     "title": "5. Connecting AI Agents (MCP)",
     "content": "Bisync Hub includes a native Model Context Protocol (MCP) server supporting both local stdio and embedded HTTP SSE transports. ",
     "url": "/bisync-hub/quickstart.html#5-connecting-ai-agents-mcp",
     
     "relUrl": "/quickstart.html#5-connecting-ai-agents-mcp"
-  },"96": {
+  },"103": {
     "doc": "Quickstart Guide",
     "title": "Local Agents (stdio — Cline, Claude Desktop, Cursor)",
     "content": "Add Bisync Hub to your MCP client configuration (e.g., ~/.cline/data/settings/cline_mcp_settings.json): . { \"mcpServers\": { \"bisync-hub\": { \"command\": \"/usr/local/bin/bisync-hub\", \"args\": [\"mcp\", \"--env-file\", \"/home/operator/bisync/bisync.env\"], \"disabled\": false } } } . ",
     "url": "/bisync-hub/quickstart.html#local-agents-stdio--cline-claude-desktop-cursor",
     
     "relUrl": "/quickstart.html#local-agents-stdio--cline-claude-desktop-cursor"
-  },"97": {
+  },"104": {
     "doc": "Quickstart Guide",
     "title": "Network / Remote Agents (Embedded SSE)",
     "content": "When bisync-hub dashboard is running, the embedded MCP SSE endpoint is automatically served on port 8081 alongside the daemon—no separate background process required. Open the MCP Inspector pill in the dashboard header for one-click client snippets and live tool inspection. ",
     "url": "/bisync-hub/quickstart.html#network--remote-agents-embedded-sse",
     
     "relUrl": "/quickstart.html#network--remote-agents-embedded-sse"
-  },"98": {
+  },"105": {
     "doc": "Roadmap",
     "title": "Project Roadmap",
     "content": "Bisync Hub is built through test-driven micro-iterations (&gt;80% test coverage target) to turn rclone bisync into a safe, observable, zero-dependency synchronization control plane. | Status | Focus Area | Key Deliverables | . | In Progress | Onboarding, Alerts &amp; Reliability | Watchdog dead-man’s-switch pings (#204), CI headless Chrome smoke test (#206), guided canary onboarding (#138), Apprise/webhook alerts (#192), and read-only quota bars (#102). | . | Up Next | Async Transfers &amp; Homelab Ops | Official multi-arch Docker/GHCR stack (#99), encrypted backup/restore archive (#145), and unified async RC transfer &amp; job dock with shared pathguard (#137). | . | Deferred | Edge Auth, OTel &amp; One-Way Modes | Full X-Forwarded-* normalization, AUTH_MODE gateways, and OTel/OTLP (ADR-020); scheduled one_way_copy backup mode (#135). | . | Shipped | Core v1.0 Foundation (beta.1–beta.27) | FSM queue orchestrator, 4-analyzer conflict engine, cryptographic audit ledger, TRUSTED_PROXIES actor attribution, native MCP server, and embedded Vue 3 cockpit. | . ",
     "url": "/bisync-hub/roadmap.html#project-roadmap",
     
     "relUrl": "/roadmap.html#project-roadmap"
-  },"99": {
+  },"106": {
     "doc": "Roadmap",
     "title": "🟡 Near-Term Strategic Priorities",
     "content": " ",
     "url": "/bisync-hub/roadmap.html#-near-term-strategic-priorities",
     
     "relUrl": "/roadmap.html#-near-term-strategic-priorities"
-  },"100": {
+  },"107": {
     "doc": "Roadmap",
     "title": "1. Homelab Reliability, Onboarding &amp; Alerting",
     "content": "Remove silent-failure traps and streamline first-run Linux setup without enterprise bloat: . | Watchdog &amp; Outbound Alerts: Wire WATCHDOG_PING_URL dead-man’s-switch pings (#204) and add generic HTTP webhook / Apprise-compatible notifications (#192). | Guided First Run: Automated directory pre-flight, 1-click RCLONE_TEST canary seeding, and dry-run baseline approval (#138). | Visibility &amp; Safety Nets: Read-only storage quota bars (#102 Part A), CI headless Chrome smoke testing (#206), and MCP protocol/confirmation-gate suite (#191). | . ",
     "url": "/bisync-hub/roadmap.html#1-homelab-reliability-onboarding--alerting",
     
     "relUrl": "/roadmap.html#1-homelab-reliability-onboarding--alerting"
-  },"101": {
+  },"108": {
     "doc": "Roadmap",
     "title": "2. Async Transfers, Packaging &amp; Portability",
     "content": ". | Unified Async Transfer &amp; Job Dock (#137): Run ad-hoc Explorer copy/move/sync operations via _async Rclone RC jobs with persisted job state and shared bidirectional pathguard checks. | Official Container Stack (#99) &amp; Encrypted Backups (#145): Multi-arch Docker/GHCR stack (PUID/PGID) and single-file encrypted backup/restore archives (Argon2id + AES-256-GCM + SHA-256 manifest). | . Note on VFS Mounts &amp; Local Watchers: Standalone FUSE VFS mount management (#140) and fsnotify watching (#139) were intentionally closed as not planned to keep Bisync Hub focused on rock-solid, predictable rclone bisync workflows. ",
     "url": "/bisync-hub/roadmap.html#2-async-transfers-packaging--portability",
     
     "relUrl": "/roadmap.html#2-async-transfers-packaging--portability"
-  },"102": {
+  },"109": {
     "doc": "Roadmap",
     "title": "🔮 Future Vision &amp; Research",
     "content": ". | Peer-to-Peer State Coordination: Multi-node cluster coordination for synchronizing across distributed homelab nodes or branch offices without central lock bottlenecks. | Encrypted Remote Telemetry: Zero-knowledge status reporting that monitors multi-device sync health without exposing file paths or metadata. | . ",
     "url": "/bisync-hub/roadmap.html#-future-vision--research",
     
     "relUrl": "/roadmap.html#-future-vision--research"
-  },"103": {
+  },"110": {
     "doc": "Roadmap",
     "title": "🟢 Shipped Foundation (Available Now)",
     "content": "All core capabilities below are implemented, verified by automated Chromium E2E and real-Rclone sandbox suites, and shipped in the single-binary release: . ",
     "url": "/bisync-hub/roadmap.html#-shipped-foundation-available-now",
     
     "relUrl": "/roadmap.html#-shipped-foundation-available-now"
-  },"104": {
+  },"111": {
     "doc": "Roadmap",
     "title": "Safety, Conflict Resolution &amp; Rollback",
     "content": ". | Interactive Deletion &amp; Diff Review: Dry-run mutation inspection (+ CREATE, ~ MODIFY, - DELETE) that halts execution when deletion thresholds trip, backed by write-ahead log (WAL) rollback staging. | 4-Analyzer Heuristic Conflict Engine: Parallel evaluation of file size divergence, binary magic-byte signatures, provider clock skew (e.g., OneDrive 2-second windows), and edit velocity—auto-resolving high-confidence changes ($\\ge 85\\%$) and quarantining risky collisions ($&lt; 60\\%$). | Profile Configuration Snapshots: Automated version history with 1-click rollback via the Web UI, REST API, or MCP tools. | . ",
     "url": "/bisync-hub/roadmap.html#safety-conflict-resolution--rollback",
     
     "relUrl": "/roadmap.html#safety-conflict-resolution--rollback"
-  },"105": {
+  },"112": {
     "doc": "Roadmap",
     "title": "Control Plane &amp; Multi-Profile Orchestration",
     "content": ". | FSM Lifecycle &amp; Queue Manager: Deterministic state machine (idle → validating → running → review_required / completed) with bounded worker concurrency and live SSE/WebSocket progress streaming. | 3-Tier Operational Flags &amp; Curated Cloud Toggles: Inherited flag hierarchy (Execution &gt; Profile &gt; Global &gt; Default) with guided CLI-to-RC compilation, rename tracking, and one-click presets for Google Drive, OneDrive, S3, and Dropbox. | Remote MD5 Deduplication: Safe duplicate cleanup (oldest, newest, list) with automated baseline resyncing to prevent false deletion barriers. | . Google Drive OAuth Guided provider setup &amp; curated flags Microsoft OneDrive OAuth Personal &amp; Business Graph API integration ",
     "url": "/bisync-hub/roadmap.html#control-plane--multi-profile-orchestration",
     
     "relUrl": "/roadmap.html#control-plane--multi-profile-orchestration"
-  },"106": {
+  },"113": {
     "doc": "Roadmap",
     "title": "Native AI / MCP Integration &amp; Cockpit UI",
     "content": ". | Embedded Dual-Transport MCP Server: Pure-Go Model Context Protocol server (stdio and HTTP sse) exposing 11 token-optimized tools, read-only mode, structured abort diagnostics, and cryptographic confirmation tickets for destructive operations. | Single-Binary Vue 3 Cockpit: Zero-dependency Go binary embedding a PrimeVue/Tailwind fleet dashboard, live MCP Inspector modal, and built-in diagnostic runbooks. | . ",
     "url": "/bisync-hub/roadmap.html#native-ai--mcp-integration--cockpit-ui",
     
     "relUrl": "/roadmap.html#native-ai--mcp-integration--cockpit-ui"
-  },"107": {
+  },"114": {
     "doc": "Roadmap",
     "title": "Auditability &amp; Security Hardening",
     "content": ". | Cryptographic Immutable Audit Ledger: Append-only SQLite ledger protected by BEFORE UPDATE/DELETE triggers and SHA-256 hash chaining, complete with recursive secret redaction and CSV/JSONL compliance export. | Process &amp; Path Isolation: Advisory POSIX file locking (flock), local path traversal jails, and hardened input validation. | . ",
     "url": "/bisync-hub/roadmap.html#auditability--security-hardening",
     
     "relUrl": "/roadmap.html#auditability--security-hardening"
-  },"108": {
+  },"115": {
     "doc": "Roadmap",
     "title": "Roadmap",
     "content": " ",
     "url": "/bisync-hub/roadmap.html",
     
     "relUrl": "/roadmap.html"
-  },"109": {
+  },"116": {
     "doc": "Technical Reference",
     "title": "Technical &amp; Settings Reference",
-    "content": "Auto-generated directly from source code AST (internal/models/, internal/profiles/, internal/mcp/). ● Source AST Synchronized Go 1.24+ Zero Drift CI Guaranteed . ",
+    "content": "Auto-generated directly from source code AST (internal/models/, internal/profiles/, internal/mcp/). ● Source AST Synchronized Go 1.26 Zero Drift CI Guaranteed . ",
     "url": "/bisync-hub/technical-reference.html#technical--settings-reference",
     
     "relUrl": "/technical-reference.html#technical--settings-reference"
-  },"110": {
+  },"117": {
     "doc": "Technical Reference",
     "title": "Table of Contents",
-    "content": ". | Global System Configuration . | GlobalDefaults | ConfigDaemonSettings | ConfigLoggingSettings | ConfigCleanupSettings | ConfigTelemetrySettings | ConfigFeatureSettings | ConfigNotificationSettings | . | Profile Workload Policies . | SafetySettings | ProfileFlags | ResolvedFlags | Profile | . | Model Context Protocol (MCP) AI Tools . | Tool Parameter Specifications . | bisync_copy_item | bisync_create_crypt_remote | bisync_create_profile | bisync_create_remote | bisync_dedupe_by_hash | bisync_delete_item | bisync_delete_profile | bisync_delete_remote | bisync_explore_path | bisync_get_logs | bisync_get_status | bisync_get_sync_history | bisync_hasher_command | bisync_inspect_conflict_session | bisync_list_profiles | bisync_list_providers | bisync_list_remotes | bisync_list_review_backups | bisync_mkdir | bisync_move_item | bisync_preview_file | bisync_purge_dir | bisync_resolve_review | bisync_restore_review_backup | bisync_rollback_profile | bisync_simulate_filters | bisync_trigger_sync | bisync_update_profile | bisync_validate_flags | bisync_verify_integrity | . | . | . ",
+    "content": ". | How Configuration Works &amp; Common Gotchas . | Minimal bisync.env Starter | Common Gotchas | . | Global System Configuration . | GlobalDefaults | ConfigDaemonSettings | ConfigLoggingSettings | ConfigCleanupSettings | ConfigTelemetrySettings | ConfigFeatureSettings | ConfigNotificationSettings | . | Profile Workload Policies . | SafetySettings | ProfileFlags | ResolvedFlags | Profile | . | Model Context Protocol (MCP) AI Tools . | Tool Parameter Specifications . | bisync_copy_item | bisync_create_crypt_remote | bisync_create_profile | bisync_create_remote | bisync_dedupe_by_hash | bisync_delete_item | bisync_delete_profile | bisync_delete_remote | bisync_explore_path | bisync_get_logs | bisync_get_status | bisync_get_sync_history | bisync_hasher_command | bisync_inspect_conflict_session | bisync_list_profiles | bisync_list_providers | bisync_list_remotes | bisync_list_review_backups | bisync_mkdir | bisync_move_item | bisync_preview_file | bisync_purge_dir | bisync_resolve_review | bisync_restore_review_backup | bisync_rollback_profile | bisync_simulate_filters | bisync_trigger_sync | bisync_update_profile | bisync_validate_flags | bisync_verify_integrity | . | . | . ",
     "url": "/bisync-hub/technical-reference.html#table-of-contents",
     
     "relUrl": "/technical-reference.html#table-of-contents"
-  },"111": {
+  },"118": {
+    "doc": "Technical Reference",
+    "title": "How Configuration Works &amp; Common Gotchas",
+    "content": "Settings resolve in four layers — later layers override earlier ones: . flowchart LR G[\"bisync.env&lt;br/&gt;GlobalDefaults\"] --&gt; P[\"Profile.flags&lt;br/&gt;(nil = inherit)\"] --&gt; E[\"ExecutionOverrides&lt;br/&gt;(--dry-run / --resync / --force)\"] --&gt; R[\"ResolvedFlags&lt;br/&gt;(Executed Command)\"] . ",
+    "url": "/bisync-hub/technical-reference.html#how-configuration-works--common-gotchas",
+    
+    "relUrl": "/technical-reference.html#how-configuration-works--common-gotchas"
+  },"119": {
+    "doc": "Technical Reference",
+    "title": "Minimal bisync.env Starter",
+    "content": "# Required on Docker (entrypoint defaults to /data); leave commented on bare metal # ALLOWED_LOCAL_ROOTS=/data # Abort sync if pending deletions exceed this percentage (0–100) GLOBAL_MAX_DELETE=10 # Require RCLONE_TEST canary files on both sides before mutating data CANARY_VALIDATION=true # Restrict MCP AI server to read-only inspection tools MCP_READ_ONLY=false . ",
+    "url": "/bisync-hub/technical-reference.html#minimal-bisyncenv-starter",
+    
+    "relUrl": "/technical-reference.html#minimal-bisyncenv-starter"
+  },"120": {
+    "doc": "Technical Reference",
+    "title": "Common Gotchas",
+    "content": ". | ALLOWED_LOCAL_ROOTS on bare metal vs Docker: Leave it commented out on bare-metal workstations unless you want to restrict local paths to specific parent directories. In Docker, the container defaults to /data so local binds stay jailed inside the mounted volume. | max_delete is a percentage, not a file count: Setting GLOBAL_MAX_DELETE=10 aborts a sync if more than 10% of files would be deleted — not 10 files. On small folders (e.g., 5 files), deleting 1 file is 20% and triggers the safeguard. | ProfileFlags uses nil for inheritance: In JSON profiles, omitting a pointer field (or setting it to null) inherits GlobalDefaults. Setting an explicit value (false, 0) overrides the global default. | review_mode vs max_delete: max_delete is a hard safety abort threshold; review_mode (deletions, conflicts, all) pauses the sync for interactive diff approval before mutations execute. | ResolvedFlags is read-only: It represents the effective runtime payload compiled right before executing rclone bisync — you configure GlobalDefaults and ProfileFlags, not ResolvedFlags. | . ",
+    "url": "/bisync-hub/technical-reference.html#common-gotchas",
+    
+    "relUrl": "/technical-reference.html#common-gotchas"
+  },"121": {
     "doc": "Technical Reference",
     "title": "Global System Configuration",
     "content": "Global settings define defaults and engine behavior across all synchronization workloads. ",
     "url": "/bisync-hub/technical-reference.html#global-system-configuration",
     
     "relUrl": "/technical-reference.html#global-system-configuration"
-  },"112": {
+  },"122": {
     "doc": "Technical Reference",
     "title": "GlobalDefaults",
     "content": "GlobalDefaults represents baseline operational settings applied across all profiles. | Setting Key | Type | Description | . | max_delete | int | Safety deletion threshold percentage (0–100%). Aborts sync if pending deletions exceed this ratio. | . | canary_validation | bool | Verifies presence of RCLONE_TEST canary token files before proceeding. | . | conflict_resolve | string | Heuristic resolution mode: path1, path2, newer, older, larger, smaller. | . | compare_mode | string | Divergence detection: size,modtime, size,modtime,checksum, checksum, modtime. | . | remove_empty_dirs | bool | Cleans empty directories on target after file deletions. | . | create_empty_dirs | bool | Replicates empty directory trees between replicas. | . | lock_explorer_remote | bool | Restricts browser file explorer to profile root directory paths. | . | custom_flags | string | Raw CLI flags appended to Rclone bisync subprocess executions. | . | default_local_path | string | Suggested default base directory when creating local replica endpoints. | . | default_remote_path | string | Suggested default remote bucket or folder for new profiles. | . ",
     "url": "/bisync-hub/technical-reference.html#globaldefaults",
     
     "relUrl": "/technical-reference.html#globaldefaults"
-  },"113": {
+  },"123": {
     "doc": "Technical Reference",
     "title": "ConfigDaemonSettings",
-    "content": "ConfigDaemonSettings represents daemon scheduling, timeout, and backoff settings. | Setting Key | Type | Description | . | job_poll_initial_sleep_sec | float64 | - | . | job_poll_max_sleep_sec | float64 | - | . | job_poll_backoff_multiplier | float64 | - | . | job_timeout_seconds | int | - | . | lock_stale_timeout_seconds | int | - | . | rate_limit_backoff_hours | float64 | - | . | rate_limit_retry_after_backoff | bool | - | . | check_stale_locks | bool | - | . | min_free_space_gb | float64 | - | . | preflight_remote_probe | bool | - | . ",
+    "content": "ConfigDaemonSettings represents daemon scheduling, timeout, and backoff settings. | Setting Key | Type | Description | . | job_poll_initial_sleep_sec | float64 | Initial interval (seconds) between async rclone RC job status polls. | . | job_poll_max_sleep_sec | float64 | Maximum poll interval (seconds) after exponential backoff. | . | job_poll_backoff_multiplier | float64 | Multiplier applied to poll sleep interval on each retry. | . | job_timeout_seconds | int | Hard timeout (seconds) before an in-flight sync job is aborted. | . | lock_stale_timeout_seconds | int | Age (seconds) after which an orphaned sync lock may be reclaimed. | . | rate_limit_backoff_hours | float64 | Cooldown window (hours) after hitting provider HTTP 429 rate limits. | . | rate_limit_retry_after_backoff | bool | Honor Retry-After headers from cloud providers when backing off. | . | check_stale_locks | bool | Inspect and clear orphaned lock files prior to launching a sync. | . | min_free_space_gb | float64 | Minimum free local disk space (GB) required before starting a sync. | . | preflight_remote_probe | bool | Probe remote reachability before executing dry-run or sync jobs. | . ",
     "url": "/bisync-hub/technical-reference.html#configdaemonsettings",
     
     "relUrl": "/technical-reference.html#configdaemonsettings"
-  },"114": {
+  },"124": {
     "doc": "Technical Reference",
     "title": "ConfigLoggingSettings",
-    "content": "ConfigLoggingSettings represents log file size and backup retention. | Setting Key | Type | Description | . | max_log_size_mb | int | - | . | log_backup_count | int | - | . ",
+    "content": "ConfigLoggingSettings represents log file size and backup retention. | Setting Key | Type | Description | . | max_log_size_mb | int | Maximum log file size (MB) before rotation occurs. | . | log_backup_count | int | Number of rotated log archive files to retain on disk. | . ",
     "url": "/bisync-hub/technical-reference.html#configloggingsettings",
     
     "relUrl": "/technical-reference.html#configloggingsettings"
-  },"115": {
+  },"125": {
     "doc": "Technical Reference",
     "title": "ConfigCleanupSettings",
-    "content": "ConfigCleanupSettings represents post-sync file cleanup globs. | Setting Key | Type | Description | . | files_to_cleanup | string | - | . ",
+    "content": "ConfigCleanupSettings represents post-sync file cleanup globs. | Setting Key | Type | Description | . | files_to_cleanup | string | Comma-separated glob patterns removed after a successful sync. | . ",
     "url": "/bisync-hub/technical-reference.html#configcleanupsettings",
     
     "relUrl": "/technical-reference.html#configcleanupsettings"
-  },"116": {
+  },"126": {
     "doc": "Technical Reference",
     "title": "ConfigTelemetrySettings",
-    "content": "ConfigTelemetrySettings represents telemetry and metrics collection settings. | Setting Key | Type | Description | . | enable_metrics | bool | - | . | metrics_max_entries | int | - | . | metrics_max_backups | int | - | . ",
+    "content": "ConfigTelemetrySettings represents telemetry and metrics collection settings. | Setting Key | Type | Description | . | enable_metrics | bool | Enable recording sync duration, transfer, and status metrics locally. | . | metrics_max_entries | int | Maximum metric records kept in the active telemetry file before rotation. | . | metrics_max_backups | int | Number of rotated metrics backup files retained on disk. | . ",
     "url": "/bisync-hub/technical-reference.html#configtelemetrysettings",
     
     "relUrl": "/technical-reference.html#configtelemetrysettings"
-  },"117": {
+  },"127": {
     "doc": "Technical Reference",
     "title": "ConfigFeatureSettings",
-    "content": "ConfigFeatureSettings represents subsystem feature flags and debug toggles. | Setting Key | Type | Description | . | debug_mode | bool | - | . | mcp_read_only | bool | - | . | stale_lock_detection | bool | - | . | rate_limit_backoff | bool | - | . | daemon_health_check | bool | - | . | metrics_collection | bool | - | . | smart_notifications | bool | - | . | webhook_alerts | bool | - | . ",
+    "content": "ConfigFeatureSettings represents subsystem feature flags and debug toggles. | Setting Key | Type | Description | . | debug_mode | bool | Enable verbose diagnostic logging (secrets remain redacted). | . | mcp_read_only | bool | Restrict the MCP server to read-only inspection tools only. | . | stale_lock_detection | bool | Enable automatic detection of stale lock files left by crashed runs. | . | rate_limit_backoff | bool | Pause scheduled runs automatically after HTTP 429 rate-limit errors. | . | daemon_health_check | bool | Run periodic health probes against the managed rclone RC daemon. | . | metrics_collection | bool | Collect runtime telemetry series for dashboard charts. | . | smart_notifications | bool | Throttle duplicate alerts using success/error repeat intervals. | . | webhook_alerts | bool | Dispatch alert payloads to configured webhook endpoints. | . ",
     "url": "/bisync-hub/technical-reference.html#configfeaturesettings",
     
     "relUrl": "/technical-reference.html#configfeaturesettings"
-  },"118": {
+  },"128": {
     "doc": "Technical Reference",
     "title": "ConfigNotificationSettings",
-    "content": "ConfigNotificationSettings represents external alerting webhook endpoints and throttling. | Setting Key | Type | Description | . | app_name | string | - | . | success_interval_min | float64 | - | . | error_repeat_hours | float64 | - | . | webhook_url | string | - | . | webhook_timeout_sec | int | - | . | webhook_mode | string | - | . | webhook_urls | string | - | . | webhook_tag | string | - | . | webhook_format | string | - | . | webhook_headers | string | - | . | webhook_template | string | - | . | watchdog_ping_url | string | - | . | watchdog_timeout_sec | int | - | . ",
+    "content": "ConfigNotificationSettings represents external alerting webhook endpoints and throttling. | Setting Key | Type | Description | . | app_name | string | Display label included in outbound webhook notifications. | . | success_interval_min | float64 | Minimum minutes between repeated success notifications. | . | error_repeat_hours | float64 | Minimum hours before repeating the same failure alert. | . | webhook_url | string | Primary HTTP/HTTPS webhook endpoint for alert delivery. | . | webhook_timeout_sec | int | HTTP request timeout (seconds) for webhook delivery. | . | webhook_mode | string | Delivery mode (e.g. single endpoint or multi-URL fan-out). | . | webhook_urls | string | Comma- or newline-separated webhook URLs for multi-target delivery. | . | webhook_tag | string | Optional tag or channel label attached to webhook payloads. | . | webhook_format | string | Payload format preset (e.g. generic JSON, Discord, Slack, ntfy). | . | webhook_headers | string | Optional custom HTTP headers (key:value pairs, secrets redacted). | . | webhook_template | string | Optional Go text/template body override for custom webhooks. | . | watchdog_ping_url | string | Dead-man’s-switch heartbeat URL pinged after healthy sync runs. | . | watchdog_timeout_sec | int | HTTP request timeout (seconds) for watchdog heartbeat pings. | . ",
     "url": "/bisync-hub/technical-reference.html#confignotificationsettings",
     
     "relUrl": "/technical-reference.html#confignotificationsettings"
-  },"119": {
+  },"129": {
     "doc": "Technical Reference",
     "title": "Profile Workload Policies",
     "content": "Profile models govern path mappings, schedules, flag overrides, and failure thresholds. ",
     "url": "/bisync-hub/technical-reference.html#profile-workload-policies",
     
     "relUrl": "/technical-reference.html#profile-workload-policies"
-  },"120": {
+  },"130": {
     "doc": "Technical Reference",
     "title": "SafetySettings",
-    "content": "SafetySettings defines thresholds that trigger safeguards. | Property Key | Type | Description | . | delete_threshold_pct | float64 | e.g. 10.0 for 10% | . | failure_threshold | int | e.g. 3 consecutive failures | . | canary_validation | bool | - | . | deep_verify_after_sync | bool | - | . ",
+    "content": "SafetySettings defines thresholds that trigger safeguards. | Property Key | Type | Description | . | delete_threshold_pct | float64 | Deletion percentage limit (e.g. 10.0 = 10%) that triggers review or abort. | . | failure_threshold | int | Consecutive failures (e.g. 3) before alerting or pausing scheduled runs. | . | canary_validation | bool | Require RCLONE_TEST canary files on both sides before mutating data. | . | deep_verify_after_sync | bool | Run parity / cryptcheck verification after each successful sync. | . ",
     "url": "/bisync-hub/technical-reference.html#safetysettings",
     
     "relUrl": "/technical-reference.html#safetysettings"
-  },"121": {
+  },"131": {
     "doc": "Technical Reference",
     "title": "ProfileFlags",
-    "content": "ProfileFlags defines profile-level operational flag overrides. Pointer fields represent explicit overrides; nil indicates inheritance from GlobalDefaults. | Property Key | Type | Description | . | conflict_resolve | *string | - | . | max_delete | *MaxDeleteValue | - | . | canary_validation | *bool | - | . | compare_mode | *string | - | . | remove_empty_dirs | *bool | - | . | create_empty_dirs | *bool | - | . | filters_file_path | string | - | . | custom_flags | string | - | . | provider_options | ProviderOptionsMap | - | . ",
+    "content": "ProfileFlags defines profile-level operational flag overrides. Pointer fields represent explicit overrides; nil indicates inheritance from GlobalDefaults. | Property Key | Type | Description | . | conflict_resolve | *string | Override conflict resolution: path1, path2, newer, older, larger, smaller. | . | max_delete | *MaxDeleteValue | Override global max deletion percentage (0–100%). | . | canary_validation | *bool | Override global RCLONE_TEST canary check setting. | . | compare_mode | *string | Override comparison mode: size,modtime, checksum, modtime, or combined. | . | remove_empty_dirs | *bool | Override whether empty directories are pruned after deletions. | . | create_empty_dirs | *bool | Override whether empty directory trees are replicated. | . | filters_file_path | string | Path to an rclone –filters-file applied to this profile. | . | custom_flags | string | Extra validated rclone bisync flags appended for this profile. | . | provider_options | ProviderOptionsMap | Backend-specific rclone flags scoped to this profile. | . ",
     "url": "/bisync-hub/technical-reference.html#profileflags",
     
     "relUrl": "/technical-reference.html#profileflags"
-  },"122": {
+  },"132": {
     "doc": "Technical Reference",
     "title": "ResolvedFlags",
-    "content": "ResolvedFlags represents effective execution settings after evaluating overrides and globals. | Property Key | Type | Description | . | dry_run | bool | - | . | resync | bool | - | . | force | bool | - | . | conflict_resolve | string | - | . | max_delete | MaxDeleteValue | - | . | canary_validation | bool | - | . | compare_mode | string | - | . | remove_empty_dirs | bool | - | . | create_empty_dirs | bool | - | . | exclude_patterns | []string | - | . | filters_file_path | string | - | . | custom_flags | string | - | . | provider_options | map[string]string | - | . ",
+    "content": "ResolvedFlags represents effective execution settings after evaluating overrides and globals. | Property Key | Type | Description | . | dry_run | bool | Effective dry-run state (no mutations when true). | . | resync | bool | Effective –resync flag for baseline rebuilds. | . | force | bool | Effective –force flag (bypasses safety stops for one run). | . | conflict_resolve | string | Effective conflict resolution strategy. | . | max_delete | MaxDeleteValue | Effective deletion percentage cap. | . | canary_validation | bool | Effective canary validation requirement. | . | compare_mode | string | Effective divergence comparison mode. | . | remove_empty_dirs | bool | Effective empty directory pruning flag. | . | create_empty_dirs | bool | Effective empty directory creation flag. | . | exclude_patterns | []string | Combined exclude glob patterns passed to rclone. | . | filters_file_path | string | Active rclone filters file path, if configured. | . | custom_flags | string | Effective extra CLI flags appended to bisync. | . | provider_options | map[string]string | Effective backend-specific rclone options. | . ",
     "url": "/bisync-hub/technical-reference.html#resolvedflags",
     
     "relUrl": "/technical-reference.html#resolvedflags"
-  },"123": {
+  },"133": {
     "doc": "Technical Reference",
     "title": "Profile",
-    "content": "Profile represents a managed synchronization workload. | Property Key | Type | Description | . | id | string | - | . | name | string | - | . | description | string | - | . | enabled | bool | - | . | archived | bool | - | . | remote | string | - | . | remote_path | string | - | . | local_path | string | - | . | schedule | string | e.g. “15m”, “1h”, “daily”, “manual” | . | review_mode | ReviewMode | - | . | notification_pref | NotificationPreference | - | . | safety | SafetySettings | - | . | flags | ProfileFlags | - | . | exclude_patterns | []string | - | . | tags | []string | - | . | version | int | - | . | created_at | time.Time | - | . | updated_at | time.Time | - | . | state | OperationalState | - | . ",
+    "content": "Profile represents a managed synchronization workload. | Property Key | Type | Description | . | id | string | Stable unique profile identifier. | . | name | string | Human-readable display name shown in the dashboard. | . | description | string | Optional operator notes describing this sync pair. | . | enabled | bool | Whether scheduled execution is active for this profile. | . | archived | bool | Soft-archived profiles are hidden from active fleet views. | . | remote | string | Configured rclone remote name (e.g. gdrive) or local. | . | remote_path | string | Optional subdirectory or bucket path inside the remote. | . | local_path | string | Local filesystem root directory for this replica. | . | schedule | string | Sync interval preset (e.g. 15m, 1h, daily, manual). | . | review_mode | ReviewMode | Interactive review gate: disabled, deletions, conflicts, or all. | . | notification_pref | NotificationPreference | Alert preference: all, failures-only, review-required, disabled. | . | safety | SafetySettings | Per-profile canary, deletion, and failure thresholds. | . | flags | ProfileFlags | Optional overrides inheriting from GlobalDefaults when nil. | . | exclude_patterns | []string | Glob patterns excluded from synchronization. | . | tags | []string | Optional labels for filtering and grouping profiles. | . | version | int | Monotonic version counter incremented on each save for rollback. | . | created_at | time.Time | Timestamp when the profile was first created. | . | updated_at | time.Time | Timestamp of the most recent configuration update. | . | state | OperationalState | Read-only runtime status, next sync time, and failure count. | . ",
     "url": "/bisync-hub/technical-reference.html#profile",
     
     "relUrl": "/technical-reference.html#profile"
-  },"124": {
+  },"134": {
     "doc": "Technical Reference",
     "title": "Model Context Protocol (MCP) AI Tools",
-    "content": "Bisync Hub exposes native operational tools for AI agents (Claude, Cursor, Cline): . | Tool Identifier | Blast-Radius Guard | Description | . | bisync_copy_item | Jail-Confined | Copy a file or directory between remote and local storage targets | . | bisync_create_crypt_remote | Read-Only | Wrap an existing remote with client-side Crypt encryption overlay | . | bisync_create_profile | Read-Only | Create a new bidirectional synchronization profile with path validation | . | bisync_create_remote | Read-Only | Provision a new Rclone remote target with optional automated sync profile provisioning bridge | . | bisync_dedupe_by_hash | SHA-256 Ticket | Execute Rclone deduplication on a remote or profile path | . | bisync_delete_item | SHA-256 Ticket | Safely delete a file or directory with canary protection and confirmation safeguards | . | bisync_delete_profile | SHA-256 Ticket | Permanently delete a sync profile with confirmation token protection | . | bisync_delete_remote | SHA-256 Ticket | Delete an existing Rclone remote with blast-radius protection and profile-link safeguards | . | bisync_explore_path | Jail-Confined | Safely explore files and directories under a configured profile or local path with jail containment | . | bisync_get_logs | Read-Only | Retrieve recent bisync execution logs with tail limit, severity level, profile, and run ID filtering | . | bisync_get_status | Read-Only | Get compact system health summary (status, active syncs, daemon health, canary status) | . | bisync_get_sync_history | Read-Only | Query historical sync execution records and audit ledger | . | bisync_hasher_command | Read-Only | Execute Hasher cache maintenance command (dump, fulldump, drop, import, stickyimport) | . | bisync_inspect_conflict_session | Read-Only | Retrieve pending conflict review session details, file differences, and candidate resolutions | . | bisync_list_profiles | Read-Only | List all configured bisync profiles with current status, schedules, and path mappings | . | bisync_list_providers | Read-Only | List supported Rclone cloud and object storage providers categorized by type | . | bisync_list_remotes | Read-Only | List configured Rclone remotes, their storage types, and connectivity status | . | bisync_list_review_backups | Read-Only | List local and remote .review_backups snapshot entries along with retention and conflict policy metadata | . | bisync_mkdir | Read-Only | Create a directory under local or remote workspace path | . | bisync_move_item | Jail-Confined | Move or rename a file or directory between remote and local storage targets | . | bisync_preview_file | Read-Only | Inspect safe text or image preview metadata for a file under remote or local path | . | bisync_purge_dir | SHA-256 Ticket | Recursively delete a directory and all contents with high blast-radius safeguards | . | bisync_resolve_review | SHA-256 Ticket | Stage or apply conflict resolution decisions on a review session | . | bisync_restore_review_backup | SHA-256 Ticket | Safely restore a single backed-up file from local or remote .review_backups (two-phase confirmation required) | . | bisync_rollback_profile | SHA-256 Ticket | Roll back a sync profile to a previous version snapshot from configuration history | . | bisync_simulate_filters | Read-Only | Simulate Rclone filter and exclude rules against local directory or remote tree to preview matched items | . | bisync_trigger_sync | SHA-256 Ticket | Trigger synchronization on a profile with blast-radius protection and dry-run safety | . | bisync_update_profile | Read-Only | Update configuration settings on an existing sync profile | . | bisync_validate_flags | Read-Only | Validate CLI flags and preview compiled Rclone bisync parameters and engine config | . | bisync_verify_integrity | Read-Only | Initiate or inspect deep parity and cryptcheck verification between local and remote storage for a profile | . ",
+    "content": "Bisync Hub exposes 30 native operational tools for AI agents (Claude, Cursor, Cline): . | Tool Identifier | Guard | Description | . | bisync_copy_item | Jail-Confined | Copy a file or directory between remote and local storage targets | . | bisync_create_crypt_remote | Mutating | Wrap an existing remote with client-side Crypt encryption overlay | . | bisync_create_profile | Mutating | Create a new bidirectional synchronization profile with path validation | . | bisync_create_remote | Mutating | Provision a new Rclone remote target with optional automated sync profile provisioning bridge | . | bisync_dedupe_by_hash | Confirmation Ticket | Execute Rclone deduplication on a remote or profile path | . | bisync_delete_item | Confirmation Ticket | Safely delete a file or directory with canary protection and confirmation safeguards | . | bisync_delete_profile | Confirmation Ticket | Permanently delete a sync profile with confirmation token protection | . | bisync_delete_remote | Confirmation Ticket | Delete an existing Rclone remote with blast-radius protection and profile-link safeguards | . | bisync_explore_path | Jail-Confined | Safely explore files and directories under a configured profile or local path with jail containment | . | bisync_get_logs | Read-Only | Retrieve recent bisync execution logs with tail limit, severity level, profile, and run ID filtering | . | bisync_get_status | Read-Only | Get compact system health summary (status, active syncs, daemon health, canary status) | . | bisync_get_sync_history | Read-Only | Query historical sync execution records and audit ledger | . | bisync_hasher_command | Mutating | Execute Hasher cache maintenance command (dump, fulldump, drop, import, stickyimport) | . | bisync_inspect_conflict_session | Read-Only | Retrieve pending conflict review session details, file differences, and candidate resolutions | . | bisync_list_profiles | Read-Only | List all configured bisync profiles with current status, schedules, and path mappings | . | bisync_list_providers | Read-Only | List supported Rclone cloud and object storage providers categorized by type | . | bisync_list_remotes | Read-Only | List configured Rclone remotes, their storage types, and connectivity status | . | bisync_list_review_backups | Read-Only | List local and remote .review_backups snapshot entries along with retention and conflict policy metadata | . | bisync_mkdir | Mutating | Create a directory under local or remote workspace path | . | bisync_move_item | Jail-Confined | Move or rename a file or directory between remote and local storage targets | . | bisync_preview_file | Read-Only | Inspect safe text or image preview metadata for a file under remote or local path | . | bisync_purge_dir | Confirmation Ticket | Recursively delete a directory and all contents with high blast-radius safeguards | . | bisync_resolve_review | Confirmation Ticket | Stage or apply conflict resolution decisions on a review session | . | bisync_restore_review_backup | Confirmation Ticket | Safely restore a single backed-up file from local or remote .review_backups (two-phase confirmation required) | . | bisync_rollback_profile | Confirmation Ticket | Roll back a sync profile to a previous version snapshot from configuration history | . | bisync_simulate_filters | Read-Only | Simulate Rclone filter and exclude rules against local directory or remote tree to preview matched items | . | bisync_trigger_sync | Confirmation Ticket | Trigger synchronization on a profile with blast-radius protection and dry-run safety | . | bisync_update_profile | Mutating | Update configuration settings on an existing sync profile | . | bisync_validate_flags | Read-Only | Validate CLI flags and preview compiled Rclone bisync parameters and engine config | . | bisync_verify_integrity | Read-Only | Initiate or inspect deep parity and cryptcheck verification between local and remote storage for a profile | . ",
     "url": "/bisync-hub/technical-reference.html#model-context-protocol-mcp-ai-tools",
     
     "relUrl": "/technical-reference.html#model-context-protocol-mcp-ai-tools"
-  },"125": {
+  },"135": {
     "doc": "Technical Reference",
     "title": "Tool Parameter Specifications",
     "content": "bisync_copy_item . | Parameter | Type | Required | Description | . | src_remote | string | Yes | Source remote name or ‘local’ | . | src_path | string | Yes | Source relative path | . | dst_remote | string | Yes | Destination remote name or ‘local’ | . | dst_path | string | Yes | Destination relative path | . | is_dir | boolean | No | True if copying a directory | . | profile_id | string | No | Optional profile ID to infer local jail root and excludes | . bisync_create_crypt_remote . | Parameter | Type | Required | Description | . | name | string | Yes | Unique name for the encrypted remote (alphanumeric, dash, underscore) | . | remote | string | Yes | Base remote target to wrap (e.g. ‘myremote:path’) | . | password | string | Yes | Primary encryption password | . | password2 | string | No | Optional secondary password / salt | . | filename_encryption | string | No | Filename encryption mode: ‘standard’, ‘obfuscate’, ‘off’ (default: ‘standard’) | . | create_profile | boolean | No | Whether to automatically create a linked sync profile | . | local_path | string | No | Local filesystem path if creating a linked profile | . | schedule | string | No | Sync schedule interval preset: ‘manual’, ‘15m’, ‘30m’, ‘1h’, ‘4h’, ‘daily’ (default: ‘manual’) | . bisync_create_profile . | Parameter | Type | Required | Description | . | name | string | Yes | Human-readable profile name | . | remote | string | Yes | Configured remote target name (or ‘local’, e.g. ‘drive’, ‘backup’) | . | local_path | string | Yes | Local filesystem directory path | . | remote_path | string | No | Optional remote subdirectory path | . | schedule | string | No | Sync schedule interval preset: ‘manual’, ‘15m’, ‘30m’, ‘1h’, ‘4h’, ‘daily’ (default: ‘manual’) | . | conflict_mode | string | No | Conflict resolution mode: ‘path1’, ‘path2’, ‘newer’, ‘older’, ‘larger’, ‘smaller’ | . | review_mode | string | No | Review mode for operations: ‘disabled’, ‘deletions’, ‘conflicts’, ‘all’ (default: ‘disabled’) | . | compare_mode | string | No | Comparison mode: ‘size,modtime’, ‘size,modtime,checksum’, ‘checksum’, ‘modtime’ | . | max_delete | number | No | Max allowable deletion percentage before triggering safety abort | . bisync_create_remote . | Parameter | Type | Required | Description | . | name | string | Yes | Unique name for the remote (alphanumeric, dash, underscore; colons stripped) | . | type | string | Yes | Provider backend type (e.g. s3, drive, b2, sftp) | . | create_profile | boolean | No | Whether to automatically create a linked sync profile | . | local_path | string | No | Local filesystem path if creating a linked profile | . | remote_subpath | string | No | Optional subdirectory path within the remote | . | profile_name | string | No | Optional display name for the linked profile | . | schedule | string | No | Sync schedule interval preset: ‘manual’, ‘15m’, ‘30m’, ‘1h’, ‘4h’, ‘daily’ (default: ‘manual’) | . bisync_dedupe_by_hash . | Parameter | Type | Required | Description | . | remote | string | Yes | Target remote or local path | . | path | string | No | Subdirectory path within the remote | . | mode | string | No | Deduplication resolution strategy: ‘list’, ‘oldest’, or ‘newest’ | . | by_hash | boolean | No | Find duplicates by cryptographic hash instead of name/size only | . | confirmation_token | string | No | Confirmation token required when mode != ‘list’ | . bisync_delete_item . | Parameter | Type | Required | Description | . | remote | string | Yes | Target remote name or ‘local’ | . | path | string | Yes | Relative path to delete | . | is_dir | boolean | No | True if deleting a directory | . | profile_id | string | No | Optional profile ID to infer local jail root | . | confirmation_token | string | No | Confirmation token required for deletion | . bisync_delete_profile . | Parameter | Type | Required | Description | . | profile_id | string | Yes | Profile ID to permanently delete | . | confirmation_token | string | No | Confirmation token required for profile deletion | . bisync_delete_remote . | Parameter | Type | Required | Description | . | name | string | Yes | Target remote name to delete | . | force | boolean | No | Force deletion even if active profiles reference this remote | . | confirmation_token | string | No | Confirmation token required for destructive remote deletion | . bisync_explore_path . | Parameter | Type | Required | Description | . | remote | string | Yes | Storage target, e.g. ‘local’ or ‘remote:’ | . | path | string | No | Relative path within the remote to explore | . | profile_id | string | No | Profile ID to infer local jail root from | . | limit | number | No | Max items to return (default: 50, max: 200) | . | offset | number | No | Item offset for pagination | . | filter | string | No | Optional substring to filter item names/paths | . bisync_get_logs . | Parameter | Type | Required | Description | . | limit | number | No | Number of recent log entries to retrieve (max 100) | . | level | string | No | Optional severity filter (e.g. ERROR, NOTICE, INFO, DEBUG) | . | profile_id | string | No | Optional profile ID filter to scope log output to a specific profile | . | run_id | string | No | Optional run ID filter to inspect logs for a specific sync execution | . bisync_get_status . | Parameter | Type | Required | Description | . | include_logs | boolean | No | Include recent bisync and daemon logs | . | include_config | boolean | No | Include sanitized runtime configuration | . | include_metrics | boolean | No | Include execution metrics timeseries | . bisync_get_sync_history . | Parameter | Type | Required | Description | . | profile_id | string | No | Optional profile ID to filter history | . | limit | number | No | Maximum number of records to return (default: 20, max: 100) | . | include_hashes | boolean | No | Include cryptographic prev_hash and hash fields | . bisync_hasher_command . | Parameter | Type | Required | Description | . | remote | string | Yes | Hasher remote target name | . | command | string | Yes | Hasher backend command: dump, fulldump, drop, import, stickyimport | . | args | string | No | Optional positional arguments or space-separated string (e.g. hash types) | . bisync_inspect_conflict_session . | Parameter | Type | Required | Description | . | session_id | string | No | Optional conflict session ID; returns active session if omitted | . | unresolved_only | boolean | No | Only return unresolved conflict and deletion candidates | . bisync_list_profiles . | Parameter | Type | Required | Description | . | include_archived | boolean | No | Include archived profiles | . bisync_list_providers . | Parameter | Type | Required | Description | . | category | string | No | Optional filter by category: cloud, object, protocol, virtual, other | . | popular_only | boolean | No | Filter to only popular providers (e.g., drive, onedrive, s3, b2, dropbox) | . | force_refresh | boolean | No | Bypass internal 5-minute cache and query rclone RC fresh | . bisync_list_remotes . | Parameter | Type | Required | Description | . | refresh | boolean | No | Force fresh probe of remote status | . bisync_list_review_backups . | Parameter | Type | Required | Description | . | profile_id | string | No | Optional profile ID to resolve local/remote paths and conflict policy | . bisync_mkdir . | Parameter | Type | Required | Description | . | remote | string | Yes | Target remote name or ‘local’ | . | path | string | Yes | Directory path to create | . | profile_id | string | No | Optional profile ID to infer local jail root | . bisync_move_item . | Parameter | Type | Required | Description | . | src_remote | string | Yes | Source remote name or ‘local’ | . | src_path | string | Yes | Source relative path | . | dst_remote | string | Yes | Destination remote name or ‘local’ | . | dst_path | string | Yes | Destination relative path | . | is_dir | boolean | No | True if moving a directory | . | profile_id | string | No | Optional profile ID to infer local jail root and excludes | . bisync_preview_file . | Parameter | Type | Required | Description | . | remote | string | Yes | Target remote name or ‘local’ | . | path | string | Yes | Relative file path to preview | . | profile_id | string | No | Optional profile ID to infer local jail root | . bisync_purge_dir . | Parameter | Type | Required | Description | . | remote | string | Yes | Target remote name or ‘local’ | . | path | string | Yes | Directory relative path to purge | . | profile_id | string | No | Optional profile ID to infer local jail root | . | confirmation_token | string | No | Confirmation token required for directory purge | . bisync_resolve_review . | Parameter | Type | Required | Description | . | session_id | string | No | Conflict review session ID (defaults to active session) | . | candidate_id | string | No | Optional specific candidate file ID to stage decision for | . | decision | string | Yes | Resolution decision: ‘keep-local’, ‘keep-remote’, ‘keep-both’, ‘accept-delete’, ‘restore-item’, ‘skip’, or ‘dismiss’ | . | execute | boolean | No | Apply and execute staged decisions to disk (requires confirmation) | . | confirmation_token | string | No | Confirmation token required when execute=true | . bisync_restore_review_backup . | Parameter | Type | Required | Description | . | session_id | string | Yes | Backup session ID containing the file | . | side | string | Yes | Backup side: ‘local’ or ‘remote’ | . | rel_path | string | Yes | Relative path of the file inside the backup session | . | target_path | string | No | Optional relative destination path (defaults to rel_path) | . | touch_mod_time | boolean | No | Touch local modification time to now after restore (recommended for conflict_resolve=newer) | . | mirror_to_both_sides | boolean | No | Mirror the restored file to both local and remote sides | . | profile_id | string | No | Optional profile ID to scope paths and audit record | . | confirmation_token | string | No | Confirmation token returned by previous invocation | . bisync_rollback_profile . | Parameter | Type | Required | Description | . | profile_id | string | Yes | Profile ID to roll back | . | version | number | Yes | Target historical version number to restore | . | confirmation_token | string | No | Confirmation token required for profile rollback | . bisync_simulate_filters . | Parameter | Type | Required | Description | . | profile_id | string | Yes | Target profile ID to test filters against | . | subpath | string | No | Optional subpath relative to profile root to limit scope | . | remote_side | boolean | No | Simulate against remote directory listing instead of local storage | . bisync_trigger_sync . | Parameter | Type | Required | Description | . | profile_id | string | Yes | Target profile ID | . | dry_run | boolean | No | Perform a dry-run without writing changes | . | resync | boolean | No | Force full resync (rebuilds bisync cache; requires confirmation) | . | force | boolean | No | Bypass lock checks and override conflict safety (requires confirmation) | . | confirmation_token | string | No | Confirmation token returned by previous invocation for high blast-radius operations | . bisync_update_profile . | Parameter | Type | Required | Description | . | profile_id | string | Yes | ID of the profile to update | . | name | string | No | Updated human-readable name | . | remote | string | No | Updated remote target name | . | local_path | string | No | Updated local directory path | . | remote_path | string | No | Updated remote subdirectory path | . | schedule | string | No | Updated sync schedule interval preset: ‘manual’, ‘15m’, ‘30m’, ‘1h’, ‘4h’, ‘daily’ | . | conflict_mode | string | No | Updated conflict resolution mode: ‘path1’, ‘path2’, ‘newer’, ‘older’, ‘larger’, ‘smaller’ | . | review_mode | string | No | Updated review mode: ‘disabled’, ‘deletions’, ‘conflicts’, ‘all’ | . | compare_mode | string | No | Updated comparison mode: ‘size,modtime’, ‘size,modtime,checksum’, ‘checksum’, ‘modtime’ | . | max_delete | number | No | Updated max delete percentage threshold | . | enabled | boolean | No | Enable or disable scheduled execution | . bisync_validate_flags . | Parameter | Type | Required | Description | . | flags | string | No | CLI flags to compile and validate (space-separated string or array) | . | profile_id | string | No | Optional profile ID to compile and validate its effective configured flags | . bisync_verify_integrity . | Parameter | Type | Required | Description | . | profile_id | string | Yes | Target profile ID | . | action | string | No | Verification action: ‘start’ to launch check or ‘status’ to retrieve latest results | . | download | boolean | No | Download file data for hash calculation when remote lacks native hash support | . | one_way | boolean | No | Check only local-to-remote direction | . | force | boolean | No | Force verification even if safety checks or frequency thresholds apply | . ",
     "url": "/bisync-hub/technical-reference.html#tool-parameter-specifications",
     
     "relUrl": "/technical-reference.html#tool-parameter-specifications"
-  },"126": {
+  },"136": {
     "doc": "Technical Reference",
     "title": "Technical Reference",
     "content": " ",
