@@ -33,10 +33,11 @@ When both Path1 and Path2 report modifications to the same file path, the engine
 
 The engine aggregates individual analyzer scores into a unified **Confidence Index (0% - 100%)**:
 
-```text
-Score >= 85%  ──► [ HIGH CONFIDENCE ]   ──► Auto-resolve in favor of dominant replica
-60% - 84%     ──► [ MEDIUM CONFIDENCE ] ──► Auto-resolve; backup displaced candidate to .bisync_backup/
-Score < 60%   ──► [ LOW CONFIDENCE ]    ──► QUARANTINE: Preserve in .bisync_quarantine/ & prompt Operator
+```mermaid
+flowchart LR
+  C["Confidence Score<br/>0% – 100%"] -->|"≥ 85%"| H["HIGH CONFIDENCE<br/>Auto-resolve dominant replica"]
+  C -->|"60% – 84%"| M["MEDIUM CONFIDENCE<br/>Auto-resolve & backup loser<br/>to .bisync_backup/"]
+  C -->|"< 60%"| L["LOW CONFIDENCE<br/>Quarantine to .bisync_quarantine/<br/>& prompt operator"]
 ```
 
 ### Safety Features

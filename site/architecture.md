@@ -18,14 +18,10 @@ Bisync Hub is built on the assumption that networks drop, cloud APIs return unex
 ## 1. Safety & Isolation Boundaries
 
 ### Filesystem Path Confinement Jails
-Local file browsing and sync operations enforce strict root containment so relative traversal (`../`) or escape paths cannot step outside configured directories:
+Local file browsing and sync operations enforce strict root containment so relative traversal (`../`) or symlink escapes cannot step outside configured directories:
 
-```go
-relPath, err := filepath.Rel(jailRoot, targetPath)
-if err != nil || strings.HasPrefix(relPath, "..") || strings.HasPrefix(relPath, "/") {
-    return ErrPathTraversalViolation
-}
-```
+* **`os.OpenRoot` &amp; `filepath.Rel` Enforcement:** Symlink resolution and path traversal checks validate every path against the jail root before access.
+* **Docker &amp; Bare-Metal Allowlist:** `ALLOWED_LOCAL_ROOTS` restricts local browsing and ad-hoc transfers when set (Docker defaults to `/data`; bare-metal installs leave it unset outside protected control-plane directories).
 
 Any boundary violation is rejected immediately and recorded in the audit ledger.
 
@@ -38,8 +34,8 @@ Inputs, configuration payloads, error messages, and logs pass through recursive 
 ### MCP Confirmation Ticket Gating
 AI agents connecting over Model Context Protocol (`stdio` or embedded `SSE`) cannot trigger destructive operations (`trigger_sync` with `resync`/`force`, `resolve_review`, `dedupe_by_hash`) without passing a two-step confirmation flow:
 
-* **Parameter Fingerprinting:** Tickets bind to `SHA256(canonical(params))`—any change to flags or arguments invalidates the ticket.
-* **Short TTL & Read-Only Mode:** Tickets expire automatically after 5 minutes, and launching with `MCP_READ_ONLY=true` disables mutating tool registration completely.
+* **Exact Parameter Binding:** `TicketManager` (`internal/core/security/ticket.go`) issues a random 16-byte `crypto/rand` hex ID bound to the exact `action`, `target`, and `params` map—any change to arguments invalidates the ticket, and consuming a ticket removes it atomically (single-use).
+* **Short TTL &amp; Read-Only Mode:** Tickets expire automatically after 5 minutes by default, and launching with `MCP_READ_ONLY=true` disables mutating tool registration completely.
 
 ---
 
@@ -48,7 +44,22 @@ AI agents connecting over Model Context Protocol (`stdio` or embedded `SSE`) can
 ### Finite State Machine (FSM) & Queue Orchestrator
 Workload execution is governed by an explicit state machine rather than ad-hoc shell scripts:
 
-`idle` → `validating` → `running` → `review_required` / `completed` / `failed` / `aborted`
+```mermaid
+stateDiagram-v2
+  [*] --> idle
+  idle --> validating
+  validating --> running
+  validating --> failed
+  running --> review_required : threshold breached
+  running --> completed
+  running --> failed
+  running --> aborted : cancelled
+  review_required --> running : approved
+  review_required --> aborted : rejected
+  completed --> idle
+  failed --> idle
+  aborted --> idle
+```
 
 * **Invalid Transition Guarding:** Disallowed state transitions are rejected at the engine level.
 * **Concurrency & Cancellation:** A bounded queue orchestrator prevents per-profile lock collisions while context cancellation cleanly stops active subprocesses and restores canary state on abort.

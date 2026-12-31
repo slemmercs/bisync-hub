@@ -14,7 +14,7 @@ has_toc: true
 
 <div class="hero-badges">
   <span class="badge-online">● Source AST Synchronized</span>
-  <span class="badge-indigo">Go 1.24+</span>
+  <span class="badge-indigo">Go 1.26</span>
   <span class="badge-indigo">Zero Drift CI Guaranteed</span>
 </div>
 

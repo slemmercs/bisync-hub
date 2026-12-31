@@ -10,7 +10,7 @@ nav_order: 3
 <span class="badge-online">● Shipped & Active</span>
 
 {: .note }
-> **Core Safety Tenets**: Pre-execution canary protection (`RCLONE_TEST`), path confinement filesystem jails, and pre-mutation deletion quotas (`SAFETY_MAX_DELETE_COUNT`, `SAFETY_MAX_DELETE_RATIO`) are fully active in the core engine. Dynamic in-dashboard parameter configuration is tracked on the [Roadmap]({% link roadmap.md %}).
+> **Core Safety Tenets**: Pre-execution canary protection (`RCLONE_TEST`), `os.OpenRoot` path confinement jails, and pre-mutation deletion quotas (`GLOBAL_MAX_DELETE`, per-profile `delete_threshold_pct`) are fully active in the core engine. Dynamic in-dashboard parameter configuration is tracked on the [Roadmap]({% link roadmap.md %}).
 
 Automated tools must know when to stop. Running bidirectional synchronization when a network share is unmounted, when a cloud provider returns HTTP 429 rate limits, or when a disk is failing will corrupt sync state and trigger cascading deletions.
 
@@ -27,19 +27,19 @@ Before invoking any sync or check command, Bisync Hub checks environmental invar
   - Requires a known marker file to exist on both local and remote mount roots.
   - If a network volume unmounts or cloud sync token expires, the canary file disappears. The engine detects this and aborts instantly, preventing the empty directory from being treated as a mass deletion.
 - **Path Confinement (Filesystem Jail)**:
-  - All local file manipulations are strictly validated with `filepath.Rel` and prefix checks to ensure zero path traversal escapes outside designated sync roots.
+  - All local file manipulations enforce strict root containment using `filepath.Rel` checks and `os.OpenRoot` symlink confinement to block path traversal escapes outside designated sync roots. Set `ALLOWED_LOCAL_ROOTS` to restrict allowed local roots (Docker defaults to `/data`).
 - **Advisory POSIX Locking (`flock`)**:
   - Prevents overlapping sync jobs from corrupting local metadata or triggering race conditions across systemd timers or manual CLI runs.
 
 ### 2. Pre-Mutation Circuit Breakers
 During sync execution, incoming mutation requests pass through configurable circuit breakers:
 
-```yaml
-# bisync.env safety settings
-SAFETY_MAX_DELETE_COUNT=25       # Hard limit on total file removals per run
-SAFETY_MAX_DELETE_RATIO=0.10     # Maximum 10% of total files may be deleted
-SAFETY_ENABLE_CANARY=true        # Canary file mandatory on both remotes
-SAFETY_RATE_LIMIT_BACKOFF=true   # Exponential backoff on provider HTTP 429
+```env
+# bisync.env global safety defaults
+GLOBAL_MAX_DELETE=50               # Integer count or percentage (e.g. 10%)
+GLOBAL_CANARY_VALIDATION=true      # Require RCLONE_TEST marker on both roots
+RATE_LIMIT_BACKOFF_HOURS=1         # Backoff window on provider HTTP 429
+RATE_LIMIT_RETRY_AFTER_BACKOFF=true
 ```
 
 ### 3. Automatic Backoff & Quarantine
