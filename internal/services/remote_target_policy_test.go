@@ -160,4 +160,3 @@ func TestWrapRemoteInCryptAndHasher_RejectsUnsafeTargets(t *testing.T) {
 		}
 	}
 }
-
