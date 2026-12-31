@@ -39,10 +39,21 @@ func runRemoteOpsSuite(call toolCaller, baseRemote string) error {
 	const tempRemote = "mcpsmoke_rem"
 	const tempCrypt = "mcpsmoke_crypt"
 
-	// 1. Create a temporary local remote.
+	// 1a. Verify SEC-01: creating remotes of type "local" must be rejected.
+	if _, isErr, err := call("bisync_create_remote", map[string]any{
+		"name": tempRemote + "_local",
+		"type": "local",
+	}); err != nil {
+		return err
+	} else if !isErr {
+		_ = deleteRemoteConfirmed(call, tempRemote+"_local")
+		return fmt.Errorf("expected bisync_create_remote(type=local) to be rejected by target policy")
+	}
+
+	// 1b. Create a temporary in-memory remote (non-local, zero credentials).
 	crText, isErr, err := call("bisync_create_remote", map[string]any{
 		"name": tempRemote,
-		"type": "local",
+		"type": "memory",
 	})
 	if err != nil {
 		return err
