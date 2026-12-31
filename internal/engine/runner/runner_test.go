@@ -854,6 +854,58 @@ func TestSyncRunner_TransferredFilesDaemonLogFallback(t *testing.T) {
 	}
 }
 
+func TestSyncRunner_DaemonLogFallbackFiltersStaleJSONEntries(t *testing.T) {
+	// Arrange: mirror real rclone-daemon.log JSON lines across two runs.
+	tmpDir := t.TempDir()
+	logPath := filepath.Join(tmpDir, "bisync.log")
+	daemonLog := filepath.Join(tmpDir, "rclone-daemon.log")
+
+	runStart := time.Date(2026, 12, 31, 19, 59, 19, 0, time.FixedZone("CET", 3600))
+	rawDaemon := strings.Join([]string{
+		`{"time":"2026-12-31T19:59:01.301144282+01:00","level":"info","msg":"Copied (new)","object":"RCLONE_TEST"}`,
+		`{"time":"2026-12-31T19:59:02.063497253+01:00","level":"info","msg":"Copied (new)","object":"nested/data.csv"}`,
+		`{"time":"2026-12-31T19:59:02.14957995+01:00","level":"info","msg":"Copied (new)","object":"readme.txt"}`,
+		`{"time":"2026-12-31T19:59:21.226028703+01:00","level":"info","msg":"Copied (new)","object":"added_later.txt"}`,
+	}, "\n") + "\n"
+	if err := os.WriteFile(daemonLog, []byte(rawDaemon), 0644); err != nil {
+		t.Fatalf("failed to write daemon log: %v", err)
+	}
+
+	r := NewSyncRunner(&config.Config{
+		BaseDir:     tmpDir,
+		LogFile:     logPath,
+		ProfileID:   "copy-prof",
+		ProfileName: "Copy Profile",
+	})
+	monitorRes := client.MonitorJobResult{
+		Success:          true,
+		FilesSynced:      1,
+		TransferredFiles: nil,
+	}
+
+	// Act
+	if ok := r.handleSyncSuccess("run_copy_2", 205, "dashboard", runStart, 2.2, monitorRes, false, false, false, true, state.NotificationState{}); !ok {
+		t.Fatalf("expected handleSyncSuccess to return true")
+	}
+
+	// Assert: only added_later.txt from >= runStart is emitted as sync_file.
+	data, err := os.ReadFile(logPath)
+	if err != nil {
+		t.Fatalf("failed to read log: %v", err)
+	}
+	lines := strings.Split(strings.TrimSpace(string(data)), "\n")
+	if len(lines) != 2 {
+		t.Fatalf("expected 2 log entries (1 summary + 1 sync_file), got %d: %s", len(lines), string(data))
+	}
+	var fileEntry map[string]interface{}
+	if err := json.Unmarshal([]byte(lines[1]), &fileEntry); err != nil {
+		t.Fatalf("failed to parse sync_file entry: %v", err)
+	}
+	if fileEntry["type"] != "sync_file" || fileEntry["object"] != "added_later.txt" || fileEntry["action"] != "COPIED" {
+		t.Fatalf("unexpected sync_file entry: %+v", fileEntry)
+	}
+}
+
 func TestSyncRunner_HandleResyncPreviewOutcome(t *testing.T) {
 	tmpDir := t.TempDir()
 	logPath := filepath.Join(tmpDir, "bisync.log")
