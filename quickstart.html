@@ -15,39 +15,39 @@ curl <span class="nt">-LO</span> https://github.com/slemmercs/bisync-hub/release
   <span class="nt">-v</span> /path/to/data:/data <span class="se">\</span>
   ghcr.io/slemmercs/bisync-hub:latest
 </code></pre></div></div><hr /> <h2 id="2-configuration-bisyncenv"> <a href="#2-configuration-bisyncenv" class="anchor-heading" aria-labelledby="2-configuration-bisyncenv"><svg viewBox="0 0 16 16" aria-hidden="true"><use xlink:href="#svg-link"></use></svg></a> 2. Configuration (<code class="language-plaintext highlighter-rouge">bisync.env</code>) </h2> <p>Create a working directory and generate your <code class="language-plaintext highlighter-rouge">bisync.env</code> configuration file:</p> <div class="language-bash highlighter-rouge"><div class="highlight"><pre class="highlight"><code><span class="nb">mkdir</span> <span class="nt">-p</span> ~/rclone-bisync <span class="o">&amp;&amp;</span> <span class="nb">cd</span> ~/rclone-bisync
-</code></pre></div></div><pre><code class="language-env"># ------------------------------------------------------------------------------
-# Bisync Hub Core Configuration (real keys from bisync.env)
-# ------------------------------------------------------------------------------
-# Default bootstrap &amp; CLI fallback paths (multi-profile paths live in profiles.json)
-LOCAL_PATH=~/gdrive
-REMOTE_PATH=gdrive:
+</code></pre></div></div> <div class="language-bash highlighter-rouge"><div class="highlight"><pre class="highlight"><code><span class="c"># ------------------------------------------------------------------------------</span>
+<span class="c"># Bisync Hub Core Configuration (real keys from bisync.env)</span>
+<span class="c"># ------------------------------------------------------------------------------</span>
+<span class="c"># Default bootstrap &amp; CLI fallback paths (multi-profile paths live in profiles.json)</span>
+<span class="nv">LOCAL_PATH</span><span class="o">=</span>~/gdrive
+<span class="nv">REMOTE_PATH</span><span class="o">=</span>gdrive:
 
-# Optional allowlist for ad-hoc transfers &amp; Explorer (set to /data in Docker).
-# Leave commented out on bare metal so ~/gdrive is not blocked.
-# ALLOWED_LOCAL_ROOTS=/data
+<span class="c"># Optional allowlist for ad-hoc transfers &amp; Explorer (set to /data in Docker).</span>
+<span class="c"># Leave commented out on bare metal so ~/gdrive is not blocked.</span>
+<span class="c"># ALLOWED_LOCAL_ROOTS=/data</span>
 
-# Global Fleet Defaults (baseline for new profiles)
-GLOBAL_MAX_DELETE=50                      # Integer count or percentage (e.g. 10%)
-GLOBAL_CANARY_VALIDATION=true             # Require RCLONE_TEST marker on both roots
-GLOBAL_CONFLICT_RESOLVE=newer             # path1 | path2 | newer | older | larger | smaller
-GLOBAL_COMPARE_MODE=size,modtime          # size,modtime | size,modtime,checksum | checksum | modtime
-GLOBAL_REMOVE_EMPTY_DIRS=true
-GLOBAL_CREATE_EMPTY_DIRS=true
-REVIEW_BACKUP_TTL_HOURS=48.0              # Retention for .review_backups/
+<span class="c"># Global Fleet Defaults (baseline for new profiles)</span>
+<span class="nv">GLOBAL_MAX_DELETE</span><span class="o">=</span>50                      <span class="c"># Integer count or percentage (e.g. 10%)</span>
+<span class="nv">GLOBAL_CANARY_VALIDATION</span><span class="o">=</span><span class="nb">true</span>             <span class="c"># Require RCLONE_TEST marker on both roots</span>
+<span class="nv">GLOBAL_CONFLICT_RESOLVE</span><span class="o">=</span>newer             <span class="c"># path1 | path2 | newer | older | larger | smaller</span>
+<span class="nv">GLOBAL_COMPARE_MODE</span><span class="o">=</span>size,modtime          <span class="c"># size,modtime | size,modtime,checksum | checksum | modtime</span>
+<span class="nv">GLOBAL_REMOVE_EMPTY_DIRS</span><span class="o">=</span><span class="nb">true
+</span><span class="nv">GLOBAL_CREATE_EMPTY_DIRS</span><span class="o">=</span><span class="nb">true
+</span><span class="nv">REVIEW_BACKUP_TTL_HOURS</span><span class="o">=</span>48.0              <span class="c"># Retention for .review_backups/</span>
 
-# Rate-Limit Backoff
-RATE_LIMIT_BACKOFF_HOURS=1
-RATE_LIMIT_RETRY_AFTER_BACKOFF=true
+<span class="c"># Rate-Limit Backoff</span>
+<span class="nv">RATE_LIMIT_BACKOFF_HOURS</span><span class="o">=</span>1
+<span class="nv">RATE_LIMIT_RETRY_AFTER_BACKOFF</span><span class="o">=</span><span class="nb">true</span>
 
-# Embedded MCP Server
-MCP_ENABLED=true
-MCP_READ_ONLY=false
-MCP_HOST=127.0.0.1
-MCP_PORT=8081
+<span class="c"># Embedded MCP Server</span>
+<span class="nv">MCP_ENABLED</span><span class="o">=</span><span class="nb">true
+</span><span class="nv">MCP_READ_ONLY</span><span class="o">=</span><span class="nb">false
+</span><span class="nv">MCP_HOST</span><span class="o">=</span>127.0.0.1
+<span class="nv">MCP_PORT</span><span class="o">=</span>8081
 
-# Notification Webhooks
-# WEBHOOK_URL=https://discord.com/api/webhooks/...
-</code></pre><hr /> <h2 id="3-starting-the-server"> <a href="#3-starting-the-server" class="anchor-heading" aria-labelledby="3-starting-the-server"><svg viewBox="0 0 16 16" aria-hidden="true"><use xlink:href="#svg-link"></use></svg></a> 3. Starting the Server </h2> <p>Launch the management cockpit interactively or run a one-off dry-run simulation:</p> <div class="language-bash highlighter-rouge"><div class="highlight"><pre class="highlight"><code><span class="c"># Start the operational dashboard &amp; scheduler</span>
+<span class="c"># Notification Webhooks</span>
+<span class="c"># WEBHOOK_URL=https://discord.com/api/webhooks/...</span>
+</code></pre></div></div><hr /> <h2 id="3-starting-the-server"> <a href="#3-starting-the-server" class="anchor-heading" aria-labelledby="3-starting-the-server"><svg viewBox="0 0 16 16" aria-hidden="true"><use xlink:href="#svg-link"></use></svg></a> 3. Starting the Server </h2> <p>Launch the management cockpit interactively or run a one-off dry-run simulation:</p> <div class="language-bash highlighter-rouge"><div class="highlight"><pre class="highlight"><code><span class="c"># Start the operational dashboard &amp; scheduler</span>
 bisync-hub dashboard <span class="nt">--env-file</span> bisync.env
 
 <span class="c"># Or test synchronization safely in dry-run mode</span>
