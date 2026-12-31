@@ -109,22 +109,22 @@ type GlobalDefaults struct {
 
 // ConfigDaemonSettings represents daemon scheduling, timeout, and backoff settings.
 type ConfigDaemonSettings struct {
-	JobPollInitialSleepSec     float64 `json:"job_poll_initial_sleep_sec"`              // Initial interval (seconds) between async rclone RC job status polls.
-	JobPollMaxSleepSec         float64 `json:"job_poll_max_sleep_sec"`                  // Maximum poll interval (seconds) after exponential backoff.
-	JobPollBackoffMultiplier   float64 `json:"job_poll_backoff_multiplier,omitempty"`   // Multiplier applied to poll sleep interval on each retry.
-	JobTimeoutSeconds          int     `json:"job_timeout_seconds"`                     // Hard timeout (seconds) before an in-flight sync job is aborted.
-	LockStaleTimeoutSeconds    int     `json:"lock_stale_timeout_seconds"`              // Age (seconds) after which an orphaned sync lock may be reclaimed.
-	RateLimitBackoffHours      float64 `json:"rate_limit_backoff_hours"`                // Cooldown window (hours) after hitting provider HTTP 429 rate limits.
+	JobPollInitialSleepSec     float64 `json:"job_poll_initial_sleep_sec"`               // Initial interval (seconds) between async rclone RC job status polls.
+	JobPollMaxSleepSec         float64 `json:"job_poll_max_sleep_sec"`                   // Maximum poll interval (seconds) after exponential backoff.
+	JobPollBackoffMultiplier   float64 `json:"job_poll_backoff_multiplier,omitempty"`    // Multiplier applied to poll sleep interval on each retry.
+	JobTimeoutSeconds          int     `json:"job_timeout_seconds"`                      // Hard timeout (seconds) before an in-flight sync job is aborted.
+	LockStaleTimeoutSeconds    int     `json:"lock_stale_timeout_seconds"`               // Age (seconds) after which an orphaned sync lock may be reclaimed.
+	RateLimitBackoffHours      float64 `json:"rate_limit_backoff_hours"`                 // Cooldown window (hours) after hitting provider HTTP 429 rate limits.
 	RateLimitRetryAfterBackoff bool    `json:"rate_limit_retry_after_backoff,omitempty"` // Honor Retry-After headers from cloud providers when backing off.
-	CheckStaleLocks            bool    `json:"check_stale_locks,omitempty"`             // Inspect and clear orphaned lock files prior to launching a sync.
-	MinFreeSpaceGB             float64 `json:"min_free_space_gb"`                       // Minimum free local disk space (GB) required before starting a sync.
-	PreflightRemoteProbe       bool    `json:"preflight_remote_probe"`                  // Probe remote reachability before executing dry-run or sync jobs.
+	CheckStaleLocks            bool    `json:"check_stale_locks,omitempty"`              // Inspect and clear orphaned lock files prior to launching a sync.
+	MinFreeSpaceGB             float64 `json:"min_free_space_gb"`                        // Minimum free local disk space (GB) required before starting a sync.
+	PreflightRemoteProbe       bool    `json:"preflight_remote_probe"`                   // Probe remote reachability before executing dry-run or sync jobs.
 }
 
 // ConfigLoggingSettings represents log file size and backup retention.
 type ConfigLoggingSettings struct {
-	MaxLogSizeMB   int `json:"max_log_size_mb"`   // Maximum log file size (MB) before rotation occurs.
-	LogBackupCount int `json:"log_backup_count"`  // Number of rotated log archive files to retain on disk.
+	MaxLogSizeMB   int `json:"max_log_size_mb"`  // Maximum log file size (MB) before rotation occurs.
+	LogBackupCount int `json:"log_backup_count"` // Number of rotated log archive files to retain on disk.
 }
 
 // ConfigCleanupSettings represents post-sync file cleanup globs.
