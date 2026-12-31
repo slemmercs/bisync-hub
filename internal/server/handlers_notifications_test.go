@@ -12,6 +12,7 @@ import (
 )
 
 func TestHandleTestNotification(t *testing.T) {
+	t.Setenv("ALLOW_PRIVATE_WEBHOOK_URLS", "true")
 	var gotPayload map[string]string
 	target := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		_ = json.NewDecoder(r.Body).Decode(&gotPayload)

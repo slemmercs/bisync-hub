@@ -11,6 +11,7 @@ import (
 )
 
 func TestSendWebhookEvent_ApprisePreset(t *testing.T) {
+	t.Setenv("ALLOW_PRIVATE_WEBHOOK_URLS", "true")
 	var gotPayload map[string]string
 	var gotAuth string
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -55,6 +56,7 @@ func TestSendWebhookEvent_ApprisePreset(t *testing.T) {
 }
 
 func TestSendWebhookEvent_CustomTemplateEscapesJSON(t *testing.T) {
+	t.Setenv("ALLOW_PRIVATE_WEBHOOK_URLS", "true")
 	var got map[string]string
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if err := json.NewDecoder(r.Body).Decode(&got); err != nil {
@@ -104,6 +106,7 @@ func TestSendWebhookEvent_ValidationAndSanitizedErrors(t *testing.T) {
 	})
 
 	t.Run("timeout returns sanitized error", func(t *testing.T) {
+		t.Setenv("ALLOW_PRIVATE_WEBHOOK_URLS", "true")
 		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			select {
 			case <-time.After(2 * time.Second):
@@ -140,6 +143,7 @@ func TestValidateWebhookTemplate(t *testing.T) {
 }
 
 func TestWebhookAlertsToggle_GatesDelivery(t *testing.T) {
+	t.Setenv("ALLOW_PRIVATE_WEBHOOK_URLS", "true")
 	called := 0
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		called++

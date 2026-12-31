@@ -67,6 +67,7 @@ services:
       MCP_PORT: "${MCP_PORT:-8081}"
 
       BISYNC_HEADLESS: "true"
+      ALLOW_PRIVATE_WEBHOOK_URLS: "${ALLOW_PRIVATE_WEBHOOK_URLS:-false}"
       WEBHOOK_URL: "${WEBHOOK_URL:-}"
       WEBHOOK_MODE: "${WEBHOOK_MODE:-apprise}"
       WEBHOOK_URLS: "${WEBHOOK_URLS:-}"

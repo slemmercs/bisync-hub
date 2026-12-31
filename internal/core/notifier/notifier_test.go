@@ -32,6 +32,7 @@ func TestShouldNotifyError(t *testing.T) {
 }
 
 func TestSendWebhook(t *testing.T) {
+	t.Setenv("ALLOW_PRIVATE_WEBHOOK_URLS", "true")
 	var receivedPayload map[string]interface{}
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		_ = json.NewDecoder(r.Body).Decode(&receivedPayload)
@@ -90,6 +91,7 @@ func TestNotifierEdgeCases(t *testing.T) {
 }
 
 func TestNotifier_SendWebhookRedactsSecretsAndChecksStatus(t *testing.T) {
+	t.Setenv("ALLOW_PRIVATE_WEBHOOK_URLS", "true")
 	var receivedBody map[string]interface{}
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		_ = json.NewDecoder(r.Body).Decode(&receivedBody)
@@ -135,6 +137,7 @@ func TestNotifier_SendWebhookRedactsSecretsAndChecksStatus(t *testing.T) {
 }
 
 func TestNotifier_SendWatchdogPing(t *testing.T) {
+	t.Setenv("ALLOW_PRIVATE_WEBHOOK_URLS", "true")
 	t.Run("empty URL is a no-op", func(t *testing.T) {
 		d := NewDispatcher("BisyncHub", "", 5, false, 1.0, "")
 		if err := d.SendWatchdogPing(context.Background()); err != nil {
