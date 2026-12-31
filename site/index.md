@@ -17,7 +17,7 @@ permalink: /
   <p class="hero-tagline">Review. Decide. Sync. The safety layer missing from automated cloud synchronization.</p>
   
   <div class="hero-install">
-    <code>curl -sSL https://raw.githubusercontent.com/slemmercs/rclone-bisync/main/deploy/install.sh | bash</code>
+    <code>curl -sSL https://raw.githubusercontent.com/slemmercs/bisync-hub/main/deploy/install.sh | bash</code>
   </div>
 </div>
 <div class="screenshot-frame">

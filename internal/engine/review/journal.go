@@ -10,7 +10,7 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/slemmercs/rclone-bisync/internal/models"
+	"github.com/slemmercs/bisync-hub/internal/models"
 )
 
 func withFileLock(targetPath string, exclusive bool, fn func() error) error {

@@ -9,8 +9,8 @@ import (
 	"runtime"
 	"time"
 
-	"github.com/slemmercs/rclone-bisync/internal/core/notifier"
-	"github.com/slemmercs/rclone-bisync/internal/models"
+	"github.com/slemmercs/bisync-hub/internal/core/notifier"
+	"github.com/slemmercs/bisync-hub/internal/models"
 )
 
 // handleDiagnostics serves GET /api/diagnostics, evaluating live health checks across daemon, storage, remotes, safety, and system runtime.

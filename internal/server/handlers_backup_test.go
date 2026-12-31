@@ -10,11 +10,11 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/slemmercs/rclone-bisync/internal/audit"
-	"github.com/slemmercs/rclone-bisync/internal/config"
-	"github.com/slemmercs/rclone-bisync/internal/core/security"
-	"github.com/slemmercs/rclone-bisync/internal/portability"
-	"github.com/slemmercs/rclone-bisync/internal/services"
+	"github.com/slemmercs/bisync-hub/internal/audit"
+	"github.com/slemmercs/bisync-hub/internal/config"
+	"github.com/slemmercs/bisync-hub/internal/core/security"
+	"github.com/slemmercs/bisync-hub/internal/portability"
+	"github.com/slemmercs/bisync-hub/internal/services"
 )
 
 func TestHandleBackupExportAndRestore_RoundTrip(t *testing.T) {

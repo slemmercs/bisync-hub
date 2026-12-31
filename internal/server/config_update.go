@@ -5,9 +5,9 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/slemmercs/rclone-bisync/internal/config"
-	"github.com/slemmercs/rclone-bisync/internal/models"
-	"github.com/slemmercs/rclone-bisync/internal/profiles"
+	"github.com/slemmercs/bisync-hub/internal/config"
+	"github.com/slemmercs/bisync-hub/internal/models"
+	"github.com/slemmercs/bisync-hub/internal/profiles"
 )
 
 func applyGlobalDefaultsPatch(cfg *config.Config, p *models.GlobalDefaultsPatch, envUpdates map[string]string) error {

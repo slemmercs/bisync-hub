@@ -8,8 +8,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/slemmercs/rclone-bisync/internal/config"
-	"github.com/slemmercs/rclone-bisync/internal/core/client"
+	"github.com/slemmercs/bisync-hub/internal/config"
+	"github.com/slemmercs/bisync-hub/internal/core/client"
 )
 
 func TestRemoteAuthService_GetAuthStatusAndCaching(t *testing.T) {

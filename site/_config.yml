@@ -8,7 +8,7 @@ theme: just-the-docs
 
 # Deployment URL configuration
 url: "https://slemmercs.github.io"
-baseurl: "/rclone-bisync"
+baseurl: "/bisync-hub"
 
 # Visual Theme & Dark Mode
 color_scheme: dark
@@ -23,9 +23,9 @@ heading_anchors: true
 # Auxiliary Links (Top Right)
 aux_links:
   "GitHub Repository":
-    - "https://github.com/slemmercs/rclone-bisync"
+    - "https://github.com/slemmercs/bisync-hub"
   "Releases":
-    - "https://github.com/slemmercs/rclone-bisync/releases"
+    - "https://github.com/slemmercs/bisync-hub/releases"
 
 # Custom Callouts
 callouts:

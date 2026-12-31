@@ -12,7 +12,7 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/slemmercs/rclone-bisync/internal/models"
+	"github.com/slemmercs/bisync-hub/internal/models"
 )
 
 // MaxUploadFileSize defines the hard 64 MB ceiling for a single streamed file upload.

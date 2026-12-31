@@ -7,9 +7,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/slemmercs/rclone-bisync/internal/core/classifier"
-	"github.com/slemmercs/rclone-bisync/internal/core/client"
-	"github.com/slemmercs/rclone-bisync/internal/core/security"
+	"github.com/slemmercs/bisync-hub/internal/core/classifier"
+	"github.com/slemmercs/bisync-hub/internal/core/client"
+	"github.com/slemmercs/bisync-hub/internal/core/security"
 )
 
 var (

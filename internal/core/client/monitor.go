@@ -11,7 +11,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/slemmercs/rclone-bisync/internal/models"
+	"github.com/slemmercs/bisync-hub/internal/models"
 )
 
 // MonitorJobResult encapsulates the result of monitoring a bisync job.

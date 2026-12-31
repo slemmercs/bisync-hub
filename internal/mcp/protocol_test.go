@@ -8,8 +8,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/slemmercs/rclone-bisync/internal/app"
-	"github.com/slemmercs/rclone-bisync/internal/config"
+	"github.com/slemmercs/bisync-hub/internal/app"
+	"github.com/slemmercs/bisync-hub/internal/config"
 )
 
 func handleJSONRPC(t *testing.T, srv *Server, payload string) map[string]any {

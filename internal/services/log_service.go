@@ -10,7 +10,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/slemmercs/rclone-bisync/internal/core/logger"
+	"github.com/slemmercs/bisync-hub/internal/core/logger"
 )
 
 // LogService provides high-performance log parsing, filtering, and cross-correlation.

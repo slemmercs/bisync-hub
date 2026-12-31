@@ -12,8 +12,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/slemmercs/rclone-bisync/internal/config"
-	"github.com/slemmercs/rclone-bisync/internal/core/client"
+	"github.com/slemmercs/bisync-hub/internal/config"
+	"github.com/slemmercs/bisync-hub/internal/core/client"
 )
 
 // ExplorerService manages directory browsing, item copying, and deletion with strict path jail enforcement.

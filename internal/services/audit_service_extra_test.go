@@ -5,8 +5,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/slemmercs/rclone-bisync/internal/audit"
-	"github.com/slemmercs/rclone-bisync/internal/core/logger"
+	"github.com/slemmercs/bisync-hub/internal/audit"
+	"github.com/slemmercs/bisync-hub/internal/core/logger"
 )
 
 func TestAuditService_NilDBGuards(t *testing.T) {

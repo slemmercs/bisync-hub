@@ -11,10 +11,10 @@ import (
 	"strings"
 	"time"
 
-	"github.com/slemmercs/rclone-bisync/internal/audit"
-	"github.com/slemmercs/rclone-bisync/internal/core/client"
-	"github.com/slemmercs/rclone-bisync/internal/core/pathguard"
-	"github.com/slemmercs/rclone-bisync/internal/models"
+	"github.com/slemmercs/bisync-hub/internal/audit"
+	"github.com/slemmercs/bisync-hub/internal/core/client"
+	"github.com/slemmercs/bisync-hub/internal/core/pathguard"
+	"github.com/slemmercs/bisync-hub/internal/models"
 )
 
 type ProfileSnapshot struct {

@@ -12,7 +12,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/slemmercs/rclone-bisync/internal/models"
+	"github.com/slemmercs/bisync-hub/internal/models"
 )
 
 func sortBackupItemsNewestFirst(items []models.ReviewBackupItem) {

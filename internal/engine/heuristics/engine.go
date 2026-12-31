@@ -5,7 +5,7 @@ import (
 	"math"
 	"sync"
 
-	"github.com/slemmercs/rclone-bisync/internal/models"
+	"github.com/slemmercs/bisync-hub/internal/models"
 )
 
 // DefaultConcurrency is the bounded worker pool size for offline candidate evaluations.

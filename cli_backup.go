@@ -8,8 +8,8 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/slemmercs/rclone-bisync/internal/config"
-	"github.com/slemmercs/rclone-bisync/internal/portability"
+	"github.com/slemmercs/bisync-hub/internal/config"
+	"github.com/slemmercs/bisync-hub/internal/portability"
 )
 
 // readBackupPassphrase reads a passphrase safely from --passphrase-file, BISYNC_BACKUP_PASSPHRASE, or stdin.

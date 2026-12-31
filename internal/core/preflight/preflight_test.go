@@ -9,8 +9,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/slemmercs/rclone-bisync/internal/core/classifier"
-	"github.com/slemmercs/rclone-bisync/internal/core/client"
+	"github.com/slemmercs/bisync-hub/internal/core/classifier"
+	"github.com/slemmercs/bisync-hub/internal/core/client"
 )
 
 type fakeProbeClient struct {

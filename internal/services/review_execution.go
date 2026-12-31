@@ -7,11 +7,11 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/slemmercs/rclone-bisync/internal/audit"
-	"github.com/slemmercs/rclone-bisync/internal/core/security"
-	"github.com/slemmercs/rclone-bisync/internal/engine/heuristics"
-	"github.com/slemmercs/rclone-bisync/internal/engine/review"
-	"github.com/slemmercs/rclone-bisync/internal/models"
+	"github.com/slemmercs/bisync-hub/internal/audit"
+	"github.com/slemmercs/bisync-hub/internal/core/security"
+	"github.com/slemmercs/bisync-hub/internal/engine/heuristics"
+	"github.com/slemmercs/bisync-hub/internal/engine/review"
+	"github.com/slemmercs/bisync-hub/internal/models"
 )
 
 // ApplyBatchRecommendations auto-stages resolutions for conflict candidates matching confidence and risk criteria.

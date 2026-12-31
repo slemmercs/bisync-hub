@@ -10,8 +10,8 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/slemmercs/rclone-bisync/internal/config"
-	"github.com/slemmercs/rclone-bisync/internal/remoteauth"
+	"github.com/slemmercs/bisync-hub/internal/config"
+	"github.com/slemmercs/bisync-hub/internal/remoteauth"
 )
 
 func TestHandlersAuth_RemoteNameValidation(t *testing.T) {

@@ -9,7 +9,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/slemmercs/rclone-bisync/internal/models"
+	"github.com/slemmercs/bisync-hub/internal/models"
 )
 
 // ResolutionExecutor coordinates executing staged review decisions via reversible operations.

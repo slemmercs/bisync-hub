@@ -6,9 +6,9 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/slemmercs/rclone-bisync/internal/core/state"
-	"github.com/slemmercs/rclone-bisync/internal/engine/review"
-	"github.com/slemmercs/rclone-bisync/internal/models"
+	"github.com/slemmercs/bisync-hub/internal/core/state"
+	"github.com/slemmercs/bisync-hub/internal/engine/review"
+	"github.com/slemmercs/bisync-hub/internal/models"
 )
 
 func (r *SyncRunner) buildAndSaveReviewSession(

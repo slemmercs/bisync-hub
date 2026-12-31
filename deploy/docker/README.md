@@ -3,7 +3,7 @@
 Official unprivileged multi-arch (`linux/amd64`, `linux/arm64`) container image published to:
 
 ```text
-ghcr.io/slemmercs/rclone-bisync:latest
+ghcr.io/slemmercs/bisync-hub:latest
 ```
 
 The image contains the static `bisync-hub` binary (with embedded dashboard UI), a pinned `rclone` (`v1.76.1`), `gosu`, `curl`, and `tzdata`. It does **not** include `fuse3` and requires **no** `privileged`, `SYS_ADMIN`, or `/dev/fuse` capabilities.

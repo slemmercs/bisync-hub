@@ -14,15 +14,15 @@ import (
 	"testing"
 	"time"
 
-	"github.com/slemmercs/rclone-bisync/internal/audit"
-	"github.com/slemmercs/rclone-bisync/internal/config"
-	"github.com/slemmercs/rclone-bisync/internal/core/compiler"
-	"github.com/slemmercs/rclone-bisync/internal/core/logger"
-	"github.com/slemmercs/rclone-bisync/internal/core/security"
-	"github.com/slemmercs/rclone-bisync/internal/models"
-	"github.com/slemmercs/rclone-bisync/internal/profiles"
-	"github.com/slemmercs/rclone-bisync/internal/server"
-	"github.com/slemmercs/rclone-bisync/internal/services"
+	"github.com/slemmercs/bisync-hub/internal/audit"
+	"github.com/slemmercs/bisync-hub/internal/config"
+	"github.com/slemmercs/bisync-hub/internal/core/compiler"
+	"github.com/slemmercs/bisync-hub/internal/core/logger"
+	"github.com/slemmercs/bisync-hub/internal/core/security"
+	"github.com/slemmercs/bisync-hub/internal/models"
+	"github.com/slemmercs/bisync-hub/internal/profiles"
+	"github.com/slemmercs/bisync-hub/internal/server"
+	"github.com/slemmercs/bisync-hub/internal/services"
 )
 
 // TestSecurity_BUG1_ConfirmResyncPayloadInjectionRejected tests that untrusted HTTP callers

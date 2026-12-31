@@ -12,7 +12,7 @@ import (
 	"time"
 
 	mcpserver "github.com/mark3labs/mcp-go/server"
-	bisyncmcp "github.com/slemmercs/rclone-bisync/internal/mcp"
+	bisyncmcp "github.com/slemmercs/bisync-hub/internal/mcp"
 )
 
 type stubMCPConfig struct {

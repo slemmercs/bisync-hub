@@ -20,10 +20,10 @@ Downloads the latest signed binary, verifies checksums, and configures systemd i
 
 ```bash
 # Standard installation (uses existing Rclone on PATH)
-curl -sSL https://raw.githubusercontent.com/slemmercs/rclone-bisync/main/deploy/install.sh | sudo bash
+curl -sSL https://raw.githubusercontent.com/slemmercs/bisync-hub/main/deploy/install.sh | sudo bash
 
 # Or install Rclone automatically if not present
-curl -sSL https://raw.githubusercontent.com/slemmercs/rclone-bisync/main/deploy/install.sh | sudo bash -s -- --install-rclone
+curl -sSL https://raw.githubusercontent.com/slemmercs/bisync-hub/main/deploy/install.sh | sudo bash -s -- --install-rclone
 ```
 
 <details markdown="1">
@@ -48,7 +48,7 @@ Download the standalone binary directly from GitHub Releases:
 
 ```bash
 # Linux (x86_64) — use 'darwin-arm64' or 'darwin-amd64' for macOS
-curl -LO https://github.com/slemmercs/rclone-bisync/releases/latest/download/bisync-hub-linux-amd64
+curl -LO https://github.com/slemmercs/bisync-hub/releases/latest/download/bisync-hub-linux-amd64
 chmod +x bisync-hub-linux-amd64
 sudo mv bisync-hub-linux-amd64 /usr/local/bin/bisync-hub
 ```

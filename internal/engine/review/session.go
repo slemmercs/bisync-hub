@@ -7,7 +7,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/slemmercs/rclone-bisync/internal/models"
+	"github.com/slemmercs/bisync-hub/internal/models"
 )
 
 // GenerateSessionID creates a unique, cryptographically random session identifier.

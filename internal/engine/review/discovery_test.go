@@ -6,8 +6,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/slemmercs/rclone-bisync/internal/core/state"
-	"github.com/slemmercs/rclone-bisync/internal/models"
+	"github.com/slemmercs/bisync-hub/internal/core/state"
+	"github.com/slemmercs/bisync-hub/internal/models"
 )
 
 func TestDiscoverCandidates_StructuredPendingFile(t *testing.T) {

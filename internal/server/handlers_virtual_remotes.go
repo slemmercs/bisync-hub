@@ -4,7 +4,7 @@ import (
 	"net/http"
 	"strings"
 
-	"github.com/slemmercs/rclone-bisync/internal/models"
+	"github.com/slemmercs/bisync-hub/internal/models"
 )
 
 // handleHasherWrap provisions a Hasher overlay remote wrapping an existing remote.

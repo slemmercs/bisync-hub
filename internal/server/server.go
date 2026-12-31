@@ -13,15 +13,15 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/slemmercs/rclone-bisync/internal/app"
-	"github.com/slemmercs/rclone-bisync/internal/config"
-	"github.com/slemmercs/rclone-bisync/internal/core/logger"
-	"github.com/slemmercs/rclone-bisync/internal/core/security"
-	"github.com/slemmercs/rclone-bisync/internal/models"
-	"github.com/slemmercs/rclone-bisync/internal/profiles"
-	"github.com/slemmercs/rclone-bisync/internal/remoteauth"
-	"github.com/slemmercs/rclone-bisync/internal/services"
-	"github.com/slemmercs/rclone-bisync/internal/transfer"
+	"github.com/slemmercs/bisync-hub/internal/app"
+	"github.com/slemmercs/bisync-hub/internal/config"
+	"github.com/slemmercs/bisync-hub/internal/core/logger"
+	"github.com/slemmercs/bisync-hub/internal/core/security"
+	"github.com/slemmercs/bisync-hub/internal/models"
+	"github.com/slemmercs/bisync-hub/internal/profiles"
+	"github.com/slemmercs/bisync-hub/internal/remoteauth"
+	"github.com/slemmercs/bisync-hub/internal/services"
+	"github.com/slemmercs/bisync-hub/internal/transfer"
 )
 
 type Server struct {

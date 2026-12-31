@@ -17,7 +17,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/slemmercs/rclone-bisync/internal/models"
+	"github.com/slemmercs/bisync-hub/internal/models"
 )
 
 func (e *ExplorerService) hashLocalFile(rawBase, cleanPath string) models.CompareItemResult {

@@ -6,7 +6,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/slemmercs/rclone-bisync/internal/core/client"
+	"github.com/slemmercs/bisync-hub/internal/core/client"
 )
 
 // DefaultEngineSignature represents the baseline engine settings without custom rate/concurrency overrides.

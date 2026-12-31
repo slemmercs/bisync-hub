@@ -8,7 +8,7 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/slemmercs/rclone-bisync/internal/models"
+	"github.com/slemmercs/bisync-hub/internal/models"
 )
 
 func TestRotator_BasicAndThreshold(t *testing.T) {

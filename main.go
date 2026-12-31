@@ -14,12 +14,12 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/slemmercs/rclone-bisync/internal/app"
-	"github.com/slemmercs/rclone-bisync/internal/audit"
-	"github.com/slemmercs/rclone-bisync/internal/config"
-	"github.com/slemmercs/rclone-bisync/internal/engine/runner"
-	"github.com/slemmercs/rclone-bisync/internal/mcp"
-	"github.com/slemmercs/rclone-bisync/internal/server"
+	"github.com/slemmercs/bisync-hub/internal/app"
+	"github.com/slemmercs/bisync-hub/internal/audit"
+	"github.com/slemmercs/bisync-hub/internal/config"
+	"github.com/slemmercs/bisync-hub/internal/engine/runner"
+	"github.com/slemmercs/bisync-hub/internal/mcp"
+	"github.com/slemmercs/bisync-hub/internal/server"
 )
 
 //go:embed dashboard/frontend/dist dashboard/frontend/favicon.svg dashboard/frontend/cloud-sync-dark.svg dashboard/frontend/cloud-sync-light.svg

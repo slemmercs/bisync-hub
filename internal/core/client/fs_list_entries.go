@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/slemmercs/rclone-bisync/internal/models"
+	"github.com/slemmercs/bisync-hub/internal/models"
 )
 
 // ListRemoteEntries queries /operations/list and returns standardized directory entries.

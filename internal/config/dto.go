@@ -1,6 +1,6 @@
 package config
 
-import "github.com/slemmercs/rclone-bisync/internal/models"
+import "github.com/slemmercs/bisync-hub/internal/models"
 
 // GlobalDefaults represents baseline operational settings applied across all profiles
 // unless explicitly overridden at the profile or execution level.

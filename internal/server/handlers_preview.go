@@ -8,7 +8,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/slemmercs/rclone-bisync/internal/services"
+	"github.com/slemmercs/bisync-hub/internal/services"
 )
 
 // handleExplorerPreview serves file previews (UTF-8 text or base64 image data URIs) with jail confinement.

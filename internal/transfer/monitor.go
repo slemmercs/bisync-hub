@@ -8,9 +8,9 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/slemmercs/rclone-bisync/internal/audit"
-	"github.com/slemmercs/rclone-bisync/internal/core/pathguard"
-	"github.com/slemmercs/rclone-bisync/internal/models"
+	"github.com/slemmercs/bisync-hub/internal/audit"
+	"github.com/slemmercs/bisync-hub/internal/core/pathguard"
+	"github.com/slemmercs/bisync-hub/internal/models"
 )
 
 // Close cancels all active monitor goroutines, waits for them to exit, and releases held path locks.

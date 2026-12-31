@@ -6,8 +6,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/slemmercs/rclone-bisync/internal/core/client"
-	"github.com/slemmercs/rclone-bisync/internal/core/pathguard"
+	"github.com/slemmercs/bisync-hub/internal/core/client"
+	"github.com/slemmercs/bisync-hub/internal/core/pathguard"
 )
 
 var (

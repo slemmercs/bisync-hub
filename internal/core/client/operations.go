@@ -9,7 +9,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/slemmercs/rclone-bisync/internal/models"
+	"github.com/slemmercs/bisync-hub/internal/models"
 )
 
 // MoveFile moves a single file between remote or local filesystems via rclone RC operations/movefile.

@@ -15,7 +15,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/slemmercs/rclone-bisync/internal/core/security"
+	"github.com/slemmercs/bisync-hub/internal/core/security"
 )
 
 // Dispatcher handles desktop notifications, optional webhooks, and watchdog pings.

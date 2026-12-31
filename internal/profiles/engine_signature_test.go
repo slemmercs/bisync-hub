@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/slemmercs/rclone-bisync/internal/core/client"
+	"github.com/slemmercs/bisync-hub/internal/core/client"
 )
 
 func TestParseProcessGlobalFlags(t *testing.T) {

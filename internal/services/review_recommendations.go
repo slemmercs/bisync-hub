@@ -7,8 +7,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/slemmercs/rclone-bisync/internal/engine/heuristics"
-	"github.com/slemmercs/rclone-bisync/internal/models"
+	"github.com/slemmercs/bisync-hub/internal/engine/heuristics"
+	"github.com/slemmercs/bisync-hub/internal/models"
 )
 
 func (s *ReviewService) enrichConflictRecommendationsLocked(ctx context.Context, conflicts []models.ConflictCandidate) []models.ConflictCandidate {

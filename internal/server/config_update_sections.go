@@ -7,10 +7,10 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/slemmercs/rclone-bisync/internal/config"
-	"github.com/slemmercs/rclone-bisync/internal/core/notifier"
-	"github.com/slemmercs/rclone-bisync/internal/core/preflight"
-	"github.com/slemmercs/rclone-bisync/internal/models"
+	"github.com/slemmercs/bisync-hub/internal/config"
+	"github.com/slemmercs/bisync-hub/internal/core/notifier"
+	"github.com/slemmercs/bisync-hub/internal/core/preflight"
+	"github.com/slemmercs/bisync-hub/internal/models"
 )
 
 func applyDaemonPatch(cfg *config.Config, d *models.ConfigDaemonPatch, envUpdates map[string]string) error {

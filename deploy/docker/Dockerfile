@@ -57,7 +57,7 @@ FROM debian:trixie-slim@sha256:faa19aad47c2bab02ff384beff2e98af8a452d6a089015a63
 ARG APP_VERSION
 LABEL org.opencontainers.image.title="Bisync Hub" \
       org.opencontainers.image.description="Self-hosted control plane for rclone bisync with Web Dashboard, MCP server, and encrypted backups." \
-      org.opencontainers.image.source="https://github.com/slemmercs/rclone-bisync" \
+      org.opencontainers.image.source="https://github.com/slemmercs/bisync-hub" \
       org.opencontainers.image.version="${APP_VERSION}" \
       org.opencontainers.image.licenses="Apache-2.0"
 

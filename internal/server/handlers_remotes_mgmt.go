@@ -7,7 +7,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/slemmercs/rclone-bisync/internal/models"
+	"github.com/slemmercs/bisync-hub/internal/models"
 )
 
 // handleRemoteProviders retrieves categorized Rclone storage backends and schemas.

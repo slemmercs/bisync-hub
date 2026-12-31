@@ -13,7 +13,7 @@ import (
 	"os"
 	"strings"
 
-	"github.com/slemmercs/rclone-bisync/internal/config"
+	"github.com/slemmercs/bisync-hub/internal/config"
 )
 
 // maxJSONBodyBytes limits request payload to 1MB to prevent memory exhaustion attacks

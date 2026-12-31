@@ -12,9 +12,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/slemmercs/rclone-bisync/internal/core/classifier"
-	"github.com/slemmercs/rclone-bisync/internal/core/client"
-	"github.com/slemmercs/rclone-bisync/internal/engine/review"
+	"github.com/slemmercs/bisync-hub/internal/core/classifier"
+	"github.com/slemmercs/bisync-hub/internal/core/client"
+	"github.com/slemmercs/bisync-hub/internal/engine/review"
 )
 
 // startRcloneSandboxCustom spawns an ephemeral real `rclone rcd` process bound to an ephemeral port

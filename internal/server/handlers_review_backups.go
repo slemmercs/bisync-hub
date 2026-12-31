@@ -4,8 +4,8 @@ import (
 	"net/http"
 	"strings"
 
-	"github.com/slemmercs/rclone-bisync/internal/models"
-	"github.com/slemmercs/rclone-bisync/internal/services"
+	"github.com/slemmercs/bisync-hub/internal/models"
+	"github.com/slemmercs/bisync-hub/internal/services"
 )
 
 func (s *Server) handleReviewBackupsList(w http.ResponseWriter, r *http.Request) {

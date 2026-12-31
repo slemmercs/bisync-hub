@@ -7,7 +7,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/slemmercs/rclone-bisync/internal/models"
+	"github.com/slemmercs/bisync-hub/internal/models"
 )
 
 // RemotesCacheItem stores cached remotes summary with timestamp.

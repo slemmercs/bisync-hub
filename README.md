@@ -38,7 +38,7 @@ Most tools just execute a sync. **Bisync Hub helps you understand and control it
 ### Option A: Download Pre-Built Static Binary (Recommended)
 ```bash
 # Download the latest release (linux-amd64; also available for arm64, armv7, riscv64)
-curl -Lo bisync-hub https://github.com/slemmercs/rclone-bisync/releases/latest/download/bisync-hub-linux-amd64
+curl -Lo bisync-hub https://github.com/slemmercs/bisync-hub/releases/latest/download/bisync-hub-linux-amd64
 chmod +x bisync-hub
 
 # Start the web cockpit on http://localhost:8080
@@ -47,8 +47,8 @@ chmod +x bisync-hub
 
 ### Option B: Build & Install Systemd Service from Source
 ```bash
-git clone https://github.com/slemmercs/rclone-bisync.git
-cd rclone-bisync
+git clone https://github.com/slemmercs/bisync-hub.git
+cd bisync-hub
 
 # Uses existing Rclone on PATH (pass --install-rclone to install Rclone automatically)
 sudo bash deploy/install.sh

@@ -7,7 +7,7 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/slemmercs/rclone-bisync/internal/models"
+	"github.com/slemmercs/bisync-hub/internal/models"
 )
 
 // GetConfigPaths queries /config/paths to obtain runtime configuration, cache, and temp directory paths.
