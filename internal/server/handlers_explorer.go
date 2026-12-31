@@ -233,10 +233,7 @@ func (s *Server) handleDeleteItem(w http.ResponseWriter, r *http.Request) {
 	}
 
 	canonicalTarget := cleanRemote + ":" + cleanPath
-	expectedParams := map[string]string{
-		"is_dir":     strconv.FormatBool(req.IsDir),
-		"profile_id": profileID,
-	}
+	expectedParams := map[string]string{"is_dir": strconv.FormatBool(req.IsDir), "profile_id": profileID}
 
 	if req.ConfirmationToken == "" {
 		itemType := "file"

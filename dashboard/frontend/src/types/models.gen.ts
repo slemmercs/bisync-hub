@@ -1663,12 +1663,12 @@ export interface RestoreBackupResponse {
   token?: string
   expires_at?: string
   ttl_seconds?: number
-  restored_path: string
-  mirrored: boolean
-  side: string
-  session_id: string
-  conflict_resolve: string
-  touch_mod_time: boolean
+  restored_path?: string
+  mirrored?: boolean
+  side?: string
+  session_id?: string
+  conflict_resolve?: string
+  touch_mod_time?: boolean
 }
 
 /**

@@ -62,7 +62,7 @@ func parseNonCanonicalIPv4(host string) (netip.Addr, bool) {
 	if len(parts) < 1 || len(parts) > 4 {
 		return netip.Addr{}, false
 	}
-	vals := make([]uint64, len(parts))
+	vals := make([]uint32, len(parts))
 	for i, part := range parts {
 		if part == "" {
 			return netip.Addr{}, false
@@ -71,30 +71,30 @@ func parseNonCanonicalIPv4(host string) (netip.Addr, bool) {
 		if err != nil {
 			return netip.Addr{}, false
 		}
-		vals[i] = v
+		vals[i] = uint32(v) // #nosec G115 -- bitSize=32 guarantees v fits in uint32
 	}
 
 	var ip32 uint32
 	switch len(vals) {
 	case 1:
-		ip32 = uint32(vals[0])
+		ip32 = vals[0]
 	case 2:
 		if vals[0] > 0xff || vals[1] > 0xffffff {
 			return netip.Addr{}, false
 		}
-		ip32 = uint32(vals[0]<<24 | vals[1])
+		ip32 = vals[0]<<24 | vals[1]
 	case 3:
 		if vals[0] > 0xff || vals[1] > 0xff || vals[2] > 0xffff {
 			return netip.Addr{}, false
 		}
-		ip32 = uint32(vals[0]<<24 | vals[1]<<16 | vals[2])
+		ip32 = vals[0]<<24 | vals[1]<<16 | vals[2]
 	case 4:
 		for _, v := range vals {
 			if v > 0xff {
 				return netip.Addr{}, false
 			}
 		}
-		ip32 = uint32(vals[0]<<24 | vals[1]<<16 | vals[2]<<8 | vals[3])
+		ip32 = vals[0]<<24 | vals[1]<<16 | vals[2]<<8 | vals[3]
 	}
 	b := [4]byte{byte(ip32 >> 24), byte(ip32 >> 16), byte(ip32 >> 8), byte(ip32)}
 	return netip.AddrFrom4(b), true
