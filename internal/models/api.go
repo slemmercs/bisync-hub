@@ -109,63 +109,63 @@ type GlobalDefaults struct {
 
 // ConfigDaemonSettings represents daemon scheduling, timeout, and backoff settings.
 type ConfigDaemonSettings struct {
-	JobPollInitialSleepSec     float64 `json:"job_poll_initial_sleep_sec"`
-	JobPollMaxSleepSec         float64 `json:"job_poll_max_sleep_sec"`
-	JobPollBackoffMultiplier   float64 `json:"job_poll_backoff_multiplier,omitempty"`
-	JobTimeoutSeconds          int     `json:"job_timeout_seconds"`
-	LockStaleTimeoutSeconds    int     `json:"lock_stale_timeout_seconds"`
-	RateLimitBackoffHours      float64 `json:"rate_limit_backoff_hours"`
-	RateLimitRetryAfterBackoff bool    `json:"rate_limit_retry_after_backoff,omitempty"`
-	CheckStaleLocks            bool    `json:"check_stale_locks,omitempty"`
-	MinFreeSpaceGB             float64 `json:"min_free_space_gb"`
-	PreflightRemoteProbe       bool    `json:"preflight_remote_probe"`
+	JobPollInitialSleepSec     float64 `json:"job_poll_initial_sleep_sec"`               // Initial interval (seconds) between async rclone RC job status polls.
+	JobPollMaxSleepSec         float64 `json:"job_poll_max_sleep_sec"`                   // Maximum poll interval (seconds) after exponential backoff.
+	JobPollBackoffMultiplier   float64 `json:"job_poll_backoff_multiplier,omitempty"`    // Multiplier applied to poll sleep interval on each retry.
+	JobTimeoutSeconds          int     `json:"job_timeout_seconds"`                      // Hard timeout (seconds) before an in-flight sync job is aborted.
+	LockStaleTimeoutSeconds    int     `json:"lock_stale_timeout_seconds"`               // Age (seconds) after which an orphaned sync lock may be reclaimed.
+	RateLimitBackoffHours      float64 `json:"rate_limit_backoff_hours"`                 // Cooldown window (hours) after hitting provider HTTP 429 rate limits.
+	RateLimitRetryAfterBackoff bool    `json:"rate_limit_retry_after_backoff,omitempty"` // Honor Retry-After headers from cloud providers when backing off.
+	CheckStaleLocks            bool    `json:"check_stale_locks,omitempty"`              // Inspect and clear orphaned lock files prior to launching a sync.
+	MinFreeSpaceGB             float64 `json:"min_free_space_gb"`                        // Minimum free local disk space (GB) required before starting a sync.
+	PreflightRemoteProbe       bool    `json:"preflight_remote_probe"`                   // Probe remote reachability before executing dry-run or sync jobs.
 }
 
 // ConfigLoggingSettings represents log file size and backup retention.
 type ConfigLoggingSettings struct {
-	MaxLogSizeMB   int `json:"max_log_size_mb"`
-	LogBackupCount int `json:"log_backup_count"`
+	MaxLogSizeMB   int `json:"max_log_size_mb"`  // Maximum log file size (MB) before rotation occurs.
+	LogBackupCount int `json:"log_backup_count"` // Number of rotated log archive files to retain on disk.
 }
 
 // ConfigCleanupSettings represents post-sync file cleanup globs.
 type ConfigCleanupSettings struct {
-	FilesToCleanup string `json:"files_to_cleanup"`
+	FilesToCleanup string `json:"files_to_cleanup"` // Comma-separated glob patterns removed after a successful sync.
 }
 
 // ConfigTelemetrySettings represents telemetry and metrics collection settings.
 type ConfigTelemetrySettings struct {
-	EnableMetrics     bool `json:"enable_metrics"`
-	MetricsMaxEntries int  `json:"metrics_max_entries"`
-	MetricsMaxBackups int  `json:"metrics_max_backups"`
+	EnableMetrics     bool `json:"enable_metrics"`      // Enable recording sync duration, transfer, and status metrics locally.
+	MetricsMaxEntries int  `json:"metrics_max_entries"` // Maximum metric records kept in the active telemetry file before rotation.
+	MetricsMaxBackups int  `json:"metrics_max_backups"` // Number of rotated metrics backup files retained on disk.
 }
 
 // ConfigFeatureSettings represents subsystem feature flags and debug toggles.
 type ConfigFeatureSettings struct {
-	DebugMode          bool `json:"debug_mode"`
-	MCPReadOnly        bool `json:"mcp_read_only"`
-	StaleLockDetection bool `json:"stale_lock_detection"`
-	RateLimitBackoff   bool `json:"rate_limit_backoff"`
-	DaemonHealthCheck  bool `json:"daemon_health_check"`
-	MetricsCollection  bool `json:"metrics_collection"`
-	SmartNotifications bool `json:"smart_notifications"`
-	WebhookAlerts      bool `json:"webhook_alerts"`
+	DebugMode          bool `json:"debug_mode"`           // Enable verbose diagnostic logging (secrets remain redacted).
+	MCPReadOnly        bool `json:"mcp_read_only"`        // Restrict the MCP server to read-only inspection tools only.
+	StaleLockDetection bool `json:"stale_lock_detection"` // Enable automatic detection of stale lock files left by crashed runs.
+	RateLimitBackoff   bool `json:"rate_limit_backoff"`   // Pause scheduled runs automatically after HTTP 429 rate-limit errors.
+	DaemonHealthCheck  bool `json:"daemon_health_check"`  // Run periodic health probes against the managed rclone RC daemon.
+	MetricsCollection  bool `json:"metrics_collection"`   // Collect runtime telemetry series for dashboard charts.
+	SmartNotifications bool `json:"smart_notifications"`  // Throttle duplicate alerts using success/error repeat intervals.
+	WebhookAlerts      bool `json:"webhook_alerts"`       // Dispatch alert payloads to configured webhook endpoints.
 }
 
 // ConfigNotificationSettings represents external alerting webhook endpoints and throttling.
 type ConfigNotificationSettings struct {
-	AppName            string  `json:"app_name,omitempty"`
-	SuccessIntervalMin float64 `json:"success_interval_min,omitempty"`
-	ErrorRepeatHours   float64 `json:"error_repeat_hours,omitempty"`
-	WebhookURL         string  `json:"webhook_url"`
-	WebhookTimeoutSec  int     `json:"webhook_timeout_sec,omitempty"`
-	WebhookMode        string  `json:"webhook_mode,omitempty"`
-	WebhookURLs        string  `json:"webhook_urls,omitempty"`
-	WebhookTag         string  `json:"webhook_tag,omitempty"`
-	WebhookFormat      string  `json:"webhook_format,omitempty"`
-	WebhookHeaders     string  `json:"webhook_headers,omitempty"`
-	WebhookTemplate    string  `json:"webhook_template,omitempty"`
-	WatchdogPingURL    string  `json:"watchdog_ping_url"`
-	WatchdogTimeoutSec int     `json:"watchdog_timeout_sec,omitempty"`
+	AppName            string  `json:"app_name,omitempty"`             // Display label included in outbound webhook notifications.
+	SuccessIntervalMin float64 `json:"success_interval_min,omitempty"` // Minimum minutes between repeated success notifications.
+	ErrorRepeatHours   float64 `json:"error_repeat_hours,omitempty"`   // Minimum hours before repeating the same failure alert.
+	WebhookURL         string  `json:"webhook_url"`                    // Primary HTTP/HTTPS webhook endpoint for alert delivery.
+	WebhookTimeoutSec  int     `json:"webhook_timeout_sec,omitempty"`  // HTTP request timeout (seconds) for webhook delivery.
+	WebhookMode        string  `json:"webhook_mode,omitempty"`         // Delivery mode (e.g. single endpoint or multi-URL fan-out).
+	WebhookURLs        string  `json:"webhook_urls,omitempty"`         // Comma- or newline-separated webhook URLs for multi-target delivery.
+	WebhookTag         string  `json:"webhook_tag,omitempty"`          // Optional tag or channel label attached to webhook payloads.
+	WebhookFormat      string  `json:"webhook_format,omitempty"`       // Payload format preset (e.g. generic JSON, Discord, Slack, ntfy).
+	WebhookHeaders     string  `json:"webhook_headers,omitempty"`      // Optional custom HTTP headers (key:value pairs, secrets redacted).
+	WebhookTemplate    string  `json:"webhook_template,omitempty"`     // Optional Go text/template body override for custom webhooks.
+	WatchdogPingURL    string  `json:"watchdog_ping_url"`              // Dead-man's-switch heartbeat URL pinged after healthy sync runs.
+	WatchdogTimeoutSec int     `json:"watchdog_timeout_sec,omitempty"` // HTTP request timeout (seconds) for watchdog heartbeat pings.
 }
 
 // NotificationTestRequest represents optional overrides for POST /api/notifications/test.

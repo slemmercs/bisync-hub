@@ -131,41 +131,41 @@ const (
 
 // SafetySettings defines thresholds that trigger safeguards.
 type SafetySettings struct {
-	DeleteThresholdPct  float64 `json:"delete_threshold_pct"` // e.g. 10.0 for 10%
-	FailureThreshold    int     `json:"failure_threshold"`    // e.g. 3 consecutive failures
-	CanaryValidation    bool    `json:"canary_validation"`
-	DeepVerifyAfterSync bool    `json:"deep_verify_after_sync,omitempty"`
+	DeleteThresholdPct  float64 `json:"delete_threshold_pct"`             // Deletion percentage limit (e.g. 10.0 = 10%) that triggers review or abort.
+	FailureThreshold    int     `json:"failure_threshold"`                // Consecutive failures (e.g. 3) before alerting or pausing scheduled runs.
+	CanaryValidation    bool    `json:"canary_validation"`                // Require RCLONE_TEST canary files on both sides before mutating data.
+	DeepVerifyAfterSync bool    `json:"deep_verify_after_sync,omitempty"` // Run parity / cryptcheck verification after each successful sync.
 }
 
 // ProfileFlags defines profile-level operational flag overrides.
 // Pointer fields represent explicit overrides; nil indicates inheritance from GlobalDefaults.
 type ProfileFlags struct {
-	ConflictResolve  *string            `json:"conflict_resolve,omitempty"`
-	MaxDelete        *MaxDeleteValue    `json:"max_delete,omitempty"`
-	CanaryValidation *bool              `json:"canary_validation,omitempty"`
-	CompareMode      *string            `json:"compare_mode,omitempty"`
-	RemoveEmptyDirs  *bool              `json:"remove_empty_dirs,omitempty"`
-	CreateEmptyDirs  *bool              `json:"create_empty_dirs,omitempty"`
-	FiltersFilePath  string             `json:"filters_file_path,omitempty"`
-	CustomFlags      string             `json:"custom_flags,omitempty"`
-	ProviderOptions  ProviderOptionsMap `json:"provider_options,omitempty"`
+	ConflictResolve  *string            `json:"conflict_resolve,omitempty"`  // Override conflict resolution: path1, path2, newer, older, larger, smaller.
+	MaxDelete        *MaxDeleteValue    `json:"max_delete,omitempty"`        // Override global max deletion percentage (0–100%).
+	CanaryValidation *bool              `json:"canary_validation,omitempty"` // Override global RCLONE_TEST canary check setting.
+	CompareMode      *string            `json:"compare_mode,omitempty"`      // Override comparison mode: size,modtime, checksum, modtime, or combined.
+	RemoveEmptyDirs  *bool              `json:"remove_empty_dirs,omitempty"` // Override whether empty directories are pruned after deletions.
+	CreateEmptyDirs  *bool              `json:"create_empty_dirs,omitempty"` // Override whether empty directory trees are replicated.
+	FiltersFilePath  string             `json:"filters_file_path,omitempty"` // Path to an rclone --filters-file applied to this profile.
+	CustomFlags      string             `json:"custom_flags,omitempty"`      // Extra validated rclone bisync flags appended for this profile.
+	ProviderOptions  ProviderOptionsMap `json:"provider_options,omitempty"`  // Backend-specific rclone flags scoped to this profile.
 }
 
 // ResolvedFlags represents effective execution settings after evaluating overrides and globals.
 type ResolvedFlags struct {
-	DryRun           bool              `json:"dry_run"`
-	Resync           bool              `json:"resync"`
-	Force            bool              `json:"force"`
-	ConflictResolve  string            `json:"conflict_resolve"`
-	MaxDelete        MaxDeleteValue    `json:"max_delete"`
-	CanaryValidation bool              `json:"canary_validation"`
-	CompareMode      string            `json:"compare_mode"`
-	RemoveEmptyDirs  bool              `json:"remove_empty_dirs"`
-	CreateEmptyDirs  bool              `json:"create_empty_dirs"`
-	ExcludePatterns  []string          `json:"exclude_patterns,omitempty"`
-	FiltersFilePath  string            `json:"filters_file_path,omitempty"`
-	CustomFlags      string            `json:"custom_flags,omitempty"`
-	ProviderOptions  map[string]string `json:"provider_options,omitempty"`
+	DryRun           bool              `json:"dry_run"`                     // Effective dry-run state (no mutations when true).
+	Resync           bool              `json:"resync"`                      // Effective --resync flag for baseline rebuilds.
+	Force            bool              `json:"force"`                       // Effective --force flag (bypasses safety stops for one run).
+	ConflictResolve  string            `json:"conflict_resolve"`            // Effective conflict resolution strategy.
+	MaxDelete        MaxDeleteValue    `json:"max_delete"`                  // Effective deletion percentage cap.
+	CanaryValidation bool              `json:"canary_validation"`           // Effective canary validation requirement.
+	CompareMode      string            `json:"compare_mode"`                // Effective divergence comparison mode.
+	RemoveEmptyDirs  bool              `json:"remove_empty_dirs"`           // Effective empty directory pruning flag.
+	CreateEmptyDirs  bool              `json:"create_empty_dirs"`           // Effective empty directory creation flag.
+	ExcludePatterns  []string          `json:"exclude_patterns,omitempty"`  // Combined exclude glob patterns passed to rclone.
+	FiltersFilePath  string            `json:"filters_file_path,omitempty"` // Active rclone filters file path, if configured.
+	CustomFlags      string            `json:"custom_flags,omitempty"`      // Effective extra CLI flags appended to bisync.
+	ProviderOptions  map[string]string `json:"provider_options,omitempty"`  // Effective backend-specific rclone options.
 }
 
 // ExecutionOverrides captures single-run execution toggles triggered via CLI or dashboard UI.
@@ -187,25 +187,25 @@ type OperationalState struct {
 
 // Profile represents a managed synchronization workload.
 type Profile struct {
-	ID               string                 `json:"id"`
-	Name             string                 `json:"name"`
-	Description      string                 `json:"description,omitempty"`
-	Enabled          bool                   `json:"enabled"`
-	Archived         bool                   `json:"archived"`
-	Remote           string                 `json:"remote"`
-	RemotePath       string                 `json:"remote_path,omitempty"`
-	LocalPath        string                 `json:"local_path"`
-	Schedule         string                 `json:"schedule"` // e.g. "15m", "1h", "daily", "manual"
-	ReviewMode       ReviewMode             `json:"review_mode"`
-	NotificationPref NotificationPreference `json:"notification_pref"`
-	Safety           SafetySettings         `json:"safety"`
-	Flags            ProfileFlags           `json:"flags"`
-	ExcludePatterns  []string               `json:"exclude_patterns,omitempty"`
-	Tags             []string               `json:"tags,omitempty"`
-	Version          int                    `json:"version"`
-	CreatedAt        time.Time              `json:"created_at"`
-	UpdatedAt        time.Time              `json:"updated_at"`
-	State            OperationalState       `json:"state"`
+	ID               string                 `json:"id"`                         // Stable unique profile identifier.
+	Name             string                 `json:"name"`                       // Human-readable display name shown in the dashboard.
+	Description      string                 `json:"description,omitempty"`      // Optional operator notes describing this sync pair.
+	Enabled          bool                   `json:"enabled"`                    // Whether scheduled execution is active for this profile.
+	Archived         bool                   `json:"archived"`                   // Soft-archived profiles are hidden from active fleet views.
+	Remote           string                 `json:"remote"`                     // Configured rclone remote name (e.g. gdrive) or local.
+	RemotePath       string                 `json:"remote_path,omitempty"`      // Optional subdirectory or bucket path inside the remote.
+	LocalPath        string                 `json:"local_path"`                 // Local filesystem root directory for this replica.
+	Schedule         string                 `json:"schedule"`                   // Sync interval preset (e.g. 15m, 1h, daily, manual).
+	ReviewMode       ReviewMode             `json:"review_mode"`                // Interactive review gate: disabled, deletions, conflicts, or all.
+	NotificationPref NotificationPreference `json:"notification_pref"`          // Alert preference: all, failures-only, review-required, disabled.
+	Safety           SafetySettings         `json:"safety"`                     // Per-profile canary, deletion, and failure thresholds.
+	Flags            ProfileFlags           `json:"flags"`                      // Optional overrides inheriting from GlobalDefaults when nil.
+	ExcludePatterns  []string               `json:"exclude_patterns,omitempty"` // Glob patterns excluded from synchronization.
+	Tags             []string               `json:"tags,omitempty"`             // Optional labels for filtering and grouping profiles.
+	Version          int                    `json:"version"`                    // Monotonic version counter incremented on each save for rollback.
+	CreatedAt        time.Time              `json:"created_at"`                 // Timestamp when the profile was first created.
+	UpdatedAt        time.Time              `json:"updated_at"`                 // Timestamp of the most recent configuration update.
+	State            OperationalState       `json:"state"`                      // Read-only runtime status, next sync time, and failure count.
 }
 
 // ProfileVersion stores an immutable snapshot of a profile's configuration for rollback.

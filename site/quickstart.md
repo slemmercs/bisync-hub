@@ -33,7 +33,7 @@ curl -sSL https://raw.githubusercontent.com/slemmercs/bisync-hub/main/deploy/ins
 | :--- | :--- | :--- |
 | `-i, --install-rclone` | Install official Rclone binary if not found in `PATH` | `false` |
 | `-n, --dry-run` | Simulate installation without modifying system | `false` |
-| `-d, --target-dir [path]` | Installation target directory | `$HOME/bisync-hub` |
+| `-d, --target-dir [path]` | Installation target directory | `$HOME/rclone-bisync` |
 | `--port [port]` | Dashboard HTTP service port | `8080` |
 | `--skip-services` | Stage binary and config without enabling systemd units | `false` |
 | `--min-rclone-version [ver]` | Minimum required Rclone semver | |
@@ -53,6 +53,20 @@ chmod +x bisync-hub-linux-amd64
 sudo mv bisync-hub-linux-amd64 /usr/local/bin/bisync-hub
 ```
 
+### Option C: Docker (Bundled `rclone`)
+
+The multi-stage container image bundles a pinned, SHA-256 verified `rclone v1.76.1` binary and defaults `ALLOWED_LOCAL_ROOTS=/data`:
+
+```bash
+docker run -d --name bisync-hub \
+  -p 8080:8080 -p 127.0.0.1:8081:8081 \
+  -e PUID=$(id -u) -e PGID=$(id -g) \
+  -v /path/to/rclone-config:/config/rclone \
+  -v /path/to/bisync-state:/config/bisync-hub \
+  -v /path/to/data:/data \
+  ghcr.io/slemmercs/bisync-hub:latest
+```
+
 ---
 
 ## 2. Configuration (`bisync.env`)
@@ -60,32 +74,39 @@ sudo mv bisync-hub-linux-amd64 /usr/local/bin/bisync-hub
 Create a working directory and generate your `bisync.env` configuration file:
 
 ```bash
-mkdir -p ~/bisync && cd ~/bisync
+mkdir -p ~/rclone-bisync && cd ~/rclone-bisync
 ```
 
 ```env
 # ------------------------------------------------------------------------------
-# Bisync Hub Core Configuration
+# Bisync Hub Core Configuration (real keys from bisync.env)
 # ------------------------------------------------------------------------------
-PORT=8080
-BIND_ADDR=127.0.0.1
+# Default bootstrap & CLI fallback paths (multi-profile paths live in profiles.json)
+LOCAL_PATH=~/gdrive
+REMOTE_PATH=gdrive:
 
-# Default Sync Paths (Additional profiles can be added in the Web UI)
-PATH1=/home/operator/data
-PATH2=onedrive:data_backup
+# Optional allowlist for ad-hoc transfers & Explorer (set to /data in Docker).
+# Leave commented out on bare metal so ~/gdrive is not blocked.
+# ALLOWED_LOCAL_ROOTS=/data
 
-# Safety & Circuit Breakers
-SAFETY_MAX_DELETE_COUNT=25
-SAFETY_MAX_DELETE_RATIO=0.10
-SAFETY_ENABLE_CANARY=true
-CANARY_FILENAME=RCLONE_TEST
+# Global Fleet Defaults (baseline for new profiles)
+GLOBAL_MAX_DELETE=50                      # Integer count or percentage (e.g. 10%)
+GLOBAL_CANARY_VALIDATION=true             # Require RCLONE_TEST marker on both roots
+GLOBAL_CONFLICT_RESOLVE=newer             # path1 | path2 | newer | older | larger | smaller
+GLOBAL_COMPARE_MODE=size,modtime          # size,modtime | size,modtime,checksum | checksum | modtime
+GLOBAL_REMOVE_EMPTY_DIRS=true
+GLOBAL_CREATE_EMPTY_DIRS=true
+REVIEW_BACKUP_TTL_HOURS=48.0              # Retention for .review_backups/
 
-# Conflict Engine Settings
-CONFLICT_AUTO_RESOLVE_MIN_CONFIDENCE=0.85
-CONFLICT_BACKUP_LOSERS=true
+# Rate-Limit Backoff
+RATE_LIMIT_BACKOFF_HOURS=1
+RATE_LIMIT_RETRY_AFTER_BACKOFF=true
 
 # Embedded MCP Server
+MCP_ENABLED=true
 MCP_READ_ONLY=false
+MCP_HOST=127.0.0.1
+MCP_PORT=8081
 
 # Notification Webhooks
 # WEBHOOK_URL=https://discord.com/api/webhooks/...

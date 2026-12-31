@@ -13,6 +13,12 @@ baseurl: "/bisync-hub"
 # Visual Theme & Dark Mode
 color_scheme: dark
 
+# Native Mermaid Diagrams (loaded from CDN only on pages with mermaid blocks)
+mermaid:
+  version: "11.4.1"
+  config:
+    theme: dark
+
 # Search Engine (Lunr.js)
 search_enabled: true
 search:

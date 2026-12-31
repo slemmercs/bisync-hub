@@ -230,6 +230,7 @@ export interface ConfigCleanupPatch {
  * ConfigCleanupSettings represents post-sync file cleanup globs.
  */
 export interface ConfigCleanupSettings {
+  /** Comma-separated glob patterns removed after a successful sync. */
   files_to_cleanup: string
 }
 
@@ -253,15 +254,25 @@ export interface ConfigDaemonPatch {
  * ConfigDaemonSettings represents daemon scheduling, timeout, and backoff settings.
  */
 export interface ConfigDaemonSettings {
+  /** Initial interval (seconds) between async rclone RC job status polls. */
   job_poll_initial_sleep_sec: number
+  /** Maximum poll interval (seconds) after exponential backoff. */
   job_poll_max_sleep_sec: number
+  /** Multiplier applied to poll sleep interval on each retry. */
   job_poll_backoff_multiplier?: number
+  /** Hard timeout (seconds) before an in-flight sync job is aborted. */
   job_timeout_seconds: number
+  /** Age (seconds) after which an orphaned sync lock may be reclaimed. */
   lock_stale_timeout_seconds: number
+  /** Cooldown window (hours) after hitting provider HTTP 429 rate limits. */
   rate_limit_backoff_hours: number
+  /** Honor Retry-After headers from cloud providers when backing off. */
   rate_limit_retry_after_backoff?: boolean
+  /** Inspect and clear orphaned lock files prior to launching a sync. */
   check_stale_locks?: boolean
+  /** Minimum free local disk space (GB) required before starting a sync. */
   min_free_space_gb: number
+  /** Probe remote reachability before executing dry-run or sync jobs. */
   preflight_remote_probe: boolean
 }
 
@@ -283,13 +294,21 @@ export interface ConfigFeaturePatch {
  * ConfigFeatureSettings represents subsystem feature flags and debug toggles.
  */
 export interface ConfigFeatureSettings {
+  /** Enable verbose diagnostic logging (secrets remain redacted). */
   debug_mode: boolean
+  /** Restrict the MCP server to read-only inspection tools only. */
   mcp_read_only: boolean
+  /** Enable automatic detection of stale lock files left by crashed runs. */
   stale_lock_detection: boolean
+  /** Pause scheduled runs automatically after HTTP 429 rate-limit errors. */
   rate_limit_backoff: boolean
+  /** Run periodic health probes against the managed rclone RC daemon. */
   daemon_health_check: boolean
+  /** Collect runtime telemetry series for dashboard charts. */
   metrics_collection: boolean
+  /** Throttle duplicate alerts using success/error repeat intervals. */
   smart_notifications: boolean
+  /** Dispatch alert payloads to configured webhook endpoints. */
   webhook_alerts: boolean
 }
 
@@ -305,7 +324,9 @@ export interface ConfigLoggingPatch {
  * ConfigLoggingSettings represents log file size and backup retention.
  */
 export interface ConfigLoggingSettings {
+  /** Maximum log file size (MB) before rotation occurs. */
   max_log_size_mb: number
+  /** Number of rotated log archive files to retain on disk. */
   log_backup_count: number
 }
 
@@ -332,18 +353,31 @@ export interface ConfigNotificationPatch {
  * ConfigNotificationSettings represents external alerting webhook endpoints and throttling.
  */
 export interface ConfigNotificationSettings {
+  /** Display label included in outbound webhook notifications. */
   app_name?: string
+  /** Minimum minutes between repeated success notifications. */
   success_interval_min?: number
+  /** Minimum hours before repeating the same failure alert. */
   error_repeat_hours?: number
+  /** Primary HTTP/HTTPS webhook endpoint for alert delivery. */
   webhook_url: string
+  /** HTTP request timeout (seconds) for webhook delivery. */
   webhook_timeout_sec?: number
+  /** Delivery mode (e.g. single endpoint or multi-URL fan-out). */
   webhook_mode?: string
+  /** Comma- or newline-separated webhook URLs for multi-target delivery. */
   webhook_urls?: string
+  /** Optional tag or channel label attached to webhook payloads. */
   webhook_tag?: string
+  /** Payload format preset (e.g. generic JSON, Discord, Slack, ntfy). */
   webhook_format?: string
+  /** Optional custom HTTP headers (key:value pairs, secrets redacted). */
   webhook_headers?: string
+  /** Optional Go text/template body override for custom webhooks. */
   webhook_template?: string
+  /** Dead-man's-switch heartbeat URL pinged after healthy sync runs. */
   watchdog_ping_url: string
+  /** HTTP request timeout (seconds) for watchdog heartbeat pings. */
   watchdog_timeout_sec?: number
 }
 
@@ -392,8 +426,11 @@ export interface ConfigTelemetryPatch {
  * ConfigTelemetrySettings represents telemetry and metrics collection settings.
  */
 export interface ConfigTelemetrySettings {
+  /** Enable recording sync duration, transfer, and status metrics locally. */
   enable_metrics: boolean
+  /** Maximum metric records kept in the active telemetry file before rotation. */
   metrics_max_entries: number
+  /** Number of rotated metrics backup files retained on disk. */
   metrics_max_backups: number
 }
 
@@ -1212,25 +1249,43 @@ export interface PendingDeletionsResponse {
  * Profile represents a managed synchronization workload.
  */
 export interface Profile {
+  /** Stable unique profile identifier. */
   id: string
+  /** Human-readable display name shown in the dashboard. */
   name: string
+  /** Optional operator notes describing this sync pair. */
   description?: string
+  /** Whether scheduled execution is active for this profile. */
   enabled: boolean
+  /** Soft-archived profiles are hidden from active fleet views. */
   archived: boolean
+  /** Configured rclone remote name (e.g. gdrive) or local. */
   remote: string
+  /** Optional subdirectory or bucket path inside the remote. */
   remote_path?: string
+  /** Local filesystem root directory for this replica. */
   local_path: string
-  /** e.g. "15m", "1h", "daily", "manual" */
+  /** Sync interval preset (e.g. 15m, 1h, daily, manual). */
   schedule: string
+  /** Interactive review gate: disabled, deletions, conflicts, or all. */
   review_mode: string
+  /** Alert preference: all, failures-only, review-required, disabled. */
   notification_pref: string
+  /** Per-profile canary, deletion, and failure thresholds. */
   safety: SafetySettings
+  /** Optional overrides inheriting from GlobalDefaults when nil. */
   flags: ProfileFlags
+  /** Glob patterns excluded from synchronization. */
   exclude_patterns?: string[]
+  /** Optional labels for filtering and grouping profiles. */
   tags?: string[]
+  /** Monotonic version counter incremented on each save for rollback. */
   version: number
+  /** Timestamp when the profile was first created. */
   created_at: string
+  /** Timestamp of the most recent configuration update. */
   updated_at: string
+  /** Read-only runtime status, next sync time, and failure count. */
   state: OperationalState
 }
 
@@ -1239,14 +1294,23 @@ export interface Profile {
  * Pointer fields represent explicit overrides; nil indicates inheritance from GlobalDefaults.
  */
 export interface ProfileFlags {
+  /** Override conflict resolution: path1, path2, newer, older, larger, smaller. */
   conflict_resolve?: string
+  /** Override global max deletion percentage (0–100%). */
   max_delete?: string | number
+  /** Override global RCLONE_TEST canary check setting. */
   canary_validation?: boolean
+  /** Override comparison mode: size,modtime, checksum, modtime, or combined. */
   compare_mode?: string
+  /** Override whether empty directories are pruned after deletions. */
   remove_empty_dirs?: boolean
+  /** Override whether empty directory trees are replicated. */
   create_empty_dirs?: boolean
+  /** Path to an rclone --filters-file applied to this profile. */
   filters_file_path?: string
+  /** Extra validated rclone bisync flags appended for this profile. */
   custom_flags?: string
+  /** Backend-specific rclone flags scoped to this profile. */
   provider_options?: Record<string, string | boolean | number>
 }
 
@@ -1546,18 +1610,31 @@ export interface ResolutionAction {
  * ResolvedFlags represents effective execution settings after evaluating overrides and globals.
  */
 export interface ResolvedFlags {
+  /** Effective dry-run state (no mutations when true). */
   dry_run: boolean
+  /** Effective --resync flag for baseline rebuilds. */
   resync: boolean
+  /** Effective --force flag (bypasses safety stops for one run). */
   force: boolean
+  /** Effective conflict resolution strategy. */
   conflict_resolve: string
+  /** Effective deletion percentage cap. */
   max_delete: string | number
+  /** Effective canary validation requirement. */
   canary_validation: boolean
+  /** Effective divergence comparison mode. */
   compare_mode: string
+  /** Effective empty directory pruning flag. */
   remove_empty_dirs: boolean
+  /** Effective empty directory creation flag. */
   create_empty_dirs: boolean
+  /** Combined exclude glob patterns passed to rclone. */
   exclude_patterns?: string[]
+  /** Active rclone filters file path, if configured. */
   filters_file_path?: string
+  /** Effective extra CLI flags appended to bisync. */
   custom_flags?: string
+  /** Effective backend-specific rclone options. */
   provider_options?: Record<string, string>
 }
 
@@ -1692,11 +1769,13 @@ export interface RuleResult {
  * SafetySettings defines thresholds that trigger safeguards.
  */
 export interface SafetySettings {
-  /** e.g. 10.0 for 10% */
+  /** Deletion percentage limit (e.g. 10.0 = 10%) that triggers review or abort. */
   delete_threshold_pct: number
-  /** e.g. 3 consecutive failures */
+  /** Consecutive failures (e.g. 3) before alerting or pausing scheduled runs. */
   failure_threshold: number
+  /** Require RCLONE_TEST canary files on both sides before mutating data. */
   canary_validation: boolean
+  /** Run parity / cryptcheck verification after each successful sync. */
   deep_verify_after_sync?: boolean
 }
 

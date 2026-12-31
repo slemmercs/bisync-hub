@@ -20,33 +20,26 @@ Compliance, security audits, and forensic debugging require an undeniable, tampe
 
 ## Architectural Guarantees
 
-```text
-┌────────────────────────────────────────────────────────┐
-│                   Ledger Block (N)                     │
-│  - Event: FILE_DELETION_CONFIRMED                      │
-│  - Path: /documents/tax_2025.pdf                       │
-│  - Actor: operator@admin                               │
-│  - Previous Hash: 7f83b165...                          │
-│  - Block Hash: sha256(PrevHash + Payload + Timestamp)  │
-└───────────────────────────┬────────────────────────────┘
-                            │
-                            ▼
-┌────────────────────────────────────────────────────────┐
-│                  Ledger Block (N+1)                    │
-│  - Event: SYNC_CYCLE_COMPLETED                         │
-│  - Payload: { files_transferred: 14, bytes: 492102 }   │
-│  - Previous Hash: sha256(Block N)                      │
-│  - Block Hash: sha256(...)                             │
-└────────────────────────────────────────────────────────┘
+```mermaid
+flowchart LR
+  B1["<b>Ledger Block N</b><br/>Event: FILE_DELETION_CONFIRMED<br/>Actor: operator@admin<br/>prev_hash: 7f83b165...<br/>hash: sha256(prev + payload + ts)"]
+  B2["<b>Ledger Block N+1</b><br/>Event: SYNC_CYCLE_COMPLETED<br/>Details: { files: 14, bytes: 492102 }<br/>prev_hash: hash(Block N)<br/>hash: sha256(prev + payload + ts)"]
+  B1 -->|"prev_hash link"| B2
 ```
 
 ### 1. SQLite Trigger-Enforced Immutability
-The internal SQLite database employs schema-level `BEFORE UPDATE` and `BEFORE DELETE` triggers on audit tables:
+The internal SQLite database (`audit_logs` table, `WAL` mode) employs schema-level `BEFORE UPDATE` and `BEFORE DELETE` triggers (`internal/audit/migrations/00001_initial_audit_schema.sql`):
 ```sql
-CREATE TRIGGER prevent_ledger_tampering
-BEFORE UPDATE ON audit_events
+CREATE TRIGGER IF NOT EXISTS prevent_audit_update
+BEFORE UPDATE ON audit_logs
 BEGIN
-    SELECT RAISE(FAIL, 'FATAL: audit_events table is strictly append-only.');
+    SELECT RAISE(ABORT, 'Audit ledger entries are immutable and cannot be updated');
+END;
+
+CREATE TRIGGER IF NOT EXISTS prevent_audit_delete
+BEFORE DELETE ON audit_logs
+BEGIN
+    SELECT RAISE(ABORT, 'Audit ledger entries are immutable and cannot be deleted');
 END;
 ```
 Even if an attacker or misconfigured script gains write access to the database file, existing audit entries cannot be modified or purged without breaking database integrity.
@@ -57,7 +50,7 @@ Each audit entry computes a SHA-256 digest over the concatenation of:
 - `Event_Type` and `Timestamp` (UTC millisecond precision)
 - `Payload_JSON` (redacted secrets, sanitized paths, decision scores)
 
-The application provides a built-in cryptographic verification command (`bisync-hub verify-ledger`) to audit chain integrity and identify any external byte tampering.
+The application provides a built-in read-only cryptographic verification command (`bisync-hub audit verify`) to audit chain integrity and identify any external byte tampering.
 
 ### 3. Redaction by Default
 All sensitive credentials—including `RC_PASS`, OAuth refresh tokens, webhook URLs, and private auth headers—are recursively redacted via `security.RedactSecrets` before entering the audit stream.

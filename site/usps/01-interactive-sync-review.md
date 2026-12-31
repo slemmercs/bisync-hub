@@ -15,21 +15,12 @@ Standard automated sync daemons run unattended in background crons. When an unex
 
 ## How It Works
 
-```text
-[ Trigger Sync ] ──► [ Dry-Run Operation ] ──► [ Parse Mutation List ]
-                                                       │
-                           ┌───────────────────────────┴───────────────────────────┐
-                           ▼                                                       ▼
-                Deletions <= Max Threshold                              Deletions > Max Threshold
-                           │                                                       │
-                           ▼                                                       ▼
-                [ Auto-Apply Policies ]                                [ HALT & Emit Review Event ]
-                                                                                   │
-                                                                                   ▼
-                                                                       [ Operator Decision Modal ]
-                                                                        • Confirm Specific Deletes
-                                                                        • Reject / Abort Run
-                                                                        • Override Heuristics
+```mermaid
+flowchart TD
+  S["Trigger Sync"] --> D["Dry-Run Operation"] --> P["Parse Mutation List"]
+  P -->|"Deletions <= Max Threshold"| A["Auto-Apply Policies"]
+  P -->|"Deletions > Max Threshold"| H["HALT & Emit Review Event"]
+  H --> M["Operator Decision Modal<br/>• Confirm Specific Deletes<br/>• Reject / Abort Run<br/>• Override Heuristics"]
 ```
 
 ### 1. Dry-Run Mutation Analysis
@@ -40,8 +31,7 @@ Every scheduled or manual sync cycle executes in `--dry-run` inspection mode fir
 
 ### 2. High-Severity Quota Halts
 If proposed deletions exceed either:
-- The absolute file limit (e.g. `SAFETY_MAX_DELETE_COUNT=25`), or
-- The directory percentage ratio (e.g. `SAFETY_MAX_DELETE_RATIO=0.10`),
+- The configured deletion threshold (`GLOBAL_MAX_DELETE` as an integer count or percentage, e.g. `50` or `10%`, or per-profile `delete_threshold_pct`),
 
 the sync engine immediately trips the circuit breaker, writes an atomic `.review_pending` state, and emits real-time WebSocket notifications to the management dashboard. See [Customizable Safety Policies]({% link usps/03-safety-policies.md %}) for policy details.
 

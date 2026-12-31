@@ -7,7 +7,7 @@ nav_order: 5
 
 # Zero-Dependency Single Binary Architecture
 
-Many sync tools and dashboards require Node.js, Python environments, message brokers, or heavy container stacks just to coordinate periodic jobs. **Bisync Hub ships as a single statically compiled Go binary with zero external runtime dependencies.**
+Many sync tools and dashboards require Node.js, Python environments, message brokers, or heavy container stacks just to coordinate periodic jobs. **Bisync Hub ships as a single statically compiled Go binary with the web UI embedded via `//go:embed`.** Bare-metal deployments require only an external `rclone` binary (`rclone rcd`) in `PATH` with configured remotes; the Docker image bundles a pinned, SHA-256 verified `rclone v1.76.1`.
 
 ---
 
