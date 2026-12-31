@@ -11,6 +11,52 @@ import (
 	"github.com/slemmercs/bisync-hub/internal/remoteauth"
 )
 
+// ErrDestinationCollision is returned when a one_way_copy profile targets the same
+// destination as another active (non-archived) profile.
+var ErrDestinationCollision = errors.New("destination collision with existing active profile")
+
+// NormalizeDestinationKey returns a canonical key for a profile's remote target.
+func NormalizeDestinationKey(p *Profile) string {
+	if p == nil {
+		return ""
+	}
+	remote := strings.ToLower(strings.TrimRight(strings.TrimSpace(p.Remote), ":"))
+	path := strings.TrimSpace(p.RemotePath)
+	if remote == "local" {
+		if path != "" {
+			path = filepath.Clean(path)
+		}
+		return "local:" + path
+	}
+	path = strings.Trim(strings.ReplaceAll(path, "\\", "/"), "/")
+	return remote + ":" + path
+}
+
+// CheckDestinationCollision ensures no active profile shares the same destination target
+// when either profile uses one_way_copy mode.
+func CheckDestinationCollision(candidate *Profile, existing []*Profile) error {
+	if candidate == nil || candidate.Archived {
+		return nil
+	}
+	candKey := NormalizeDestinationKey(candidate)
+	if candKey == "" || candKey == ":" {
+		return nil
+	}
+	candMode := candidate.EffectiveEngineMode()
+	for _, other := range existing {
+		if other == nil || other.Archived || other.ID == candidate.ID {
+			continue
+		}
+		if NormalizeDestinationKey(other) != candKey {
+			continue
+		}
+		if candMode == EngineModeOneWayCopy || other.EffectiveEngineMode() == EngineModeOneWayCopy {
+			return fmt.Errorf("%w: target %q is already used by profile %q (%s)", ErrDestinationCollision, candKey, other.ID, other.EffectiveEngineMode())
+		}
+	}
+	return nil
+}
+
 // IncompatibleRemoteTypes defines backend remote types that cannot be used as bisync targets (ADR-017).
 var IncompatibleRemoteTypes = map[string]string{
 	"union":   "composite union remotes do not support reliable bidirectional state tracking",

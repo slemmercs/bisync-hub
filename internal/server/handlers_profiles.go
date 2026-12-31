@@ -127,7 +127,7 @@ func (s *Server) handleCreateProfile(w http.ResponseWriter, r *http.Request) {
 	created, err := s.ProfileService.Create(r.Context(), &p)
 	if err != nil {
 		status := http.StatusBadRequest
-		if errors.Is(err, profiles.ErrProfileAlreadyExists) {
+		if errors.Is(err, profiles.ErrProfileAlreadyExists) || errors.Is(err, profiles.ErrDestinationCollision) {
 			status = http.StatusConflict
 		}
 		writeJSON(w, status, models.ErrorResponse{Status: "error", Error: err.Error()})
@@ -147,7 +147,8 @@ func (s *Server) handleUpdateProfile(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
 	var req struct {
 		profiles.Profile
-		Reason string `json:"reason"`
+		Reason                string `json:"reason"`
+		ConfirmModeTransition bool   `json:"confirm_mode_transition"`
 	}
 	if err := decodeJSONBody(w, r, &req); err != nil {
 		writeJSON(w, http.StatusBadRequest, models.ErrorResponse{Status: "error", Error: "Invalid JSON payload: " + err.Error()})
@@ -158,14 +159,44 @@ func (s *Server) handleUpdateProfile(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	req.Profile.ID = id
+
+	var prevMode, newMode profiles.EngineMode
+	modeChanged := false
+	if prev, gerr := s.ProfileService.Get(id); gerr == nil && prev != nil {
+		prevMode = prev.EffectiveEngineMode()
+		newMode = req.Profile.EffectiveEngineMode()
+		if prevMode != newMode {
+			modeChanged = true
+			if !req.ConfirmModeTransition {
+				writeJSON(w, http.StatusConflict, map[string]any{
+					"status":        "error",
+					"code":          "mode_transition_confirmation_required",
+					"error":         fmt.Sprintf("changing engine_mode from %s to %s requires confirm_mode_transition: true", prevMode, newMode),
+					"previous_mode": prevMode,
+					"new_mode":      newMode,
+				})
+				return
+			}
+		}
+	}
+
 	updated, err := s.ProfileService.Update(r.Context(), &req.Profile, req.Reason)
 	if err != nil {
 		status := http.StatusBadRequest
 		if errors.Is(err, profiles.ErrProfileNotFound) {
 			status = http.StatusNotFound
+		} else if errors.Is(err, profiles.ErrDestinationCollision) {
+			status = http.StatusConflict
 		}
 		writeJSON(w, status, models.ErrorResponse{Status: "error", Error: err.Error()})
 		return
+	}
+	if modeChanged && s.AuditService != nil {
+		_, _ = s.AuditService.RecordEvent(id, "PROFILE_MODE_CHANGED", s.resolveActor(r), map[string]any{
+			"previous_mode": prevMode,
+			"new_mode":      newMode,
+			"reason":        req.Reason,
+		})
 	}
 	writeJSON(w, http.StatusOK, map[string]any{
 		"status":  "success",

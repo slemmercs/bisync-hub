@@ -75,8 +75,8 @@ func (s *Server) handleProfileSync(w http.ResponseWriter, r *http.Request) {
 		origin = "dashboard"
 	}
 
-	// Detect if profile has never run a baseline sync and resync wasn't requested
-	if (prof.State.LastSync == nil || prof.State.LastSync.IsZero()) && !req.Resync {
+	// Detect if bisync profile has never run a baseline sync and resync wasn't requested
+	if prof.EffectiveEngineMode() != profiles.EngineModeOneWayCopy && (prof.State.LastSync == nil || prof.State.LastSync.IsZero()) && !req.Resync {
 		if l := s.getLogger(); l != nil {
 			_ = l.RecordSyncRun(models.BisyncLogEntry{
 				Time:      time.Now().Format(time.RFC3339),

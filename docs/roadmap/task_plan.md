@@ -17,7 +17,7 @@ Implement the narrow Phase 1 scope of Issue #135: add `engine_mode` (`bisync` de
   - **Scope**: `internal/config/config.go`, `internal/app/container_executor.go`, `internal/engine/runner/runner_run.go`, `internal/engine/runner/runner_audit.go`, `internal/engine/runner/runner_success.go` + adjacent `*_test.go`
   - **Verification**: `go test -count=1 ./internal/engine/runner/... ./internal/app/...`
 
-- [ ] Task 4: Add destination collision check, mode-transition confirmation & auditing, and bypass `requires_resync` gate for `one_way_copy`
+- [x] Task 4: Add destination collision check, mode-transition confirmation & auditing, and bypass `requires_resync` gate for `one_way_copy`
   - **Scope**: `internal/profiles/service.go`, `internal/profiles/validation.go`, `internal/server/handlers_profiles.go`, `internal/server/handlers_profiles_sync.go` + adjacent `*_test.go`
   - **Verification**: `go test -count=1 ./internal/profiles/... ./internal/server/...`
 
