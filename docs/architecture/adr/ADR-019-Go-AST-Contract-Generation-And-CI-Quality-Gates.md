@@ -49,15 +49,16 @@ To avoid dependency bloat and vendor lock-in, Bisync Hub implements a native Go-
 [ contracts ]     [ >80% coverage ] [ backend LOC check ]
 ```
 
-The gate enforces 8 strict quality stages:
+The gate enforces 9 strict quality stages:
 1. **Formatting & Script Syntax (`fmt`)**: Checks all `.go` files with `format.Source` and verifies shell scripts with `bash -n`.
 2. **Template Safety (`templates`)**: Scans frontend HTML templates for syntax errors and unsafe bindings.
 3. **Lines of Code Threshold (`loc`)**: Enforces the 400–500 LOC service ceiling on Go backend services (`internal/`) to prevent God Object anti-patterns.
 4. **License & Copyleft Guard (`licenses`)**: Validates third-party licenses and ensures copyleft contamination is prevented.
 5. **Contract Fidelity & Drift Guard (`contracts`)**: Validates in-memory AST generation against committed `dashboard/frontend/src/types/models.gen.ts` with CRLF normalization.
-6. **Static Analysis & Security (`lint`)**: Runs `go vet`, secret scans, and optional security linters.
-7. **Unit Testing & Coverage (`test`)**: Executes test suites using `go test -count=1 ./...` with race detection (`-race`) and coverage floor (>=80%).
-8. **Compilation & Embed Invariant (`build`)**: Verifies that the single static binary builds successfully with embedded frontend assets (`dashboard/frontend/dist/`).
+6. **Frontend Unit Tests (`frontend`)**: Runs the Vitest suite for the Vue 3 dashboard frontend.
+7. **Static Analysis & Security (`lint`)**: Runs `go vet`, secret scans, and optional security linters.
+8. **Unit Testing & Coverage (`test`)**: Executes test suites using `go test -count=1 ./...` with race detection (`-race`) and coverage floor (>=80%).
+9. **Compilation & Embed Invariant (`build`)**: Verifies that the single static binary builds successfully with embedded frontend assets (`dashboard/frontend/dist/`).
 
 ---
 
@@ -86,7 +87,7 @@ The gate enforces 8 strict quality stages:
 ## Compliance & Verification
 
 - `cmd/gendocs/gendocs_test.go` verifies struct parsing, TypeScript code emission, and markdown rendering.
-- `cmd/check/main_test.go` and `cmd/check/licenses_test.go` verify all 8 quality check stages.
+- `cmd/check/main_test.go` and `cmd/check/licenses_test.go` verify all 9 quality check stages.
 - Verification command: `go test -count=1 ./cmd/gendocs/... ./cmd/check/...` and `./scripts/check.sh fmt`.
 
 ---

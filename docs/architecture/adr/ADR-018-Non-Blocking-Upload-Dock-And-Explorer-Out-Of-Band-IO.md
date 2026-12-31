@@ -53,6 +53,7 @@ type SyncStatusChecker interface {
 
 ### 3. Asynchronous Out-of-Band Execution
 - **RC API Streaming**: Out-of-band transfers execute via Rclone RC endpoints (`operations/copyfile` or direct stream upload), bypassing the profile sync lock while respecting path confinement ([ADR-006](ADR-006-Multi-Layered-Safety-Circuit-Breakers.md)).
+- **Transfer Orchestration Engine (`internal/transfer/`)**: Out-of-band transfer jobs, dry-run confirmation tokens, deferral loops, path locking (`pathguard.PathLockManager`), and audit recording are coordinated via `internal/transfer/` (`orchestrator.go`, `store.go`, `store_scan.go`, `rc_ops.go`, `dryrun.go`, `monitor.go`).
 - **UI Non-Blocking Docking**: In `ModalUploadDock.vue`, uploads are rendered as background progress bars. The user can dismiss the modal, navigate freely across the web app, and re-open the dock at any time to monitor status, pause, cancel, or clear completed transfers.
 
 ---

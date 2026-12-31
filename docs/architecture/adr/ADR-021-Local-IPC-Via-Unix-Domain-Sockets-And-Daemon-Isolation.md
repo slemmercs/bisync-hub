@@ -1,8 +1,8 @@
 # ADR-021: Local IPC via Unix Domain Sockets and Daemon Isolation
 
-**Status:** Accepted
+**Status:** Proposed *(not yet implemented in `internal/core/client/` or `internal/config/`)*
 
-**Date:** 2026-12-11
+**Date:** 2026-12-11 (Status reconciled 2026-12-31)
 
 ---
 
@@ -36,13 +36,13 @@ Socket paths are resolved deterministically following the XDG Base Directory Spe
 1. **Standard POSIX User Session (Default)**:
    - When `$XDG_RUNTIME_DIR` is set (standard under `systemd --user` on Linux):
      ```text
-     $XDG_RUNTIME_DIR/rclone-bisync/rclone.sock
+     $XDG_RUNTIME_DIR/bisync-hub/rclone.sock
      ```
-     (Typically `/run/user/<UID>/rclone-bisync/rclone.sock`).
+     (Typically `/run/user/<UID>/bisync-hub/rclone.sock`).
 2. **Fallback Runtime Directory**:
    - If `$XDG_RUNTIME_DIR` is unset (macOS, BSD, minimal Linux containers):
      ```text
-     /tmp/rclone-bisync-<UID>/rclone.sock
+     /tmp/bisync-hub-<UID>/rclone.sock
      ```
 3. **Explicit Override**:
    - The socket path can be explicitly overridden via the `RCLONE_IPC_SOCKET` environment variable in `bisync.env`.
@@ -51,7 +51,7 @@ Socket paths are resolved deterministically following the XDG Base Directory Spe
 
 To guarantee that other local users and unauthorized system accounts cannot interact with the Rclone RC API:
 
-- **Parent Directory Confinement**: The parent runtime directory (`.../rclone-bisync/`) is created with strict `0700` (`rwx------`) permissions, owned exclusively by the daemon's effective UID/GID.
+- **Parent Directory Confinement**: The parent runtime directory (`.../bisync-hub/`) is created with strict `0700` (`rwx------`) permissions, owned exclusively by the daemon's effective UID/GID.
 - **Socket Permissions**: When `rclone rcd` binds to the socket (or when Bisync Hub creates the listener), permissions are set to `0600` (`rw-------`).
 - **Path Jail Evaluation**: Socket paths are validated against path traversal attempts to ensure the socket cannot be placed outside designated runtime storage roots (aligned with `internal/services/explorer_jail.go`).
 

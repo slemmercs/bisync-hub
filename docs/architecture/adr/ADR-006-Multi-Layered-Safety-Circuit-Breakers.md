@@ -33,17 +33,18 @@ Every sync profile enforces a configurable `SafetyPolicy` defining:
 - When a dry-run or pre-sync listing indicates deletions exceeding either threshold, Bisync Hub trips the safety circuit breaker, sets the profile status to `NEEDS_REVIEW`, and pushes changes to the interactive review queue. Destructive mutations halt until an operator grants explicit approval.
 
 ### 3. Local Filesystem Path Confinement (Local Jail)
-All local file operations—including file browsing (`internal/services/explorer_service.go`), deduplication, deletion staging, and conflict resolution—must strictly enforce path confinement:
+All local file operations—including file browsing (`internal/services/explorer_service.go`), deduplication, deletion staging, review backups, canary checks, and diagnostic bundle log reading—must strictly enforce path confinement:
 - Paths are canonicalized using `filepath.Clean`.
-- Relative containment is validated via `filepath.Rel(root, target)`.
-- Any path containing traversal prefixes (`strings.HasPrefix(rel, "..")`) or resolving outside the configured local root directory is rejected immediately with an HTTP 403 access violation error.
+- Relative containment is validated via `filepath.Rel(root, target)` with `..` prefix rejection, preventing lexical traversal escapes (HTTP 403 access violation).
+- Symlink-sensitive local filesystem operations additionally confine I/O with Go's **`os.OpenRoot`** (kernel/root-relative traversal preventing symlink escapes across `internal/engine/review/backup*.go`, `internal/services/canary_service.go`, `internal/selfcheck/`, and `internal/server/handlers_telemetry.go`).
+- Cross-profile overlap and lock guardrails are centralized in `internal/core/pathguard/` (`overlap.go`, `lock.go`).
 
 ### 4. Advisory POSIX Process File Locking & Contention Semantics
 Process execution across profiles, daemon workers, and deduplication tasks enforces race-free concurrency:
 - Non-blocking advisory file locking is acquired using `syscall.Flock` (`internal/core/lock/`).
 - **Daemon Invocations vs. External Collisions**:
   - In-daemon triggers (automated background schedules, UI manual triggers, and MCP tool requests) route through the cohort-aware FIFO scheduler defined in [ADR-014](ADR-014-Profile-Scheduler-Concurrency-Queue-And-Lifecycle-FSM.md), which enforces single-flight deduplication (`ErrSyncInProgress`) and fair bounded queueing.
-  - Direct external CLI invocations (`rclone-bisync sync <profile>`) or standalone runner processes that attempt to acquire the lock while another process is executing fail fast immediately with `ERR_PROFILE_LOCKED` rather than queueing up and colliding with the running job.
+  - Direct external CLI invocations (`bisync-hub sync <profile>`) or standalone runner processes that attempt to acquire the lock while another process is executing fail fast immediately with `ERR_PROFILE_LOCKED` rather than queueing up and colliding with the running job.
 
 ---
 

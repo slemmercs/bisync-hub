@@ -24,7 +24,7 @@ Furthermore, synchronization engines and maintenance utilities (such as `rclone 
 Bisync Hub implements a **Cryptographic Append-Only Audit Ledger** (`internal/audit/ledger.go`) backed by local embedded SQLite, paired with a **Decoupled Execution Log Streaming Architecture**.
 
 ### 1. Cryptographic Ledger Core
-Every file- or sync-mutation event (sync runs, conflict resolutions, deletions, deduplications, rollbacks, workspace file operations, and safety overrides) is recorded as an immutable ledger entry. Configuration and profile metadata edits are excluded to keep the ledger strictly focused on data mutations. Each entry contains:
+Every file- or sync-mutation event (sync runs, conflict resolutions, deletions, deduplications, rollbacks, workspace file operations, and safety overrides) is recorded as an immutable ledger entry in the SQLite table `audit_logs` (`internal/audit/migrations/00001_initial_audit_schema.sql`). Configuration and profile metadata edits are excluded to keep the ledger strictly focused on data mutations. Each entry contains:
 - Sequential auto-incrementing ID.
 - ISO-8601 UTC timestamp.
 - Action type, actor, profile name, and structured payload details.
@@ -32,7 +32,7 @@ Every file- or sync-mutation event (sync runs, conflict resolutions, deletions, 
 - Previous entry's hash (`prev_hash`).
 - SHA-256 cryptographic hash of the current entry combined with `prev_hash` (`curr_hash`).
 
-The ledger provides automated cryptographic verification (`ledger.VerifyIntegrity()`) to detect any inserted, deleted, or altered records.
+Immutability is enforced directly in SQLite via `prevent_audit_update` and `prevent_audit_delete` triggers that reject any in-place `UPDATE` or `DELETE` against `audit_logs`. The ledger provides automated cryptographic verification (`ledger.VerifyIntegrity()` / `bisync-hub audit verify`) to detect any inserted, deleted, or altered records.
 
 ### 2. Decoupled Execution Streaming & Correlation Keys
 To guarantee a strictly bounded database footprint:
