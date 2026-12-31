@@ -201,18 +201,18 @@ async function openResyncPreview() {
 
       <!-- Row 3 Left: Integrity Audit Schedule (matching Notifications sizing) -->
       <div v-if="editingProfile.safety">
-        <div class="flex items-center justify-between mb-1">
+        <div class="flex items-center gap-1 mb-1">
           <label for="integrity-audit-schedule" class="text-[11px] text-slate-400 font-semibold">
             Integrity Audit Schedule
           </label>
           <button
             type="button"
             @click="openSafetyHelp('Integrity Audit')"
-            class="text-[10px] text-slate-400 hover:text-electric-blue flex items-center gap-0.5 cursor-pointer transition-colors"
-            title="Learn about periodic read-only integrity audits"
+            class="text-slate-500 hover:text-electric-blue cursor-pointer transition-colors"
+            title="Help for Integrity Audit Schedule"
+            aria-label="Help for Integrity Audit Schedule"
           >
             <i class="pi pi-question-circle text-[10px]"></i>
-            <span>Help</span>
           </button>
         </div>
         <select
