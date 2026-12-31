@@ -3,6 +3,7 @@ import { ref, computed, watch } from 'vue'
 import Dialog from 'primevue/dialog'
 import { useProfilesStore } from '../stores/profiles'
 import { useRemotesStore } from '../stores/remotes'
+import { useHelpStore } from '../stores/help'
 import type { Profile, ProfileVersion } from '../types/models'
 import { splitExcludePatterns } from '../utils/globUtils'
 import ModalProfileDelete from './ModalProfileDelete.vue'
@@ -21,6 +22,19 @@ const emit = defineEmits<{ (e: 'update:visible', val: boolean): void; (e: 'open-
 
 const profilesStore = useProfilesStore()
 const remotesStore = useRemotesStore()
+const helpStore = useHelpStore()
+const formTabRef = ref<InstanceType<typeof ProfileFormTab> | null>(null)
+
+function openProfileHelp() {
+  const isSafetySection =
+    (activeTab.value === 'create' || activeTab.value === 'edit') &&
+    formTabRef.value?.activeSection === 'safety'
+  if (isSafetySection) {
+    helpStore.openDrawer('safety', '', { id: 'modal_profiles_safety', title: 'Safety & Filters' })
+  } else {
+    helpStore.openDrawer('safety', '', { id: 'modal_profiles', title: 'Sync Profiles Manager' })
+  }
+}
 const profiles = computed(() => profilesStore.profiles)
 
 const activeTab = ref<'list' | 'create' | 'edit' | 'history' | 'onboarding'>('list')
@@ -264,13 +278,23 @@ async function handleSaveProfile(p: Partial<Profile>, excludeInput: string) {
         </button>
       </div>
 
-      <button
-        v-if="activeTab === 'list'"
-        @click="openCreate()"
-        class="px-3 py-1 bg-emerald-600 hover:bg-emerald-500 text-white rounded-lg text-xs font-semibold flex items-center gap-1.5 cursor-pointer shadow-sm transition"
-      >
-        <i class="pi pi-plus text-xs"></i><span>New Profile</span>
-      </button>
+      <div class="flex items-center gap-2">
+        <button
+          type="button"
+          @click="openProfileHelp"
+          class="px-2.5 py-1 rounded-lg bg-carbon-elevated hover:bg-slate-800 border border-carbon-border text-slate-300 hover:text-white text-xs font-semibold flex items-center gap-1.5 cursor-pointer transition"
+          title="Open Reference Manual for Sync Profile Policies"
+        >
+          <i class="pi pi-question-circle text-xs text-electric-blue"></i><span>Help</span>
+        </button>
+        <button
+          v-if="activeTab === 'list'"
+          @click="openCreate()"
+          class="px-3 py-1 bg-emerald-600 hover:bg-emerald-500 text-white rounded-lg text-xs font-semibold flex items-center gap-1.5 cursor-pointer shadow-sm transition"
+        >
+          <i class="pi pi-plus text-xs"></i><span>New Profile</span>
+        </button>
+      </div>
     </div>
 
     <div v-if="formError" class="p-2.5 bg-rose-500/10 border border-rose-500/20 rounded-xl text-xs text-rose-300 font-mono">
@@ -311,6 +335,7 @@ async function handleSaveProfile(p: Partial<Profile>, excludeInput: string) {
     <!-- TAB 4: CREATE / EDIT PROFILE FORM -->
     <ProfileFormTab
       v-else
+      ref="formTabRef"
       :is-create="activeTab === 'create'"
       :profile="editingProfile"
       :normalized-remotes="normalizedRemotes"

@@ -2,6 +2,7 @@
 import { ref, computed, getCurrentInstance, onBeforeUnmount } from 'vue'
 import { useReviewStore } from '../../stores/review'
 import { useProfilesStore } from '../../stores/profiles'
+import { useHelpStore } from '../../stores/help'
 import { useToastNotification } from '../../composables/useToastNotification'
 import { getAutoExcludePatterns } from '../../composables/useProfileCliPreview'
 import { splitExcludePatterns } from '../../utils/globUtils'
@@ -41,7 +42,12 @@ const emit = defineEmits<{
 
 const reviewStore = useReviewStore()
 const profilesStore = useProfilesStore()
+const helpStore = useHelpStore()
 const toast = useToastNotification()
+
+function openSafetyHelp(searchTopic: string) {
+  helpStore.openDrawer('safety', searchTopic, { id: 'modal_profiles_safety', title: 'Safety & Filters' })
+}
 
 const showFilterSimulator = ref(false)
 const requestingPreview = ref(false)
@@ -84,7 +90,18 @@ async function openResyncPreview() {
       <!-- Row 1 Left: Max Delete Threshold -->
       <div>
         <div class="flex items-center justify-between mb-1">
-          <label class="text-[11px] text-slate-400 font-semibold">Max Delete Threshold (%)</label>
+          <div class="flex items-center gap-1">
+            <label class="text-[11px] text-slate-400 font-semibold">Max Delete Threshold (%)</label>
+            <button
+              type="button"
+              @click="openSafetyHelp('Max Delete Threshold')"
+              class="text-slate-500 hover:text-electric-blue cursor-pointer transition-colors"
+              title="Help for Max Delete Threshold (%)"
+              aria-label="Help for Max Delete Threshold"
+            >
+              <i class="pi pi-question-circle text-[10px]"></i>
+            </button>
+          </div>
           <span class="text-[10px] text-slate-500 font-mono">{{ editingProfile.safety?.delete_threshold_pct ?? 10 }}%</span>
         </div>
         <input
@@ -100,7 +117,18 @@ async function openResyncPreview() {
       <!-- Row 1 Right: Exclude Patterns -->
       <div>
         <div class="flex items-center justify-between mb-1">
-          <label class="block text-[11px] text-slate-400 font-semibold">Exclude Patterns</label>
+          <div class="flex items-center gap-1">
+            <label class="block text-[11px] text-slate-400 font-semibold">Exclude Patterns</label>
+            <button
+              type="button"
+              @click="openSafetyHelp('Exclude Patterns')"
+              class="text-slate-500 hover:text-electric-blue cursor-pointer transition-colors"
+              title="Help for Exclude Patterns"
+              aria-label="Help for Exclude Patterns"
+            >
+              <i class="pi pi-question-circle text-[10px]"></i>
+            </button>
+          </div>
           <button
             type="button"
             @click="showFilterSimulator = !showFilterSimulator"
@@ -122,7 +150,18 @@ async function openResyncPreview() {
       <!-- Row 2 Left: Failure Threshold -->
       <div>
         <div class="flex items-center justify-between mb-1">
-          <label class="text-[11px] text-slate-400 font-semibold">Failure Threshold (Consecutive)</label>
+          <div class="flex items-center gap-1">
+            <label class="text-[11px] text-slate-400 font-semibold">Failure Threshold (Consecutive)</label>
+            <button
+              type="button"
+              @click="openSafetyHelp('Failure Threshold')"
+              class="text-slate-500 hover:text-electric-blue cursor-pointer transition-colors"
+              title="Help for Failure Threshold (Consecutive)"
+              aria-label="Help for Failure Threshold"
+            >
+              <i class="pi pi-question-circle text-[10px]"></i>
+            </button>
+          </div>
           <span class="text-[10px] text-slate-500 font-mono">{{ editingProfile.safety?.failure_threshold ?? 3 }}</span>
         </div>
         <input
@@ -137,7 +176,18 @@ async function openResyncPreview() {
 
       <!-- Row 2 Right: Notifications -->
       <div>
-        <label class="block text-[11px] text-slate-400 font-semibold mb-1">Notifications</label>
+        <div class="flex items-center gap-1 mb-1">
+          <label class="block text-[11px] text-slate-400 font-semibold">Notifications</label>
+          <button
+            type="button"
+            @click="openSafetyHelp('Notifications')"
+            class="text-slate-500 hover:text-electric-blue cursor-pointer transition-colors"
+            title="Help for Notifications"
+            aria-label="Help for Notifications"
+          >
+            <i class="pi pi-question-circle text-[10px]"></i>
+          </button>
+        </div>
         <select
           v-model="editingProfile.notification_pref"
           class="w-full bg-carbon-bg border border-carbon-border rounded-md px-2 py-1 text-xs text-white focus:outline-none focus:border-electric-blue"
@@ -149,40 +199,77 @@ async function openResyncPreview() {
         </select>
       </div>
 
-      <!-- Row 3: Safety toggles & scheduled integrity audit -->
-      <div class="sm:col-span-2 flex flex-wrap items-center gap-x-4 gap-y-2 pt-0.5">
-        <label class="flex items-center gap-1.5 cursor-pointer text-[11px] text-slate-300">
-          <input
-            v-if="editingProfile.safety"
-            type="checkbox"
-            v-model="editingProfile.safety.canary_validation"
-            class="rounded bg-carbon-bg border border-carbon-border text-electric-blue focus:ring-0"
-          />
-          <span>Canary Validation</span>
-        </label>
-        <label class="flex items-center gap-1.5 cursor-pointer text-[11px] text-slate-300">
-          <input
-            v-if="editingProfile.safety"
-            type="checkbox"
-            v-model="editingProfile.safety.deep_verify_after_sync"
-            class="rounded bg-carbon-bg border border-carbon-border text-electric-blue focus:ring-0"
-          />
-          <span>Deep Verify After Sync</span>
-        </label>
-        <div v-if="editingProfile.safety" class="flex items-center gap-1.5 ml-auto">
-          <label for="integrity-audit-schedule" class="text-[11px] text-slate-400 font-semibold whitespace-nowrap">
-            Integrity Audit:
+      <!-- Row 3 Left: Integrity Audit Schedule (matching Notifications sizing) -->
+      <div v-if="editingProfile.safety">
+        <div class="flex items-center justify-between mb-1">
+          <label for="integrity-audit-schedule" class="text-[11px] text-slate-400 font-semibold">
+            Integrity Audit Schedule
           </label>
-          <select
-            id="integrity-audit-schedule"
-            v-model="integrityAuditSchedule"
-            class="bg-carbon-bg border border-carbon-border rounded-md px-2 py-0.5 text-[11px] text-white focus:outline-none focus:border-electric-blue"
+          <button
+            type="button"
+            @click="openSafetyHelp('Integrity Audit')"
+            class="text-[10px] text-slate-400 hover:text-electric-blue flex items-center gap-0.5 cursor-pointer transition-colors"
+            title="Learn about periodic read-only integrity audits"
           >
-            <option value="disabled">Disabled</option>
-            <option value="daily">Daily</option>
-            <option value="weekly">Weekly</option>
-            <option value="monthly">Monthly</option>
-          </select>
+            <i class="pi pi-question-circle text-[10px]"></i>
+            <span>Help</span>
+          </button>
+        </div>
+        <select
+          id="integrity-audit-schedule"
+          v-model="integrityAuditSchedule"
+          class="w-full bg-carbon-bg border border-carbon-border rounded-md px-2 py-1 text-xs text-white focus:outline-none focus:border-electric-blue"
+        >
+          <option value="disabled">Disabled</option>
+          <option value="daily">Daily (every 24h)</option>
+          <option value="weekly">Weekly (every 7d)</option>
+          <option value="monthly">Monthly (every 30d)</option>
+        </select>
+      </div>
+
+      <!-- Row 3 Right: Safety Toggles -->
+      <div class="flex flex-col justify-end gap-2 pb-1">
+        <div class="flex flex-wrap items-center gap-x-4 gap-y-2">
+          <div class="flex items-center gap-1">
+            <label class="flex items-center gap-1.5 cursor-pointer text-[11px] text-slate-300">
+              <input
+                v-if="editingProfile.safety"
+                type="checkbox"
+                v-model="editingProfile.safety.canary_validation"
+                class="rounded bg-carbon-bg border border-carbon-border text-electric-blue focus:ring-0"
+              />
+              <span>Canary Validation</span>
+            </label>
+            <button
+              type="button"
+              @click="openSafetyHelp('Canary Validation')"
+              class="text-slate-500 hover:text-electric-blue cursor-pointer transition-colors"
+              title="Help for Canary Validation"
+              aria-label="Help for Canary Validation"
+            >
+              <i class="pi pi-question-circle text-[10px]"></i>
+            </button>
+          </div>
+          <div class="flex items-center gap-1">
+            <label class="flex items-center gap-1.5 cursor-pointer text-[11px] text-slate-300">
+              <input
+                v-if="editingProfile.safety"
+                type="checkbox"
+                v-model="editingProfile.safety.deep_verify_after_sync"
+                class="rounded bg-carbon-bg border border-carbon-border text-electric-blue focus:ring-0"
+              />
+              <span>Deep Verify After Sync</span>
+            </label>
+            <button
+              type="button"
+              @click="openSafetyHelp('Deep Verify')"
+              class="text-slate-500 hover:text-electric-blue cursor-pointer transition-colors"
+              title="Learn about post-sync deep verification"
+              aria-label="Help for Deep Verify After Sync"
+            >
+              <i class="pi pi-question-circle text-[10px]"></i>
+            </button>
+          </div>
         </div>
       </div>
 

@@ -155,7 +155,8 @@ export const useHelpStore = defineStore('help', () => {
       p.title.toLowerCase().includes(q) ||
       p.tag.toLowerCase().includes(q) ||
       p.description.toLowerCase().includes(q) ||
-      p.action.toLowerCase().includes(q)
+      p.action.toLowerCase().includes(q) ||
+      (p.fields && p.fields.some(f => f.toLowerCase().includes(q)))
     )
   })
 

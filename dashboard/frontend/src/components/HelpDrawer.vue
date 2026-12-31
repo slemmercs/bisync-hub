@@ -3,6 +3,7 @@
     :visible="helpStore.isOpen"
     @update:visible="val => !val && helpStore.closeDrawer()"
     position="right"
+    :baseZIndex="2100"
     :style="{ width: '95vw', maxWidth: '680px' }"
     :pt="{
       root: { class: 'bg-carbon-surface border-l border-carbon-border shadow-2xl overflow-hidden' },
@@ -268,6 +269,16 @@
             <h4 class="font-bold text-white text-xs">{{ p.title }}</h4>
             <span class="text-[9px] font-bold uppercase px-1.5 py-0.5 rounded bg-electric-blue/10 text-electric-blue border border-electric-blue/30 shrink-0">
               {{ p.tag }}
+            </span>
+          </div>
+          <div v-if="p.fields && p.fields.length > 0" class="flex flex-wrap items-center gap-1.5 text-[10px]">
+            <span class="text-slate-500">Applies to:</span>
+            <span
+              v-for="field in p.fields"
+              :key="field"
+              class="px-1.5 py-0.5 rounded bg-carbon-canvas border border-carbon-border text-sky-300 font-semibold"
+            >
+              {{ field }}
             </span>
           </div>
           <p class="text-[11px] text-slate-300 leading-relaxed">{{ p.description }}</p>

@@ -38,6 +38,8 @@ const excludeInput = ref((props.profile.exclude_patterns || []).join(', '))
 const activeSection = ref<'general' | 'safety' | 'advanced'>('general')
 const hasAttemptedSave = ref(false)
 
+defineExpose({ activeSection })
+
 const hasMissingRequiredGeneral = computed(() => {
   return (
     !editingProfile.value.name?.trim() ||

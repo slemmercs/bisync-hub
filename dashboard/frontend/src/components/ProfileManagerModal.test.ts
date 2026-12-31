@@ -26,8 +26,6 @@ describe('ProfileManagerModal @sync target (#142)', () => {
       { id: 'prof_b', name: 'Beta Sync', enabled: true, local_path: '/b', remote: 'rem_b', remote_path: '' } as any,
     ]
     profilesStore.selectedProfileId = 'prof_a'
-    profilesStore.profileModalOpen = true
-    profilesStore.profileModalMode = 'list'
 
     const triggerSyncSpy = vi.spyOn(profilesStore, 'triggerSync').mockResolvedValue({ status: 'ok' })
 
