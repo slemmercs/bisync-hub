@@ -77,7 +77,7 @@ Create a working directory and generate your `bisync.env` configuration file:
 mkdir -p ~/rclone-bisync && cd ~/rclone-bisync
 ```
 
-```env
+```bash
 # ------------------------------------------------------------------------------
 # Bisync Hub Core Configuration (real keys from bisync.env)
 # ------------------------------------------------------------------------------

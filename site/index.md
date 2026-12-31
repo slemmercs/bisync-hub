@@ -49,36 +49,36 @@ Raw `rclone bisync` is fast and supports 40+ storage providers, but running it u
 **Bisync Hub** wraps `rclone bisync` with explicit safety gates, human-in-the-loop review, an append-only SQLite audit ledger, and a built-in MCP server for AI agents.
 
 <div class="feature-grid">
-  <a class="feature-card" href="{{ '/usps/01-interactive-sync-review.html' | relative_url }}">
+  <div class="feature-card">
     <h3>Interactive Sync Review</h3>
     <p>Dry-run diff previews and deletion circuit breakers pause risky runs until approved or resolved with staged <code>.review_backups/</code> rollback.</p>
-    <span class="card-link">Deep dive →</span>
-  </a>
-  <a class="feature-card" href="{{ '/usps/02-heuristic-conflict-engine.html' | relative_url }}">
+    <a class="card-link" href="{{ '/usps/01-interactive-sync-review.html' | relative_url }}">Deep dive →</a>
+  </div>
+  <div class="feature-card">
     <h3>Heuristic Conflict Engine</h3>
     <p>Multi-analyzer scoring across size divergence, binary signatures, clock skew, and edit velocity replaces blind last-modified-wins overwrites.</p>
-    <span class="card-link">Deep dive →</span>
-  </a>
-  <a class="feature-card" href="{{ '/usps/03-safety-policies.html' | relative_url }}">
+    <a class="card-link" href="{{ '/usps/02-heuristic-conflict-engine.html' | relative_url }}">Deep dive →</a>
+  </div>
+  <div class="feature-card">
     <h3>Safety Policies &amp; Circuit Breakers</h3>
     <p>Pre-execution <code>RCLONE_TEST</code> canary checks, <code>os.OpenRoot</code> path confinement jails, POSIX <code>flock</code> locking, and deletion quotas.</p>
-    <span class="card-link">Deep dive →</span>
-  </a>
-  <a class="feature-card" href="{{ '/usps/04-audit-ledger.html' | relative_url }}">
+    <a class="card-link" href="{{ '/usps/03-safety-policies.html' | relative_url }}">Deep dive →</a>
+  </div>
+  <div class="feature-card">
     <h3>Append-Only Audit Ledger</h3>
     <p>Embedded SQLite <code>audit_logs</code> table guarded by <code>BEFORE UPDATE</code>/<code>DELETE</code> triggers, SHA-256 hash chaining, and CSV/JSONL exports.</p>
-    <span class="card-link">Deep dive →</span>
-  </a>
-  <a class="feature-card" href="{{ '/usps/05-single-binary.html' | relative_url }}">
+    <a class="card-link" href="{{ '/usps/04-audit-ledger.html' | relative_url }}">Deep dive →</a>
+  </div>
+  <div class="feature-card">
     <h3>Single Binary + Embedded UI</h3>
     <p>Static Go binary with Vue 3 + PrimeVue 4 cockpit compiled in via <code>//go:embed</code>. Zero Node.js or Python runtime required on target hosts.</p>
-    <span class="card-link">Deep dive →</span>
-  </a>
-  <a class="feature-card" href="{{ '/usps/06-mcp-agent-server.html' | relative_url }}">
+    <a class="card-link" href="{{ '/usps/05-single-binary.html' | relative_url }}">Deep dive →</a>
+  </div>
+  <div class="feature-card">
     <h3>Native MCP Server (30 Tools)</h3>
     <p>Built-in Model Context Protocol server over <code>stdio</code> and embedded <code>SSE</code> with single-use confirmation tickets and <code>MCP_READ_ONLY</code> mode.</p>
-    <span class="card-link">Deep dive →</span>
-  </a>
+    <a class="card-link" href="{{ '/usps/06-mcp-agent-server.html' | relative_url }}">Deep dive →</a>
+  </div>
 </div>
 
 ---
@@ -102,7 +102,7 @@ All snippets below are extracted directly from `main.go`, `bisync.env`, `interna
 
 ### 2. Operational Policy (`bisync.env`)
 
-```env
+```bash
 # Default bootstrap & CLI fallback paths (profiles.json configures multi-profile paths)
 LOCAL_PATH=~/gdrive
 REMOTE_PATH=gdrive:

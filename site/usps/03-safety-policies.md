@@ -34,7 +34,7 @@ Before invoking any sync or check command, Bisync Hub checks environmental invar
 ### 2. Pre-Mutation Circuit Breakers
 During sync execution, incoming mutation requests pass through configurable circuit breakers:
 
-```env
+```bash
 # bisync.env global safety defaults
 GLOBAL_MAX_DELETE=50               # Integer count or percentage (e.g. 10%)
 GLOBAL_CANARY_VALIDATION=true      # Require RCLONE_TEST marker on both roots
