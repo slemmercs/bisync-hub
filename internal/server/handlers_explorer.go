@@ -225,9 +225,17 @@ func (s *Server) handleDeleteItem(w http.ResponseWriter, r *http.Request) {
 	if cleanRemote == "" {
 		cleanRemote = "local"
 	}
+	profileID := strings.TrimSpace(req.ProfileID)
+	localBase := s.resolveLocalPath(profileID)
+	if err := s.checkExplorerLocalPathPolicy(cleanRemote, req.Path, localBase); err != nil {
+		writeJSON(w, http.StatusOK, models.DeleteResponse{Status: "error", Error: err.Error()})
+		return
+	}
+
 	canonicalTarget := cleanRemote + ":" + cleanPath
 	expectedParams := map[string]string{
-		"is_dir": strconv.FormatBool(req.IsDir),
+		"is_dir":     strconv.FormatBool(req.IsDir),
+		"profile_id": profileID,
 	}
 
 	if req.ConfirmationToken == "" {
@@ -257,11 +265,6 @@ func (s *Server) handleDeleteItem(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	localBase := s.resolveLocalPath(req.ProfileID)
-	if err := s.checkExplorerLocalPathPolicy(cleanRemote, req.Path, localBase); err != nil {
-		writeJSON(w, http.StatusOK, models.DeleteResponse{Status: "error", Error: err.Error()})
-		return
-	}
 	res, err := s.ExplorerService.DeleteItem(r.Context(), req.Remote, req.Path, req.IsDir, localBase)
 	if err != nil {
 		writeJSON(w, http.StatusOK, models.DeleteResponse{Status: "error", Error: err.Error()})
