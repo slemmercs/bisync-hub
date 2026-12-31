@@ -10,6 +10,9 @@ import (
 	"github.com/mark3labs/mcp-go/mcp"
 	"github.com/slemmercs/bisync-hub/internal/audit"
 	"github.com/slemmercs/bisync-hub/internal/core/client"
+	"github.com/slemmercs/bisync-hub/internal/core/pathguard"
+	"github.com/slemmercs/bisync-hub/internal/remoteauth"
+	"github.com/slemmercs/bisync-hub/internal/services"
 )
 
 func (s *Server) handleDedupeByHash(ctx context.Context, req mcp.CallToolRequest) (*mcp.CallToolResult, error) {
@@ -20,6 +23,11 @@ func (s *Server) handleDedupeByHash(ctx context.Context, req mcp.CallToolRequest
 	remote, err := req.RequireString("remote")
 	if err != nil {
 		return mcp.NewToolResultError("missing required parameter 'remote'"), nil
+	}
+
+	remote = strings.TrimSpace(remote)
+	if strings.HasPrefix(remote, "-") || strings.HasPrefix(remote, ":") {
+		return mcp.NewToolResultError("invalid remote: leading hyphens and inline connection strings forbidden"), nil
 	}
 
 	path := req.GetString("path", "")
@@ -36,16 +44,33 @@ func (s *Server) handleDedupeByHash(ctx context.Context, req mcp.CallToolRequest
 		path = effPath
 	}
 
-	if strings.EqualFold(remote, "local") {
+	dedupeTargetRemote := remote
+	dedupeTargetPath := path
+	if services.IsLocalRemote(remote) {
 		localBase := s.resolveLocalPath(profileID)
-		if localBase != "" {
-			cleanBase := filepath.Clean(localBase)
-			target := filepath.Join(cleanBase, path)
-			rel, err := filepath.Rel(cleanBase, target)
-			if err != nil || strings.HasPrefix(rel, "..") {
-				return mcp.NewToolResultError("path traversal forbidden outside local directory jail"), nil
-			}
+		if localBase == "" {
+			return mcp.NewToolResultError("local base directory is not configured"), nil
 		}
+		resolvedRel, jErr := services.ResolveLocalJailPath(localBase, remote, path)
+		if jErr != nil {
+			return mcp.NewToolResultError("path traversal forbidden outside local directory jail"), nil
+		}
+		absTarget := filepath.Join(localBase, resolvedRel)
+		var protectedDirs, allowedRoots []string
+		if s.container != nil && s.container.Config != nil {
+			cfg := s.container.Config
+			protectedDirs = pathguard.ProtectedDirsFromConfig(cfg.RcloneConfigFile, cfg.AuditDBPath, cfg.ProfilesFile, cfg.SecretsFile)
+			allowedRoots = cfg.AllowedLocalRoots
+		} else {
+			protectedDirs = pathguard.ProtectedDirsFromConfig("", "", "", "")
+		}
+		if err := pathguard.ValidateLocalPathPolicy(absTarget, protectedDirs, allowedRoots); err != nil {
+			return mcp.NewToolResultError(fmt.Sprintf("access denied: %v", err)), nil
+		}
+		dedupeTargetRemote = absTarget
+		dedupeTargetPath = ""
+	} else if err := remoteauth.ValidateRemoteName(remote); err != nil {
+		return mcp.NewToolResultError(fmt.Sprintf("invalid remote: %v", err)), nil
 	}
 
 	mode := strings.ToLower(strings.TrimSpace(req.GetString("mode", "oldest")))
@@ -100,7 +125,7 @@ func (s *Server) handleDedupeByHash(ctx context.Context, req mcp.CallToolRequest
 
 	var output string
 	if rcClient != nil {
-		out, err := rcClient.Dedupe(ctx, remote, path, mode, byHash)
+		out, err := rcClient.Dedupe(ctx, dedupeTargetRemote, dedupeTargetPath, mode, byHash)
 		if err != nil {
 			return mcp.NewToolResultError(fmt.Sprintf("dedupe execution failed: %v", err)), nil
 		}

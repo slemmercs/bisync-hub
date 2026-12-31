@@ -228,6 +228,9 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	r = r.WithContext(security.ContextWithActor(r.Context(), actor))
 
 	sw := &statusRecordingWriter{ResponseWriter: w, statusCode: http.StatusOK}
+	sw.Header().Set("X-Content-Type-Options", "nosniff")
+	sw.Header().Set("X-Frame-Options", "DENY")
+	sw.Header().Set("Referrer-Policy", "no-referrer")
 
 	defer func() {
 		durMs := float64(time.Since(start).Microseconds()) / 1000.0

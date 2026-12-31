@@ -273,7 +273,12 @@ func TestRunMutateSuite_LifecycleAndSafety(t *testing.T) {
 				return `{"status":"confirmation_required","token":"tok-purge"}`, false, nil
 			}
 			return `{"status":"success"}`, false, nil
-		case "bisync_create_remote", "bisync_create_crypt_remote":
+		case "bisync_create_remote":
+			if args["type"] == "local" {
+				return `creating remotes of type "local" is disabled`, true, nil
+			}
+			return `{"status":"success"}`, false, nil
+		case "bisync_create_crypt_remote":
 			return `{"status":"success"}`, false, nil
 		case "bisync_delete_remote":
 			tok, _ := args["confirmation_token"].(string)

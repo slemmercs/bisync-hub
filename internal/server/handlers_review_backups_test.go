@@ -157,4 +157,38 @@ func TestReviewBackupsHandlers_ListAndRestore(t *testing.T) {
 	if rec.Code != http.StatusBadRequest {
 		t.Errorf("expected 400 for unsafe rel_path, got %d", rec.Code)
 	}
+
+	// Nil ReviewService -> 503
+	srvNil := &Server{Mux: http.NewServeMux()}
+	rec = httptest.NewRecorder()
+	srvNil.handleReviewBackupsList(rec, httptest.NewRequest(http.MethodGet, "/api/review/backups", nil))
+	if rec.Code != http.StatusServiceUnavailable {
+		t.Errorf("expected 503 for nil ReviewService on list, got %d", rec.Code)
+	}
+	rec = httptest.NewRecorder()
+	srvNil.handleReviewBackupRestore(rec, httptest.NewRequest(http.MethodPost, "/api/review/backups/restore", bytes.NewReader(badBody)))
+	if rec.Code != http.StatusServiceUnavailable {
+		t.Errorf("expected 503 for nil ReviewService on restore, got %d", rec.Code)
+	}
+
+	// Malformed JSON -> 400
+	rec = httptest.NewRecorder()
+	srv.handleReviewBackupRestore(rec, httptest.NewRequest(http.MethodPost, "/api/review/backups/restore", bytes.NewBufferString(`{bad`)))
+	if rec.Code != http.StatusBadRequest {
+		t.Errorf("expected 400 for malformed JSON, got %d", rec.Code)
+	}
+
+	// Invalid side -> 400
+	rec = httptest.NewRecorder()
+	srv.handleReviewBackupRestore(rec, httptest.NewRequest(http.MethodPost, "/api/review/backups/restore", bytes.NewBufferString(`{"session_id":"sess-http-1","side":"cloud","rel_path":"doc.txt"}`)))
+	if rec.Code != http.StatusBadRequest {
+		t.Errorf("expected 400 for invalid side, got %d", rec.Code)
+	}
+
+	// Invalid target_path -> 400
+	rec = httptest.NewRecorder()
+	srv.handleReviewBackupRestore(rec, httptest.NewRequest(http.MethodPost, "/api/review/backups/restore", bytes.NewBufferString(`{"session_id":"sess-http-1","side":"local","rel_path":"doc.txt","target_path":"../bad.txt"}`)))
+	if rec.Code != http.StatusBadRequest {
+		t.Errorf("expected 400 for invalid target_path, got %d", rec.Code)
+	}
 }

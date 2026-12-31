@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/slemmercs/bisync-hub/internal/models"
+	"github.com/slemmercs/bisync-hub/internal/remoteauth"
 )
 
 // PurgeDir purges an entire directory tree, safeguarding canary files and enforcing path jails.
@@ -23,7 +24,7 @@ func (e *ExplorerService) PurgeDir(ctx context.Context, req models.PurgeRequest,
 	}
 
 	remoteClean := strings.TrimSpace(req.Remote)
-	isLocal := strings.ToLower(remoteClean) == "local" || remoteClean == ""
+	isLocal := IsLocalRemote(remoteClean)
 
 	rawBase := ""
 	if len(localBase) > 0 && localBase[0] != "" {
@@ -35,8 +36,28 @@ func (e *ExplorerService) PurgeDir(ctx context.Context, req models.PurgeRequest,
 		rawBase = "~/gdrive"
 	}
 
+	if isLocal {
+		resolvedRel, err := ResolveLocalJailPath(rawBase, remoteClean, cleanPath)
+		if err != nil {
+			return models.PurgeResponse{Status: "error", Error: "Path traversal or root purge forbidden"}, nil
+		}
+		if resolvedRel == "" || resolvedRel == "." {
+			return models.PurgeResponse{Status: "error", Error: "Path traversal or root purge forbidden"}, nil
+		}
+		if err := e.ValidateLocalPolicy(rawBase, resolvedRel); err != nil {
+			return models.PurgeResponse{Status: "error", Error: fmt.Sprintf("Access denied: %v", err)}, nil
+		}
+		cleanPath = resolvedRel
+	} else if err := remoteauth.ValidateRemoteName(remoteClean); err != nil {
+		return models.PurgeResponse{Status: "error", Error: fmt.Sprintf("Invalid remote: %v", err)}, nil
+	}
+
 	if e.Canary != nil {
-		hasCanary, err := e.Canary.CheckCanaryInDir(ctx, req.Remote, cleanPath, rawBase)
+		canaryRemote := req.Remote
+		if isLocal {
+			canaryRemote = "local"
+		}
+		hasCanary, err := e.Canary.CheckCanaryInDir(ctx, canaryRemote, cleanPath, rawBase)
 		if err != nil {
 			return models.PurgeResponse{Status: "error", Error: fmt.Sprintf("Canary check failed: %v", err)}, nil
 		}
@@ -99,13 +120,20 @@ func (e *ExplorerService) PurgeDirectory(ctx context.Context, req models.PurgeRe
 func (e *ExplorerService) GetPublicLink(ctx context.Context, req models.PublicLinkRequest) (models.PublicLinkResponse, error) {
 	cleanPath := strings.Trim(strings.TrimSpace(req.Path), "/")
 	remoteClean := strings.TrimSpace(req.Remote)
-	isLocal := strings.ToLower(remoteClean) == "local" || remoteClean == ""
+	isLocal := IsLocalRemote(remoteClean)
 
 	if isLocal {
 		return models.PublicLinkResponse{
 			Status:    "error",
 			Supported: false,
 			Error:     "Public sharing links are not supported for local storage",
+		}, nil
+	}
+	if err := remoteauth.ValidateRemoteName(remoteClean); err != nil {
+		return models.PublicLinkResponse{
+			Status:    "error",
+			Supported: false,
+			Error:     err.Error(),
 		}, nil
 	}
 

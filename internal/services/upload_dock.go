@@ -19,6 +19,15 @@ type SyncStatusChecker interface {
 // MaxCompletedUploadHistory caps retained completed/failed items in UploadDock memory.
 const MaxCompletedUploadHistory = 200
 
+// MaxPendingUploadItems caps active/queued items in UploadDock memory to prevent unbounded growth.
+const MaxPendingUploadItems = 500
+
+// MaxUploadFieldLen bounds short identifier/name fields in UploadQueueItem.
+const MaxUploadFieldLen = 512
+
+// MaxUploadPathLen bounds remote/local path and error fields in UploadQueueItem.
+const MaxUploadPathLen = 4096
+
 // UploadDock manages an in-memory queue of pending and active uploads,
 // coordinating with the sync engine to defer transfers when sync cycles are running.
 type UploadDock struct {
@@ -85,6 +94,23 @@ func (d *UploadDock) Enqueue(item models.UploadQueueItem) (models.UploadQueueIte
 	if item.FileName == "" {
 		return models.UploadQueueItem{}, fmt.Errorf("file name is required")
 	}
+	if len(item.ID) > MaxUploadFieldLen || len(item.ProfileID) > MaxUploadFieldLen ||
+		len(item.Remote) > MaxUploadFieldLen || len(item.FileName) > MaxUploadFieldLen {
+		return models.UploadQueueItem{}, fmt.Errorf("upload item field exceeds maximum length (%d)", MaxUploadFieldLen)
+	}
+	if len(item.Path) > MaxUploadPathLen || len(item.Error) > MaxUploadPathLen {
+		return models.UploadQueueItem{}, fmt.Errorf("upload item path or error exceeds maximum length (%d)", MaxUploadPathLen)
+	}
+
+	pending := 0
+	for _, existing := range d.items {
+		if existing.Status == "queued" || existing.Status == "waiting_for_sync" || existing.Status == "uploading" {
+			pending++
+		}
+	}
+	if pending >= MaxPendingUploadItems {
+		return models.UploadQueueItem{}, fmt.Errorf("upload queue is full (max %d pending items)", MaxPendingUploadItems)
+	}
 
 	if item.ID == "" {
 		b := make([]byte, 4)
@@ -98,8 +124,15 @@ func (d *UploadDock) Enqueue(item models.UploadQueueItem) (models.UploadQueueIte
 	isSyncing := d.isSyncingLocked(item.ProfileID)
 	if isSyncing {
 		item.Status = "waiting_for_sync"
-	} else if item.Status == "" {
-		item.Status = "queued"
+	} else {
+		switch item.Status {
+		case "", "queued", "waiting_for_sync":
+			if item.Status == "" {
+				item.Status = "queued"
+			}
+		default:
+			return models.UploadQueueItem{}, fmt.Errorf("invalid initial upload status %q", item.Status)
+		}
 	}
 
 	d.items = append(d.items, item)

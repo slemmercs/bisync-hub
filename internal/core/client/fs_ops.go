@@ -200,8 +200,30 @@ func (c *RcloneClient) TouchFile(ctx context.Context, remote, path string) (bool
 // If byHash is true, passes "--by-hash" for cross-directory checksum matching.
 // If byHash is false, runs standard name deduplication within each directory.
 func (c *RcloneClient) Dedupe(ctx context.Context, remote, path, mode string, byHash bool) (string, error) {
-	fs := NormalizeFs(remote)
-	cleanPath := strings.Trim(path, "/")
+	if strings.ContainsAny(remote, "\r\n\x00") || strings.ContainsAny(path, "\r\n\x00") {
+		return "", fmt.Errorf("invalid dedupe target: control characters forbidden")
+	}
+	rawRemote := strings.TrimSpace(remote)
+	rawPath := strings.TrimSpace(path)
+	if rawRemote == "" {
+		return "", fmt.Errorf("invalid dedupe remote: cannot be empty")
+	}
+	if strings.HasPrefix(rawRemote, "-") || strings.HasPrefix(rawPath, "-") {
+		return "", fmt.Errorf("invalid dedupe target: leading hyphens forbidden")
+	}
+	if strings.HasPrefix(rawRemote, ":") {
+		return "", fmt.Errorf("invalid dedupe remote: inline backend connection strings forbidden")
+	}
+	if rawPath != "" {
+		for _, seg := range strings.FieldsFunc(rawPath, func(r rune) bool { return r == '/' || r == '\\' }) {
+			if seg == ".." {
+				return "", fmt.Errorf("invalid dedupe path: path traversal forbidden")
+			}
+		}
+	}
+
+	fs := NormalizeFs(rawRemote)
+	cleanPath := strings.Trim(rawPath, "/")
 
 	var target string
 	if strings.HasSuffix(fs, ":") {
@@ -209,19 +231,28 @@ func (c *RcloneClient) Dedupe(ctx context.Context, remote, path, mode string, by
 	} else {
 		target = filepath.Join(fs, cleanPath)
 	}
+	if strings.HasPrefix(target, "-") || strings.HasPrefix(target, ":") {
+		return "", fmt.Errorf("invalid dedupe target: unsafe prefix")
+	}
 
+	mode = strings.ToLower(strings.TrimSpace(mode))
 	if mode == "" {
 		mode = "oldest"
+	}
+	switch mode {
+	case "list", "oldest", "newest":
+	default:
+		return "", fmt.Errorf("invalid dedupe mode %q (must be 'list', 'oldest', or 'newest')", mode)
 	}
 
 	args := []string{}
 	if byHash {
 		args = append(args, "--by-hash")
 	}
-	if strings.Contains(strings.ToLower(remote), "onedrive") || strings.Contains(strings.ToLower(target), "onedrive") {
+	if strings.Contains(strings.ToLower(rawRemote), "onedrive") || strings.Contains(strings.ToLower(target), "onedrive") {
 		args = append(args, "--exclude", "Personal Vault/**")
 	}
-	args = append(args, "--dedupe-mode", mode, target)
+	args = append(args, "--dedupe-mode", mode, "--", target)
 
 	payload := map[string]interface{}{
 		"command": "dedupe",

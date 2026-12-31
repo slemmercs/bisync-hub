@@ -48,6 +48,9 @@ func (e *ExplorerService) DeleteItem(ctx context.Context, remote, path string, i
 		if err != nil {
 			return models.DeleteResponse{Status: "error", Error: "Path traversal or root deletion forbidden"}, nil
 		}
+		if err := e.ValidateLocalPolicy(rawBase, resolvedRel); err != nil {
+			return models.DeleteResponse{Status: "error", Error: fmt.Sprintf("Access denied: %v", err)}, nil
+		}
 
 		root, _, normRel, err := OpenJailedRoot(rawBase, resolvedRel)
 		if err != nil {

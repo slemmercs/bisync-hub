@@ -51,10 +51,16 @@ jobs:
 
       - name: Install Rclone ${{ matrix.rclone_version }}
         run: |
+          set -euo pipefail
           mkdir -p /tmp/rclone-bin
-          curl -sSL "https://downloads.rclone.org/${{ matrix.rclone_version }}/rclone-${{ matrix.rclone_version }}-linux-amd64.zip" -o /tmp/rclone.zip
-          unzip -q -j /tmp/rclone.zip "*/rclone" -d /tmp/rclone-bin
+          ARCHIVE="rclone-${{ matrix.rclone_version }}-linux-amd64.zip"
+          BASE_URL="https://downloads.rclone.org/${{ matrix.rclone_version }}"
+          curl -fsSL "${BASE_URL}/${ARCHIVE}" -o "/tmp/${ARCHIVE}"
+          curl -fsSL "${BASE_URL}/SHA256SUMS" -o /tmp/rclone-SHA256SUMS
+          (cd /tmp && grep " ${ARCHIVE}$" rclone-SHA256SUMS | sha256sum -c -)
+          unzip -q -j "/tmp/${ARCHIVE}" "*/rclone" -d /tmp/rclone-bin
           chmod +x /tmp/rclone-bin/rclone
+          rm -f "/tmp/${ARCHIVE}" /tmp/rclone-SHA256SUMS
           echo "/tmp/rclone-bin" >> $GITHUB_PATH
 
       - name: Verify Rclone Version

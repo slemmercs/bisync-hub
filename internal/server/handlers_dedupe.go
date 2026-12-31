@@ -11,6 +11,7 @@ import (
 	"github.com/slemmercs/bisync-hub/internal/core/client"
 	"github.com/slemmercs/bisync-hub/internal/models"
 	"github.com/slemmercs/bisync-hub/internal/profiles"
+	"github.com/slemmercs/bisync-hub/internal/remoteauth"
 	"github.com/slemmercs/bisync-hub/internal/services"
 )
 
@@ -33,6 +34,30 @@ func (s *Server) handleRemoteDedupe(w http.ResponseWriter, r *http.Request) {
 	remoteClean := strings.TrimSpace(req.Remote)
 	if remoteClean == "" {
 		writeJSON(w, http.StatusBadRequest, models.DedupeResponse{Status: "error", Error: "Remote parameter required"})
+		return
+	}
+	if strings.HasPrefix(strings.TrimSpace(req.Path), "-") || hasPathTraversal(req.Path) {
+		writeJSON(w, http.StatusBadRequest, models.DedupeResponse{Status: "error", Error: "Invalid dedupe path: traversal or leading hyphen forbidden"})
+		return
+	}
+	isLocal := services.IsLocalRemote(remoteClean)
+	dedupeTargetRemote := remoteClean
+	dedupeTargetPath := req.Path
+	if isLocal {
+		localBase := s.resolveLocalPath(req.ProfileID)
+		if err := s.checkExplorerLocalPathPolicy(remoteClean, req.Path, localBase); err != nil {
+			writeJSON(w, http.StatusForbidden, models.DedupeResponse{Status: "error", Error: err.Error()})
+			return
+		}
+		resolvedRel, err := services.ResolveLocalJailPath(localBase, remoteClean, req.Path)
+		if err != nil {
+			writeJSON(w, http.StatusForbidden, models.DedupeResponse{Status: "error", Error: "Access denied: path traversal forbidden"})
+			return
+		}
+		dedupeTargetRemote = filepath.Join(localBase, resolvedRel)
+		dedupeTargetPath = ""
+	} else if err := remoteauth.ValidateRemoteName(remoteClean); err != nil {
+		writeJSON(w, http.StatusBadRequest, models.DedupeResponse{Status: "error", Error: err.Error()})
 		return
 	}
 
@@ -95,7 +120,7 @@ func (s *Server) handleRemoteDedupe(w http.ResponseWriter, r *http.Request) {
 		}
 	} else {
 		var err error
-		out, err = rcClient.Dedupe(r.Context(), remoteClean, req.Path, mode, req.ByHash)
+		out, err = rcClient.Dedupe(r.Context(), dedupeTargetRemote, dedupeTargetPath, mode, req.ByHash)
 		if err != nil {
 			writeJSON(w, http.StatusOK, models.DedupeResponse{
 				Status: "error",
@@ -130,7 +155,7 @@ func (s *Server) handleRemoteDedupe(w http.ResponseWriter, r *http.Request) {
 
 	var pairedLocalPath string
 	var pairedLocalOut string
-	if req.DedupeBoth && matchedProfile != nil && !strings.EqualFold(remoteClean, "local") {
+	if req.DedupeBoth && matchedProfile != nil && !isLocal {
 		localBase := s.resolveLocalPath(matchedProfile.ID)
 		cleanSubPath := strings.Trim(req.Path, "/")
 		if strings.TrimSpace(cleanSubPath) == "" {
@@ -138,18 +163,22 @@ func (s *Server) handleRemoteDedupe(w http.ResponseWriter, r *http.Request) {
 		}
 		_, targetDir, ok := services.IsLocalPathJailed(localBase, cleanSubPath)
 		if ok {
-			pairedLocalPath = targetDir
-			if rcClient == nil {
-				if mode != "list" {
-					pairedLocalOut = fmt.Sprintf("[SIMULATED] rclone dedupe --dedupe-mode %s %s completed. 0 duplicate files removed.", mode, targetDir)
-				} else {
-					pairedLocalOut = fmt.Sprintf("[SIMULATED] rclone dedupe --dedupe-mode %s %s completed. No duplicate files found.", mode, targetDir)
-				}
+			if err := s.checkExplorerLocalPathPolicy("local", cleanSubPath, localBase); err != nil {
+				pairedLocalOut = fmt.Sprintf("[WARN] local dedupe skipped: %v", err)
 			} else {
-				var err error
-				pairedLocalOut, err = rcClient.Dedupe(r.Context(), targetDir, "", mode, req.ByHash)
-				if err != nil {
-					pairedLocalOut = fmt.Sprintf("[WARN] local dedupe failed: %v", err)
+				pairedLocalPath = targetDir
+				if rcClient == nil {
+					if mode != "list" {
+						pairedLocalOut = fmt.Sprintf("[SIMULATED] rclone dedupe --dedupe-mode %s %s completed. 0 duplicate files removed.", mode, targetDir)
+					} else {
+						pairedLocalOut = fmt.Sprintf("[SIMULATED] rclone dedupe --dedupe-mode %s %s completed. No duplicate files found.", mode, targetDir)
+					}
+				} else {
+					var err error
+					pairedLocalOut, err = rcClient.Dedupe(r.Context(), targetDir, "", mode, req.ByHash)
+					if err != nil {
+						pairedLocalOut = fmt.Sprintf("[WARN] local dedupe failed: %v", err)
+					}
 				}
 			}
 		}
@@ -236,6 +265,56 @@ func (s *Server) handleRemoteDedupeBatch(w http.ResponseWriter, r *http.Request)
 		writeJSON(w, http.StatusBadRequest, models.DedupeBatchApplyResponse{Status: "error", Error: "Remote parameter required"})
 		return
 	}
+	if strings.HasPrefix(strings.TrimSpace(req.Path), "-") || hasPathTraversal(req.Path) {
+		writeJSON(w, http.StatusBadRequest, models.DedupeBatchApplyResponse{Status: "error", Error: "Invalid dedupe path: traversal or leading hyphen forbidden"})
+		return
+	}
+
+	localBase := s.resolveLocalPath(req.ProfileID)
+	if services.IsLocalRemote(remoteClean) {
+		if err := s.checkExplorerLocalPathPolicy(remoteClean, req.Path, localBase); err != nil {
+			writeJSON(w, http.StatusForbidden, models.DedupeBatchApplyResponse{Status: "error", Error: err.Error()})
+			return
+		}
+	} else if err := remoteauth.ValidateRemoteName(remoteClean); err != nil {
+		writeJSON(w, http.StatusBadRequest, models.DedupeBatchApplyResponse{Status: "error", Error: err.Error()})
+		return
+	}
+
+	hasMutation := false
+	for _, a := range req.Actions {
+		act := strings.ToLower(strings.TrimSpace(a.Action))
+		if act == "delete" || act == "rename" {
+			hasMutation = true
+			break
+		}
+	}
+	if hasMutation {
+		canonicalTarget := remoteClean + ":" + filepath.Clean(strings.TrimSpace(req.Path))
+		expectedParams := map[string]string{
+			"profile_id":   req.ProfileID,
+			"action_count": fmt.Sprintf("%d", len(req.Actions)),
+		}
+		if req.ConfirmationToken == "" {
+			ticket := s.getTicketManager().CreateTicket("remote:dedupe_batch", canonicalTarget, expectedParams)
+			writeJSON(w, http.StatusOK, models.DedupeBatchApplyResponse{
+				Status:     "confirmation_required",
+				TicketID:   ticket.ID,
+				Token:      ticket.ID,
+				ExpiresAt:  ticket.ExpiresAt.Format(time.RFC3339),
+				TTLSeconds: int(time.Until(ticket.ExpiresAt).Seconds()),
+				Error:      fmt.Sprintf("Batch deduplication will modify or delete files on %s. Confirmation required.", canonicalTarget),
+			})
+			return
+		}
+		if _, err := s.getTicketManager().ConsumeTicket(req.ConfirmationToken, "remote:dedupe_batch", canonicalTarget, expectedParams); err != nil {
+			writeJSON(w, http.StatusOK, models.DedupeBatchApplyResponse{
+				Status: "error",
+				Error:  "invalid or expired confirmation token: " + err.Error(),
+			})
+			return
+		}
+	}
 
 	dedupeSvc := s.getDedupeService()
 	if dedupeSvc == nil {
@@ -243,7 +322,6 @@ func (s *Server) handleRemoteDedupeBatch(w http.ResponseWriter, r *http.Request)
 		return
 	}
 
-	localBase := s.resolveLocalPath(req.ProfileID)
 	resp, err := dedupeSvc.ExecuteDedupeBatch(r.Context(), req, localBase)
 	if err != nil {
 		writeJSON(w, http.StatusInternalServerError, models.DedupeBatchApplyResponse{Status: "error", Error: err.Error()})

@@ -137,17 +137,39 @@ func TestHandleOperations_PurgeDirectory_Success(t *testing.T) {
 	req := httptest.NewRequest(http.MethodPost, "/api/operations/purge", bytes.NewReader(reqBody))
 	req.Header.Set("X-Dashboard-Request", "1")
 	w := httptest.NewRecorder()
-
-	// Act
 	srv.Mux.ServeHTTP(w, req)
 
+	var challenge models.PurgeResponse
+	if err := json.NewDecoder(w.Body).Decode(&challenge); err != nil {
+		t.Fatalf("failed to decode challenge response: %v", err)
+	}
+	if challenge.Status != "confirmation_required" || challenge.TicketID == "" {
+		t.Fatalf("expected confirmation_required with ticket_id, got %+v", challenge)
+	}
+	if _, err := os.Stat(purgeDir); err != nil {
+		t.Fatalf("expected purgeDir to remain before confirmation, got %v", err)
+	}
+
+	confirmedBody, _ := json.Marshal(models.PurgeRequest{
+		ProfileID:         "prof_onedrive",
+		Remote:            "local",
+		Path:              "purge_folder",
+		ConfirmationToken: challenge.TicketID,
+	})
+	req2 := httptest.NewRequest(http.MethodPost, "/api/operations/purge", bytes.NewReader(confirmedBody))
+	req2.Header.Set("X-Dashboard-Request", "1")
+	w2 := httptest.NewRecorder()
+
+	// Act
+	srv.Mux.ServeHTTP(w2, req2)
+
 	// Assert
-	if w.Code != http.StatusOK {
-		t.Fatalf("expected status 200, got %d", w.Code)
+	if w2.Code != http.StatusOK {
+		t.Fatalf("expected status 200, got %d", w2.Code)
 	}
 
 	var resp models.PurgeResponse
-	if err := json.NewDecoder(w.Body).Decode(&resp); err != nil {
+	if err := json.NewDecoder(w2.Body).Decode(&resp); err != nil {
 		t.Fatalf("failed to decode response: %v", err)
 	}
 	if resp.Status != "success" {
@@ -194,8 +216,25 @@ func TestHandleOperations_PurgeDirectory_TraversalAndCanary(t *testing.T) {
 	w2 := httptest.NewRecorder()
 	srv.Mux.ServeHTTP(w2, req2)
 
+	var challenge models.PurgeResponse
+	_ = json.NewDecoder(w2.Body).Decode(&challenge)
+	if challenge.Status != "confirmation_required" || challenge.TicketID == "" {
+		t.Fatalf("expected confirmation_required for canary purge, got %+v", challenge)
+	}
+
+	canaryConfirmedBody, _ := json.Marshal(models.PurgeRequest{
+		ProfileID:         "prof_onedrive",
+		Remote:            "local",
+		Path:              "protected_dir",
+		ConfirmationToken: challenge.TicketID,
+	})
+	req3 := httptest.NewRequest(http.MethodPost, "/api/operations/purge", bytes.NewReader(canaryConfirmedBody))
+	req3.Header.Set("X-Dashboard-Request", "1")
+	w3 := httptest.NewRecorder()
+	srv.Mux.ServeHTTP(w3, req3)
+
 	var resp2 models.PurgeResponse
-	_ = json.NewDecoder(w2.Body).Decode(&resp2)
+	_ = json.NewDecoder(w3.Body).Decode(&resp2)
 	if resp2.Status != "error" {
 		t.Fatalf("expected canary error, got %s", resp2.Status)
 	}

@@ -83,6 +83,13 @@ func (e *ExplorerService) BrowsePathWithOptions(ctx context.Context, remote, pat
 				Error:  "Directory traversal forbidden",
 			}
 		}
+		if err := e.ValidateLocalPolicy(rawBase, resolvedRel); err != nil {
+			return client.DirectoryListing{
+				Remote: remoteClean,
+				Path:   cleanPath,
+				Error:  fmt.Sprintf("Access denied: %v", err),
+			}
+		}
 
 		root, _, normRel, err := OpenJailedRoot(rawBase, resolvedRel)
 		if err != nil {

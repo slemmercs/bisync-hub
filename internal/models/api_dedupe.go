@@ -30,5 +30,9 @@ type DedupeBatchApplyResponse struct {
 	Errors        []string `json:"errors,omitempty"`
 	ResyncQueued  bool     `json:"resync_queued,omitempty"`
 	ResyncMessage string   `json:"resync_message,omitempty"`
+	TicketID      string   `json:"ticket_id,omitempty"`
+	Token         string   `json:"token,omitempty"`
+	ExpiresAt     string   `json:"expires_at,omitempty"`
+	TTLSeconds    int      `json:"ttl_seconds,omitempty"`
 	Error         string   `json:"error,omitempty"`
 }

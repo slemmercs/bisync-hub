@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/slemmercs/bisync-hub/internal/core/compiler"
 	"github.com/slemmercs/bisync-hub/internal/models"
 	"github.com/slemmercs/bisync-hub/internal/profiles"
 	"github.com/slemmercs/bisync-hub/internal/remoteauth"
@@ -26,6 +27,11 @@ func validateProfilePathsAndFlags(p *profiles.Profile) error {
 	if cleanRemote != "" && !strings.EqualFold(cleanRemote, "local") {
 		if err := remoteauth.ValidateRemoteName(cleanRemote); err != nil {
 			return fmt.Errorf("invalid remote name %q: %w", p.Remote, err)
+		}
+	}
+	if p.Flags.FiltersFilePath != "" {
+		if _, err := compiler.ValidateFiltersFilePath(p.Flags.FiltersFilePath); err != nil {
+			return err
 		}
 	}
 	if p.Flags.CustomFlags != "" {

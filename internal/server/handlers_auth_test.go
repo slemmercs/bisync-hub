@@ -226,3 +226,93 @@ func TestHandlersCoreAndEncryption_BoundedJSON(t *testing.T) {
 		t.Fatalf("expected 400 Bad Request for oversized bandwidth body, got %d", recOversized.Code)
 	}
 }
+
+func TestHandleRemoteTokenAndConfigContinue_ValidationAndErrors(t *testing.T) {
+	cfg := &config.Config{}
+	srvNil := NewServer(cfg, nil, embed.FS{})
+	srvNil.AuthService = nil
+
+	// Nil AuthService -> 500
+	req := httptest.NewRequest(http.MethodPost, "/api/remotes/myremote/token", bytes.NewBufferString(`{"token":"abc"}`))
+	req.SetPathValue("name", "myremote")
+	rec := httptest.NewRecorder()
+	srvNil.handleRemoteToken(rec, req)
+	if rec.Code != http.StatusInternalServerError {
+		t.Fatalf("token nil AuthService: got %d, want 500", rec.Code)
+	}
+
+	req = httptest.NewRequest(http.MethodPost, "/api/remotes/myremote/config/continue", bytes.NewBufferString(`{"state":"s","result":"r"}`))
+	req.SetPathValue("name", "myremote")
+	rec = httptest.NewRecorder()
+	srvNil.handleRemoteConfigContinue(rec, req)
+	if rec.Code != http.StatusInternalServerError {
+		t.Fatalf("config/continue nil AuthService: got %d, want 500", rec.Code)
+	}
+
+	srv := NewServer(cfg, nil, embed.FS{})
+	srv.AuthService = remoteauth.NewRemoteAuthService(cfg, nil, nil)
+
+	// Invalid remote name -> 400
+	req = httptest.NewRequest(http.MethodPost, "/api/remotes/bad;name/token", bytes.NewBufferString(`{"token":"abc"}`))
+	req.SetPathValue("name", "bad;name")
+	rec = httptest.NewRecorder()
+	srv.handleRemoteToken(rec, req)
+	if rec.Code != http.StatusBadRequest {
+		t.Fatalf("token invalid name: got %d, want 400", rec.Code)
+	}
+	req = httptest.NewRequest(http.MethodPost, "/api/remotes/bad;name/config/continue", bytes.NewBufferString(`{"state":"s","result":"r"}`))
+	req.SetPathValue("name", "bad;name")
+	rec = httptest.NewRecorder()
+	srv.handleRemoteConfigContinue(rec, req)
+	if rec.Code != http.StatusBadRequest {
+		t.Fatalf("config/continue invalid name: got %d, want 400", rec.Code)
+	}
+
+	// Malformed JSON -> 400
+	req = httptest.NewRequest(http.MethodPost, "/api/remotes/myremote/token", bytes.NewBufferString(`{bad`))
+	req.SetPathValue("name", "myremote")
+	rec = httptest.NewRecorder()
+	srv.handleRemoteToken(rec, req)
+	if rec.Code != http.StatusBadRequest {
+		t.Fatalf("token malformed json: got %d, want 400", rec.Code)
+	}
+	req = httptest.NewRequest(http.MethodPost, "/api/remotes/myremote/config/continue", bytes.NewBufferString(`{bad`))
+	req.SetPathValue("name", "myremote")
+	rec = httptest.NewRecorder()
+	srv.handleRemoteConfigContinue(rec, req)
+	if rec.Code != http.StatusBadRequest {
+		t.Fatalf("config/continue malformed json: got %d, want 400", rec.Code)
+	}
+
+	// Empty token -> 400; empty state -> 400
+	req = httptest.NewRequest(http.MethodPost, "/api/remotes/myremote/token", bytes.NewBufferString(`{"token":""}`))
+	req.SetPathValue("name", "myremote")
+	rec = httptest.NewRecorder()
+	srv.handleRemoteToken(rec, req)
+	if rec.Code != http.StatusBadRequest {
+		t.Fatalf("empty token: got %d, want 400", rec.Code)
+	}
+	req = httptest.NewRequest(http.MethodPost, "/api/remotes/myremote/config/continue", bytes.NewBufferString(`{"state":"","result":"r"}`))
+	req.SetPathValue("name", "myremote")
+	rec = httptest.NewRecorder()
+	srv.handleRemoteConfigContinue(rec, req)
+	if rec.Code != http.StatusBadRequest {
+		t.Fatalf("empty state: got %d, want 400", rec.Code)
+	}
+
+	// Unconfigured RC client -> 500
+	req = httptest.NewRequest(http.MethodPost, "/api/remotes/myremote/token", bytes.NewBufferString(`{"token":"{\"access_token\":\"x\"}"}`))
+	req.SetPathValue("name", "myremote")
+	rec = httptest.NewRecorder()
+	srv.handleRemoteToken(rec, req)
+	if rec.Code != http.StatusInternalServerError {
+		t.Fatalf("token unconfigured client: got %d, want 500", rec.Code)
+	}
+	req = httptest.NewRequest(http.MethodPost, "/api/remotes/myremote/config/continue", bytes.NewBufferString(`{"state":"state-1","result":"ok"}`))
+	req.SetPathValue("name", "myremote")
+	rec = httptest.NewRecorder()
+	srv.handleRemoteConfigContinue(rec, req)
+	if rec.Code != http.StatusInternalServerError {
+		t.Fatalf("config/continue unconfigured client: got %d, want 500", rec.Code)
+	}
+}

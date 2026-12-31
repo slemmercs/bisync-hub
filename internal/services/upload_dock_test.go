@@ -251,3 +251,40 @@ func TestUploadDock_MultiProfileAndHistoryEviction(t *testing.T) {
 		t.Fatal("expected itemC to be retained")
 	}
 }
+
+func TestUploadDock_EnqueueBoundsAndStatusAllowlist(t *testing.T) {
+	dock := NewUploadDock(newMockSyncChecker())
+
+	// Reject oversized field
+	if _, err := dock.Enqueue(models.UploadQueueItem{
+		FileName: string(make([]byte, MaxUploadFieldLen+1)),
+	}); err == nil {
+		t.Fatal("expected oversized FileName to be rejected")
+	}
+
+	// Reject oversized path
+	if _, err := dock.Enqueue(models.UploadQueueItem{
+		FileName: "ok.txt",
+		Path:     string(make([]byte, MaxUploadPathLen+1)),
+	}); err == nil {
+		t.Fatal("expected oversized Path to be rejected")
+	}
+
+	// Reject non-allowlisted initial status
+	if _, err := dock.Enqueue(models.UploadQueueItem{
+		FileName: "ok.txt",
+		Status:   "completed",
+	}); err == nil {
+		t.Fatal("expected non-allowlisted initial status 'completed' to be rejected")
+	}
+
+	// Enforce MaxPendingUploadItems
+	for i := 0; i < MaxPendingUploadItems; i++ {
+		if _, err := dock.Enqueue(models.UploadQueueItem{FileName: "ok.txt"}); err != nil {
+			t.Fatalf("unexpected error at item %d: %v", i, err)
+		}
+	}
+	if _, err := dock.Enqueue(models.UploadQueueItem{FileName: "overflow.txt"}); err == nil {
+		t.Fatal("expected queue overflow error when pending items reach MaxPendingUploadItems")
+	}
+}

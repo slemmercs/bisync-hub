@@ -13,6 +13,7 @@ import (
 	"github.com/slemmercs/bisync-hub/internal/config"
 	"github.com/slemmercs/bisync-hub/internal/core/client"
 	"github.com/slemmercs/bisync-hub/internal/models"
+	"github.com/slemmercs/bisync-hub/internal/remoteauth"
 )
 
 // CanaryFilename is the standardized name of the safety canary file.
@@ -46,7 +47,7 @@ func (c *CanaryService) CheckCanaryInDir(ctx context.Context, remote, path strin
 	cleanPath := strings.Trim(strings.TrimSpace(path), "/")
 	remoteClean := strings.TrimSpace(remote)
 
-	if strings.ToLower(remoteClean) == "local" || remoteClean == "" {
+	if IsLocalRemote(remoteClean) {
 		rawBase := ""
 		if len(localBase) > 0 && localBase[0] != "" {
 			rawBase = localBase[0]
@@ -56,6 +57,11 @@ func (c *CanaryService) CheckCanaryInDir(ctx context.Context, remote, path strin
 		if rawBase == "" {
 			rawBase = "~/gdrive"
 		}
+		resolvedRel, jErr := ResolveLocalJailPath(rawBase, remoteClean, cleanPath)
+		if jErr != nil {
+			return false, nil
+		}
+		cleanPath = resolvedRel
 		baseDir, targetDir, ok := IsLocalPathJailed(rawBase, cleanPath)
 		if !ok {
 			return false, nil
@@ -107,6 +113,9 @@ func (c *CanaryService) CheckCanaryInDir(ctx context.Context, remote, path strin
 		return found, nil
 	}
 
+	if err := remoteauth.ValidateRemoteName(remoteClean); err != nil {
+		return true, fmt.Errorf("invalid remote: %w", err)
+	}
 	if c.Client == nil {
 		return false, errors.New("rclone client unavailable")
 	}
@@ -124,7 +133,7 @@ func (c *CanaryService) CanaryInDir(ctx context.Context, remote, path string, lo
 	hasCanary, err := c.CheckCanaryInDir(ctx, remote, path, localBase...)
 	if err != nil {
 		remoteClean := strings.TrimSpace(remote)
-		if c.Client == nil && strings.ToLower(remoteClean) != "local" && remoteClean != "" {
+		if c.Client == nil && !IsLocalRemote(remoteClean) {
 			return false
 		}
 		return true
@@ -137,7 +146,7 @@ func (c *CanaryService) CanaryExists(ctx context.Context, remote, path string, l
 	cleanPath := strings.Trim(strings.TrimSpace(path), "/")
 	remoteClean := strings.TrimSpace(remote)
 
-	if strings.ToLower(remoteClean) == "local" || remoteClean == "" {
+	if IsLocalRemote(remoteClean) {
 		rawBase := ""
 		if len(localBase) > 0 && localBase[0] != "" {
 			rawBase = localBase[0]
@@ -147,6 +156,11 @@ func (c *CanaryService) CanaryExists(ctx context.Context, remote, path string, l
 		if rawBase == "" {
 			rawBase = "~/gdrive"
 		}
+		resolvedRel, jErr := ResolveLocalJailPath(rawBase, remoteClean, cleanPath)
+		if jErr != nil {
+			return false
+		}
+		cleanPath = resolvedRel
 		baseDir, targetDir, ok := IsLocalPathJailed(rawBase, cleanPath)
 		if !ok {
 			return false
@@ -200,7 +214,7 @@ func (c *CanaryService) CreateCanary(ctx context.Context, remote, path string, l
 	cleanPath := strings.Trim(strings.TrimSpace(path), "/")
 	remoteClean := strings.TrimSpace(remote)
 
-	if strings.ToLower(remoteClean) == "local" || remoteClean == "" {
+	if IsLocalRemote(remoteClean) {
 		rawBase := ""
 		if len(localBase) > 0 && localBase[0] != "" {
 			rawBase = localBase[0]
@@ -210,6 +224,11 @@ func (c *CanaryService) CreateCanary(ctx context.Context, remote, path string, l
 		if rawBase == "" {
 			rawBase = "~/gdrive"
 		}
+		resolvedRel, jErr := ResolveLocalJailPath(rawBase, remoteClean, cleanPath)
+		if jErr != nil {
+			return models.CanaryResponse{Status: "error", Error: "Directory traversal forbidden", Remote: "local", Path: cleanPath}, nil
+		}
+		cleanPath = resolvedRel
 
 		root, _, normDirRel, err := OpenJailedRoot(rawBase, cleanPath)
 		if err != nil {
@@ -251,6 +270,9 @@ func (c *CanaryService) CreateCanary(ctx context.Context, remote, path string, l
 		canaryRemotePath = fmt.Sprintf("%s/%s", cleanPath, CanaryFilename)
 	}
 
+	if err := remoteauth.ValidateRemoteName(remoteClean); err != nil {
+		return models.CanaryResponse{Status: "error", Error: fmt.Sprintf("invalid remote: %v", err), Remote: remoteClean, Path: cleanPath}, nil
+	}
 	if c.Client == nil {
 		return models.CanaryResponse{Status: "error", Error: "Rclone client unavailable", Remote: remoteClean, Path: cleanPath}, nil
 	}

@@ -122,8 +122,10 @@ func checkLOC(root string, threshold int, verbose bool) error {
 }
 
 // runLintAndSecurity executes static analysis, secret scanning, and optional linter tools.
+// When CI=true, missing security/lint binaries fail closed instead of skipping.
 func runLintAndSecurity(cfg Config) error {
 	var errors []string
+	strictCI := strings.EqualFold(os.Getenv("CI"), "true")
 
 	// 1. go vet ./...
 	if cfg.Verbose {
@@ -134,7 +136,7 @@ func runLintAndSecurity(cfg Config) error {
 		errors = append(errors, fmt.Sprintf("go vet failed:\n%s", strings.TrimSpace(string(out))))
 	}
 
-	// 2. staticcheck ./... (optional)
+	// 2. staticcheck ./...
 	if path, err := exec.LookPath("staticcheck"); err == nil {
 		if cfg.Verbose {
 			fmt.Println("    Running staticcheck ./...")
@@ -144,11 +146,13 @@ func runLintAndSecurity(cfg Config) error {
 		if out, err := cmd.CombinedOutput(); err != nil {
 			errors = append(errors, fmt.Sprintf("staticcheck failed:\n%s", strings.TrimSpace(string(out))))
 		}
+	} else if strictCI {
+		errors = append(errors, "staticcheck is required in CI (CI=true) but was not found in PATH")
 	} else if cfg.Verbose {
 		fmt.Println("    staticcheck not found (skipped)")
 	}
 
-	// 3. govulncheck ./... (optional)
+	// 3. govulncheck ./...
 	if path, err := exec.LookPath("govulncheck"); err == nil {
 		if cfg.Verbose {
 			fmt.Println("    Running govulncheck ./...")
@@ -158,11 +162,13 @@ func runLintAndSecurity(cfg Config) error {
 		if out, err := cmd.CombinedOutput(); err != nil {
 			errors = append(errors, fmt.Sprintf("govulncheck failed:\n%s", strings.TrimSpace(string(out))))
 		}
+	} else if strictCI {
+		errors = append(errors, "govulncheck is required in CI (CI=true) but was not found in PATH")
 	} else if cfg.Verbose {
 		fmt.Println("    govulncheck not found (skipped)")
 	}
 
-	// 4. gosec -tests=false ./... (optional)
+	// 4. gosec -tests=false ./...
 	if path, err := exec.LookPath("gosec"); err == nil {
 		if cfg.Verbose {
 			fmt.Println("    Running gosec security scanner...")
@@ -172,11 +178,13 @@ func runLintAndSecurity(cfg Config) error {
 		if out, err := cmd.CombinedOutput(); err != nil {
 			errors = append(errors, fmt.Sprintf("gosec security check failed:\n%s", strings.TrimSpace(string(out))))
 		}
+	} else if strictCI {
+		errors = append(errors, "gosec is required in CI (CI=true) but was not found in PATH")
 	} else if cfg.Verbose {
 		fmt.Println("    gosec not found (skipped)")
 	}
 
-	// 5. betterleaks dir . (optional)
+	// 5. betterleaks dir .
 	if path, err := exec.LookPath("betterleaks"); err == nil {
 		if cfg.Verbose {
 			fmt.Println("    Running betterleaks secret scan...")
@@ -194,6 +202,8 @@ func runLintAndSecurity(cfg Config) error {
 		if out, err := cmd.CombinedOutput(); err != nil {
 			errors = append(errors, fmt.Sprintf("betterleaks failed:\n%s", strings.TrimSpace(string(out))))
 		}
+	} else if strictCI {
+		errors = append(errors, "betterleaks is required in CI (CI=true) but was not found in PATH")
 	} else if cfg.Verbose {
 		fmt.Println("    betterleaks not found (skipped)")
 	}

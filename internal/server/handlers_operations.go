@@ -4,10 +4,12 @@ import (
 	"net/http"
 	"path/filepath"
 	"strings"
+	"time"
 
 	"github.com/slemmercs/bisync-hub/internal/audit"
 	"github.com/slemmercs/bisync-hub/internal/models"
 	"github.com/slemmercs/bisync-hub/internal/remoteauth"
+	"github.com/slemmercs/bisync-hub/internal/services"
 )
 
 func (s *Server) registerOperationsRoutes() {
@@ -93,6 +95,16 @@ func (s *Server) handlePurgeDirectory(w http.ResponseWriter, r *http.Request) {
 	}
 
 	localBase := s.resolveLocalPath(req.ProfileID)
+	if services.IsLocalRemote(req.Remote) {
+		if err := s.checkExplorerLocalPathPolicy(req.Remote, req.Path, localBase); err != nil {
+			writeJSON(w, http.StatusForbidden, models.PurgeResponse{Status: "error", Error: err.Error()})
+			return
+		}
+	} else if err := remoteauth.ValidateRemoteName(req.Remote); err != nil {
+		writeJSON(w, http.StatusBadRequest, models.PurgeResponse{Status: "error", Error: err.Error()})
+		return
+	}
+
 	cleanLocalBase := filepath.Clean(localBase)
 	relPath, errPath := filepath.Rel(cleanLocalBase, filepath.Join(cleanLocalBase, req.Path))
 	if errPath != nil || strings.HasPrefix(relPath, "..") {
@@ -102,6 +114,33 @@ func (s *Server) handlePurgeDirectory(w http.ResponseWriter, r *http.Request) {
 	if req.Path != "" {
 		req.Path = relPath
 	}
+
+	canonicalTarget := strings.TrimSpace(req.Remote) + ":" + req.Path
+	expectedParams := map[string]string{
+		"profile_id": req.ProfileID,
+	}
+	if req.ConfirmationToken == "" {
+		ticket := s.getTicketManager().CreateTicket("operations:purge", canonicalTarget, expectedParams)
+		writeJSON(w, http.StatusOK, models.PurgeResponse{
+			Status:     "confirmation_required",
+			Path:       req.Path,
+			TicketID:   ticket.ID,
+			Token:      ticket.ID,
+			ExpiresAt:  ticket.ExpiresAt.Format(time.RFC3339),
+			TTLSeconds: int(time.Until(ticket.ExpiresAt).Seconds()),
+			Error:      "Recursive directory purge requires confirmation.",
+		})
+		return
+	}
+	if _, err := s.getTicketManager().ConsumeTicket(req.ConfirmationToken, "operations:purge", canonicalTarget, expectedParams); err != nil {
+		writeJSON(w, http.StatusOK, models.PurgeResponse{
+			Status: "error",
+			Path:   req.Path,
+			Error:  "invalid or expired confirmation token: " + err.Error(),
+		})
+		return
+	}
+
 	resp, err := s.ExplorerService.PurgeDir(r.Context(), req, localBase)
 	if err != nil {
 		writeJSON(w, http.StatusOK, models.PurgeResponse{Status: "error", Error: err.Error()})

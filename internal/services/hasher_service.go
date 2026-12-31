@@ -65,6 +65,9 @@ func (s *HasherService) WrapRemoteInHasher(ctx context.Context, req models.Hashe
 	if baseRemote == "" {
 		return nil, fmt.Errorf("base remote to wrap cannot be empty")
 	}
+	if err := validateRemoteTargetPathPolicy(ctx, s.Config, s.Client, baseRemote); err != nil {
+		return nil, fmt.Errorf("invalid hasher base remote: %w", err)
+	}
 
 	// Guard against existing remote collision
 	existing, err := s.Client.ListRemotes(ctx)

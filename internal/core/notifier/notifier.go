@@ -181,7 +181,10 @@ func (d *Dispatcher) SendWebhook(eventType string, data map[string]interface{}) 
 
 	resp, err := client.Do(req)
 	if err != nil {
-		return err
+		if errors.Is(err, context.DeadlineExceeded) {
+			return fmt.Errorf("webhook delivery timed out")
+		}
+		return fmt.Errorf("webhook delivery failed: network error")
 	}
 	defer func() {
 		_, _ = io.Copy(io.Discard, resp.Body)

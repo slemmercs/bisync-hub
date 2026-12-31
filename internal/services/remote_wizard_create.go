@@ -45,6 +45,10 @@ func (s *RemoteWizardService) validateCreateRequest(req models.CreateRemoteBridg
 	}
 	cleanTypeLower := strings.ToLower(cleanType)
 
+	if cleanTypeLower == "local" {
+		return fmt.Errorf("creating remotes of type %q is disabled; use built-in local storage", cleanTypeLower)
+	}
+
 	if isBisyncIncompatible(cleanTypeLower) && req.CreateProfile {
 		return fmt.Errorf("profile creation rejected: %s remotes are unsupported as targets for bidirectional sync", cleanType)
 	}
@@ -75,6 +79,9 @@ func (s *RemoteWizardService) CreateRemote(ctx context.Context, req models.Creat
 	cleanName := strings.TrimRight(strings.TrimSpace(req.Name), ":")
 	cleanType := strings.TrimSpace(req.Type)
 	if err := s.validateCreateRequest(req, cleanName, cleanType); err != nil {
+		return nil, err
+	}
+	if err := validateVirtualCreateParameters(ctx, s.Config, s.Client, strings.ToLower(cleanType), req.Parameters); err != nil {
 		return nil, err
 	}
 

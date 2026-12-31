@@ -2,6 +2,10 @@ package services
 
 import (
 	"context"
+	"encoding/json"
+	"errors"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
@@ -86,5 +90,88 @@ func TestReviewService_RestoreBackup_RejectsTraversalAndCanary(t *testing.T) {
 		if err != nil && !strings.Contains(err.Error(), "invalid") && !strings.Contains(err.Error(), "canary") {
 			t.Errorf("unexpected error message for %+v: %v", tc, err)
 		}
+	}
+}
+
+func TestSanitizeBackupError_And_MirrorRestore(t *testing.T) {
+	// SanitizeBackupError mappings
+	cases := []struct {
+		err  error
+		want string
+	}{
+		{os.ErrNotExist, "backup file not found"},
+		{os.ErrPermission, "backup access denied"},
+		{context.DeadlineExceeded, "backup restore timed out"},
+		{errors.New("custom error"), "custom error"},
+	}
+	for _, tc := range cases {
+		if got := SanitizeBackupError(tc.err); got != tc.want {
+			t.Errorf("SanitizeBackupError(%v) = %q; want %q", tc.err, got, tc.want)
+		}
+	}
+
+	// Mock RC server for local->remote and remote->local mirror restores
+	rcSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(map[string]any{})
+	}))
+	defer rcSrv.Close()
+
+	cfg, _ := createTestConfig(t)
+	cfg.RemotePath = "myremote:sync"
+
+	sessDir := filepath.Join(cfg.ReviewBackupsDir, "sess-mirror-1")
+	if err := os.MkdirAll(filepath.Join(sessDir, "docs"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(sessDir, "docs", "m.txt"), []byte("mirror me"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	svc := NewReviewService(cfg, client.NewRcloneClient(rcSrv.URL, "", ""))
+
+	// Local restore mirrored to remote
+	respLocal, err := svc.RestoreBackup(context.Background(), "", "USER", models.RestoreBackupRequest{
+		SessionID:         "sess-mirror-1",
+		Side:              "local",
+		RelPath:           "docs/m.txt",
+		MirrorToBothSides: true,
+	})
+	if err != nil || !respLocal.Mirrored {
+		t.Fatalf("local mirror restore failed: resp=%+v err=%v", respLocal, err)
+	}
+
+	// Remote restore mirrored to local with TouchModTime
+	respRemote, err := svc.RestoreBackup(context.Background(), "", "USER", models.RestoreBackupRequest{
+		SessionID:         "sess-mirror-1",
+		Side:              "remote",
+		RelPath:           "docs/m.txt",
+		TouchModTime:      true,
+		MirrorToBothSides: true,
+	})
+	if err != nil || !respRemote.Mirrored {
+		t.Fatalf("remote mirror restore failed: resp=%+v err=%v", respRemote, err)
+	}
+
+	// Invalid side and missing local path
+	if _, err := svc.RestoreBackup(context.Background(), "", "USER", models.RestoreBackupRequest{
+		SessionID: "sess-mirror-1", Side: "invalid", RelPath: "docs/m.txt",
+	}); err == nil {
+		t.Fatal("expected invalid side error")
+	}
+
+	cfgNoLocal := *cfg
+	cfgNoLocal.LocalPath = ""
+	svcNoLocal := NewReviewService(&cfgNoLocal, nil)
+	if _, err := svcNoLocal.RestoreBackup(context.Background(), "", "USER", models.RestoreBackupRequest{
+		SessionID: "sess-mirror-1", Side: "local", RelPath: "docs/m.txt",
+	}); err == nil {
+		t.Fatal("expected error for missing local path")
+	}
+	svcNoRemote := NewReviewService(cfg, nil)
+	if _, err := svcNoRemote.RestoreBackup(context.Background(), "", "USER", models.RestoreBackupRequest{
+		SessionID: "sess-mirror-1", Side: "remote", RelPath: "docs/m.txt",
+	}); err == nil {
+		t.Fatal("expected error for missing remote client")
 	}
 }
